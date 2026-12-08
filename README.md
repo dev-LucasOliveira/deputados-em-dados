@@ -1,0 +1,25 @@
+# Deputados em Dados — Legislatura 57
+
+Plataforma aberta de transparência parlamentar que reúne o trabalho e a produção dos deputados federais (57ª Legislatura, 2023–2027) a partir dos dados oficiais da Câmara dos Deputados: proposições, leis aprovadas, votações nominais, presença, cota parlamentar, comparador lado a lado, teste de afinidade em 3 níveis com bússola política e mini-jogos cívicos.
+
+## Funcionalidades
+
+- **Diretório e busca rápida:** todos os 648 parlamentares com exercício na legislatura, filtros por UF/partido e ordenação por indicadores objetivos.
+- **Perfil completo:** métricas comparadas com a mediana da Câmara, proposições com link para o inteiro teor, histórico de votos nominais e detalhamento da cota parlamentar (categorias, fornecedores e série mensal).
+- **Comparador lado a lado:** dois deputados frente a frente com referência da mediana da Câmara e lista de votações em que divergiram.
+- **Teste de Afinidade & Bússola Política:** formulários Rápido (5 pautas), Médio (12 pautas) e Completo (25 pautas) cruzados com os votos reais de todos os deputados.
+- **Desafios Cívicos:** *Duelo de Trabalho*, *Como o Plenário votou?* e *Escolha às Cegas*.
+
+## Como atualizar os dados localmente
+
+Requer apenas Python 3 (biblioteca padrão):
+
+```bash
+python3 collector/fetch.py   # baixa pacotes oficiais da Câmara em data/raw (~1 GB)
+python3 collector/build.py   # processa métricas e gera os JSON estáticos em web/data/
+cd web && python3 -m http.server 8765
+```
+
+## Deploy estático (Vercel)
+
+O repositório já inclui `vercel.json` apontando `outputDirectory` para `web` (sem etapa de build necessária).

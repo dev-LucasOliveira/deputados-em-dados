@@ -1,0 +1,7 @@
+data/raw/
+web/proto/
+__pycache__/
+*.pyc
+*.part
+.DS_Store
+.vercel/

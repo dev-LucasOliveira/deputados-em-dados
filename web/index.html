@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Deputados em Dados — Legislatura 57</title>
+  <meta name="description" content="Trabalho, votações nominais, presença, cota parlamentar e testes de afinidade política dos deputados federais a partir de dados abertos oficiais da Câmara.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip-link" href="#app">Pular para o conteúdo principal</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#/">
+        <span class="brand-title">Deputados em Dados</span>
+        <span class="brand-leg">LEG. 57</span>
+      </a>
+      <nav class="site-nav" aria-label="Navegação principal">
+        <a href="#/deputados" data-nav="deputados">Deputados</a>
+        <a href="#/comparar" data-nav="comparar">Comparar</a>
+        <a href="#/afinidade" data-nav="afinidade">Afinidade</a>
+        <a href="#/jogos" data-nav="jogos">Desafios</a>
+        <a href="#/metodologia" data-nav="metodologia">Metodologia</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="app" tabindex="-1">
+    <div class="container section-pad">
+      <p class="mono-kicker">Carregando registros oficiais…</p>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <p class="footer-brand">Deputados em Dados <span class="brand-leg">LEG. 57</span></p>
+        <p class="footer-note" id="rodape-meta">Legislatura 57 (2023–2027) · Dados abertos da Câmara dos Deputados.</p>
+      </div>
+      <p class="footer-disclaimer">
+        Todos os números vêm de <a href="https://dadosabertos.camara.leg.br/" target="_blank" rel="noopener">dadosabertos.camara.leg.br</a> e <a href="https://www.camara.leg.br/cotas" target="_blank" rel="noopener">camara.leg.br/cotas</a>. Indicadores são fatos com contexto, não notas de “melhor” ou “pior” parlamentar.
+      </p>
+    </div>
+  </footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
