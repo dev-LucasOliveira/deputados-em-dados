@@ -738,7 +738,125 @@ button {
   color: var(--ink-soft);
   font-size: 0.96rem;
   line-height: 1.55;
-  margin: 0 0 1.65rem;
+  margin: 0 0 1.25rem;
+}
+
+.quiz-edu {
+  margin-block-end: 1.5rem;
+  border: 1px solid var(--line);
+  background: #FBF9F4;
+}
+
+.quiz-edu summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--green);
+  user-select: none;
+}
+
+.quiz-edu summary::-webkit-details-marker {
+  display: none;
+}
+
+.quiz-edu summary::after {
+  content: "+ Ver explicação";
+  font-size: 0.7rem;
+  color: var(--ink-muted);
+}
+
+.quiz-edu[open] summary {
+  border-block-end: 1px solid var(--line);
+}
+
+.quiz-edu[open] summary::after {
+  content: "− Recolher";
+}
+
+.quiz-edu-body {
+  padding: 1rem 1.15rem 1.15rem;
+  display: grid;
+  gap: 0.95rem;
+}
+
+.quiz-edu-context {
+  margin: 0;
+  font-size: 0.91rem;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+
+.quiz-edu-sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.85rem;
+}
+
+@media (max-width: 680px) {
+  .quiz-edu-sides {
+    grid-template-columns: 1fr;
+  }
+}
+
+.quiz-side-box {
+  background: var(--bg-card);
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--ink);
+  padding: 0.75rem 0.9rem;
+}
+
+.quiz-side-box.side-sim {
+  border-inline-start-color: var(--green);
+}
+
+.quiz-side-box.side-nao {
+  border-inline-start-color: #9A3412;
+}
+
+.quiz-side-kicker {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin-block-end: 0.3rem;
+  color: var(--ink);
+}
+
+.quiz-side-box.side-sim .quiz-side-kicker {
+  color: var(--green);
+}
+
+.quiz-side-box.side-nao .quiz-side-kicker {
+  color: #9A3412;
+}
+
+.quiz-side-box p {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.quiz-edu-source {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+}
+
+.quiz-edu-source a {
+  color: var(--green);
+  text-decoration: underline;
 }
 
 .quiz-btns {

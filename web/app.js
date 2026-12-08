@@ -295,6 +295,50 @@ function calcularAfinidade(respostas, qtdPerguntas) {
   return { matches, partidos, eixoEcon, eixoCost, mediaGeral, govPct, perfilRotulo, pautas };
 }
 
+// ---------- Bloco Educativo de Pauta (Contexto + Os Dois Lados) ----------
+function renderBlocoEducativoPauta(p, { aberto = true } = {}) {
+  if (!p.contexto && !p.arg_sim) return null;
+  const linkFonte = p.idProp ? fichaProp(p.idProp) : `https://dadosabertos.camara.leg.br/api/v2/votacoes/${p.idVotacao}`;
+  return h(
+    "details",
+    { class: "quiz-edu", open: aberto ? true : null },
+    h("summary", {}, "Entenda o contexto e os dois lados desta votação"),
+    h(
+      "div",
+      { class: "quiz-edu-body" },
+      p.contexto ? h("p", { class: "quiz-edu-context" }, h("strong", { style: "color:var(--ink);" }, "Por que isso importa: "), p.contexto) : null,
+      p.arg_sim || p.arg_nao
+        ? h(
+            "div",
+            { class: "quiz-edu-sides" },
+            p.arg_sim
+              ? h(
+                  "div",
+                  { class: "quiz-side-box side-sim" },
+                  h("span", { class: "quiz-side-kicker" }, "Quem votou SIM defendeu"),
+                  h("p", {}, p.arg_sim)
+                )
+              : null,
+            p.arg_nao
+              ? h(
+                  "div",
+                  { class: "quiz-side-box side-nao" },
+                  h("span", { class: "quiz-side-kicker" }, "Quem votou NÃO argumentou"),
+                  h("p", {}, p.arg_nao)
+                )
+              : null
+          )
+        : null,
+      h(
+        "div",
+        { class: "quiz-edu-source" },
+        `Votada em ${fmtData(p.data)} · `,
+        h("a", { href: linkFonte, target: "_blank", rel: "noopener" }, `Consultar ficha oficial da ${p.cod} na Câmara ↗`)
+      )
+    )
+  );
+}
+
 // ---------- Widget de Quiz (embutido na Home ou completo em #/afinidade) ----------
 function criarQuizWidget({ nivelInicial = "rapido", compacto = false } = {}) {
   let nivel = nivelInicial;
@@ -334,6 +378,7 @@ function criarQuizWidget({ nivelInicial = "rapido", compacto = false } = {}) {
         h("p", { class: "quiz-meta" }, `Votação ${passo + 1} de ${total} · ${p.cod} · ${p.tema}`),
         h("h3", { class: "quiz-title" }, p.titulo),
         h("p", { class: "quiz-desc" }, p.resumo),
+        renderBlocoEducativoPauta(p, { aberto: !compacto }),
         h(
           "div",
           { class: "quiz-btns" },
@@ -1784,6 +1829,7 @@ function jogoComoPlenarioVotou() {
       h("p", { class: "quiz-meta" }, `Pauta ${i + 1} de ${pool.length} · ${p.cod} (${fmtData(p.data)})`),
       h("h3", { class: "quiz-title" }, p.titulo),
       h("p", { class: "quiz-desc" }, p.resumo),
+      renderBlocoEducativoPauta(p, { aberto: false }),
       h("p", { class: "mono-kicker" }, "Qual foi o comportamento real do Plenário nesta votação?"),
       h(
         "div",
