@@ -378,7 +378,7 @@ function criarQuizWidget({ nivelInicial = "rapido", compacto = false } = {}) {
         h("p", { class: "quiz-meta" }, `Votação ${passo + 1} de ${total} · ${p.cod} · ${p.tema}`),
         h("h3", { class: "quiz-title" }, p.titulo),
         h("p", { class: "quiz-desc" }, p.resumo),
-        renderBlocoEducativoPauta(p, { aberto: !compacto }),
+        renderBlocoEducativoPauta(p, { aberto: !compacto && window.innerWidth >= 768 }),
         h(
           "div",
           { class: "quiz-btns" },
@@ -507,18 +507,18 @@ function criarQuizWidget({ nivelInicial = "rapido", compacto = false } = {}) {
 
 function renderBussolaSVG(x, y) {
   // x: -100..100 (esquerda..direita econômica), y: -100..100 (progressista..conservador; invertido no SVG onde topo = conservador, base = progressista)
-  const cx = 150 + (x / 100) * 110;
-  const cy = 150 - (y / 100) * 110;
+  const cx = 180 + (x / 100) * 100;
+  const cy = 155 - (y / 100) * 100;
   return h("div", {
     html: `
-    <svg class="compass-svg" viewBox="0 0 300 300" role="img" aria-label="Mapa político em dois eixos">
-      <rect x="30" y="30" width="240" height="240" fill="#F7F5EE" stroke="#14191D" stroke-width="1"/>
-      <line x1="150" y1="30" x2="150" y2="270" stroke="#B8B6AC" stroke-dasharray="3 3"/>
-      <line x1="30" y1="150" x2="270" y2="150" stroke="#B8B6AC" stroke-dasharray="3 3"/>
-      <text x="150" y="20" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="9" fill="#4A5156">CONSERVADOR / ORDEM</text>
-      <text x="150" y="290" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="9" fill="#4A5156">PROGRESSISTA / DIREITOS</text>
-      <text x="24" y="153" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="9" fill="#4A5156">ESTADO</text>
-      <text x="276" y="153" text-anchor="start" font-family="IBM Plex Mono, monospace" font-size="9" fill="#4A5156">MERCADO</text>
+    <svg class="compass-svg" viewBox="0 0 360 310" role="img" aria-label="Mapa político em dois eixos">
+      <rect x="70" y="45" width="220" height="220" fill="#F7F5EE" stroke="#14191D" stroke-width="1"/>
+      <line x1="180" y1="45" x2="180" y2="265" stroke="#B8B6AC" stroke-dasharray="3 3"/>
+      <line x1="70" y1="155" x2="290" y2="155" stroke="#B8B6AC" stroke-dasharray="3 3"/>
+      <text x="180" y="30" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10" fill="#4A5156">CONSERVADOR / ORDEM</text>
+      <text x="180" y="288" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10" fill="#4A5156">PROGRESSISTA / DIREITOS</text>
+      <text x="62" y="158" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="10" fill="#4A5156">ESTADO</text>
+      <text x="298" y="158" text-anchor="start" font-family="IBM Plex Mono, monospace" font-size="10" fill="#4A5156">MERCADO</text>
       <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="14" fill="rgba(14,105,60,0.18)"/>
       <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="6.5" fill="#0E693C" stroke="#FFFFFF" stroke-width="2"/>
     </svg>`,
@@ -693,7 +693,7 @@ async function paginaHome() {
   // --- 1. HERO ---
   const inputBusca = h("input", {
     type: "search",
-    placeholder: "Buscar deputado pelo nome",
+    placeholder: "Buscar deputado…",
     autocomplete: "off",
     "aria-label": "Buscar deputado pelo nome",
   });
@@ -1081,8 +1081,11 @@ async function paginaDeputados(params) {
 
   const statusTxt = h("p", { class: "mono-kicker", "aria-live": "polite" });
   const grade = h("div", { class: "dep-grid-4" });
+  const maisWrap = h("div", { class: "load-more-wrap" });
+  let limite = 48;
 
-  function renderLista() {
+  function renderLista(resetarLimite = true) {
+    if (resetarLimite) limite = 48;
     const q = norm(inpNome.value.trim());
     const uf = selUf.value;
     const pt = selPart.value;
@@ -1106,12 +1109,32 @@ async function paginaDeputados(params) {
       });
     }
 
-    statusTxt.textContent = `${lista.length} parlamentar(es) exibidos`;
-    grade.replaceChildren(...lista.map(cardDeputadoEditorial));
+    const visiveis = lista.slice(0, limite);
+    statusTxt.textContent = `${lista.length} parlamentar(es) encontrados (exibindo ${visiveis.length})`;
+    grade.replaceChildren(...visiveis.map(cardDeputadoEditorial));
+
+    if (visiveis.length < lista.length) {
+      maisWrap.replaceChildren(
+        h(
+          "button",
+          {
+            type: "button",
+            class: "btn-outline",
+            onclick: () => {
+              limite += 48;
+              renderLista(false);
+            },
+          },
+          `Carregar mais deputados (${lista.length - visiveis.length} restantes)`
+        )
+      );
+    } else {
+      maisWrap.replaceChildren();
+    }
   }
 
-  [inpNome, selUf, selPart, selOrd, chkAtivos].forEach((el) => el.addEventListener("input", renderLista));
-  renderLista();
+  [inpNome, selUf, selPart, selOrd, chkAtivos].forEach((el) => el.addEventListener("input", () => renderLista(true)));
+  renderLista(true);
 
   return h(
     "div",
@@ -1129,7 +1152,8 @@ async function paginaDeputados(params) {
       h("label", { class: "filter-check" }, chkAtivos, "Apenas com ≥ 1 ano de atividade")
     ),
     statusTxt,
-    grade
+    grade,
+    maisWrap
   );
 }
 
@@ -1212,22 +1236,31 @@ async function paginaDeputado(id) {
   return h(
     "div",
     { class: "container section-pad" },
-    h("p", { style: "margin:0 0 1.5rem;" }, h("a", { class: "link-green", href: "#/deputados" }, "← Todos os deputados")),
+    h("p", { style: "margin:0 0 1rem;" }, h("a", { class: "link-green", href: "#/deputados" }, "← Todos os deputados")),
     h(
       "div",
       { class: "profile-hero" },
-      h("div", { class: "profile-portrait" }, imgDeputado(d)),
+      h(
+        "div",
+        { class: "profile-top-mobile" },
+        h("div", { class: "profile-portrait" }, imgDeputado(d)),
+        h(
+          "div",
+          { style: "min-inline-size:0;" },
+          h("p", { class: "mono-kicker" }, `${d.siglaPartido} · ${d.siglaUf}`),
+          h("h1", { class: "serif-lg" }, d.nome),
+          h("p", { class: "quiz-meta", style: "margin:0.35rem 0 0;" }, `Atividade: ${fmtData(d.m.inicio)} a ${fmtData(d.m.fim)}`)
+        )
+      ),
       h(
         "div",
         {},
-        h("p", { class: "mono-kicker" }, `${d.siglaPartido} · ${d.siglaUf} · Atividade de ${fmtData(d.m.inicio)} a ${fmtData(d.m.fim)}`),
-        h("h1", { class: "serif-lg" }, d.nome),
         h("p", { class: "profile-summary-sentence" }, fraseResumo),
         h(
           "div",
-          { style: "display:flex; flex-wrap:wrap; gap:0.75rem;" },
-          h("a", { class: "btn-dark btn-sm", href: `#/comparar?a=${d.id}` }, "Comparar com outro deputado"),
-          h("a", { class: "btn-outline btn-sm", href: d.pagina_camara, target: "_blank", rel: "noopener" }, "Ficha oficial na Câmara ↗")
+          { style: "display:flex; flex-wrap:wrap; gap:0.65rem;" },
+          h("a", { class: "btn-dark btn-sm", href: `#/comparar?a=${d.id}` }, "Comparar deputado"),
+          h("a", { class: "btn-outline btn-sm", href: d.pagina_camara, target: "_blank", rel: "noopener" }, "Ficha na Câmara ↗")
         )
       )
     ),
@@ -1243,18 +1276,21 @@ function renderAbaProposicoes(d) {
   const inpBusca = h("input", { type: "search", placeholder: "Palavra-chave na ementa…" });
   const chkLei = h("input", { type: "checkbox" });
   const area = h("div", {});
+  let lim = 30;
 
-  function atualizar() {
+  function atualizar(resetar = true) {
+    if (resetar) lim = 30;
     const q = norm(inpBusca.value.trim());
     const filtradas = d.proposicoes.filter(
       (p) => (!selTipo.value || p.tipo === selTipo.value) && (!chkLei.checked || p.lei) && (!q || norm(p.ementa).includes(q))
     );
+    const visiveis = filtradas.slice(0, lim);
     area.replaceChildren(
-      h("p", { class: "mono-kicker" }, `${filtradas.length} proposição(ões) encontradas`),
+      h("p", { class: "mono-kicker" }, `${filtradas.length} proposição(ões) encontradas (exibindo ${visiveis.length})`),
       criarTabela({
         legenda: "Proposições legislativas e de fiscalização (com link para o inteiro teor)",
         colunas: [{ rot: "Proposição" }, { rot: "Data", num: true }, { rot: "Ementa" }, { rot: "Situação" }],
-        linhas: filtradas.slice(0, 300).map((p) => [
+        linhas: visiveis.map((p) => [
           h(
             "a",
             { class: "table-link", href: p.url || fichaProp(p.id), target: "_blank", rel: "noopener" },
@@ -1266,12 +1302,31 @@ function renderAbaProposicoes(d) {
           h("span", { class: "badge" + (p.lei ? " lei" : "") }, p.lei ? "Virou lei" : p.situacao || "Em tramitação"),
         ]),
       }),
-      ...(filtradas.length > 300 ? [h("p", { class: "uf-caption" }, "Exibindo as 300 proposições mais recentes. Use a busca para filtrar.")] : [])
+      ...(visiveis.length < filtradas.length
+        ? [
+            h(
+              "div",
+              { class: "load-more-wrap" },
+              h(
+                "button",
+                {
+                  type: "button",
+                  class: "btn-outline",
+                  onclick: () => {
+                    lim += 40;
+                    atualizar(false);
+                  },
+                },
+                `Mostrar mais proposições (${filtradas.length - visiveis.length} restantes)`
+              )
+            ),
+          ]
+        : [])
     );
   }
 
-  [selTipo, inpBusca, chkLei].forEach((el) => el.addEventListener("input", atualizar));
-  atualizar();
+  [selTipo, inpBusca, chkLei].forEach((el) => el.addEventListener("input", () => atualizar(true)));
+  atualizar(true);
 
   return h(
     "div",
@@ -1303,31 +1358,54 @@ function renderAbaVotos(d, vots) {
     Object.entries(VOTO_ROT).map(([k, r]) => h("option", { value: k }, r))
   );
   const area = h("div", {});
+  let lim = 35;
 
-  function atualizar() {
+  function atualizar(resetar = true) {
+    if (resetar) lim = 35;
     const q = norm(inpBusca.value.trim());
     const res = d.votos
       .map(([i, c]) => [vots[i], c])
       .filter(([v, c]) => v && (!selVoto.value || c === selVoto.value) && (!q || norm(tituloVotacao(v)).includes(q)))
       .reverse();
 
+    const visiveis = res.slice(0, lim);
     area.replaceChildren(
-      h("p", { class: "mono-kicker" }, `${res.length} votação(ões) nominais`),
+      h("p", { class: "mono-kicker" }, `${res.length} votação(ões) nominais (exibindo ${visiveis.length})`),
       criarTabela({
         legenda: "Histórico de votos nominais registrados no Plenário",
         colunas: [{ rot: "Data", num: true }, { rot: "Matéria / Deliberação" }, { rot: "Voto" }, { rot: "Orientação Governo" }],
-        linhas: res.slice(0, 300).map(([v, c]) => [
+        linhas: visiveis.map(([v, c]) => [
           fmtData(v.data),
           h("a", { class: "table-link", href: linkVotacao(v), target: "_blank", rel: "noopener" }, tituloVotacao(v).slice(0, 230)),
           h("span", { class: `voto-${c}` }, VOTO_ROT[c] || c),
           v.gov || "—",
         ]),
-      })
+      }),
+      ...(visiveis.length < res.length
+        ? [
+            h(
+              "div",
+              { class: "load-more-wrap" },
+              h(
+                "button",
+                {
+                  type: "button",
+                  class: "btn-outline",
+                  onclick: () => {
+                    lim += 50;
+                    atualizar(false);
+                  },
+                },
+                `Mostrar mais votações (${res.length - visiveis.length} restantes)`
+              )
+            ),
+          ]
+        : [])
     );
   }
 
-  [inpBusca, selVoto].forEach((el) => el.addEventListener("input", atualizar));
-  atualizar();
+  [inpBusca, selVoto].forEach((el) => el.addEventListener("input", () => atualizar(true)));
+  atualizar(true);
 
   return h(
     "div",
@@ -1497,49 +1575,76 @@ function renderConfronto(a, b, vots) {
           "div",
           { class: "comp-bar-line" },
           h("span", { class: "comp-bar-name" }, a.nome),
+          h("span", { class: "comp-bar-val" }, m.fmt(va)),
           h(
             "div",
             { class: "track-line" },
             h("div", { class: "track-fill-a", style: `inline-size:${va == null ? 0 : Math.max(1, (100 * va) / max).toFixed(1)}%` }),
             md != null ? h("div", { class: "track-median", style: `inset-inline-start:${Math.min(99.5, (100 * md) / max).toFixed(1)}%` }) : null
-          ),
-          h("span", { class: "comp-bar-val" }, m.fmt(va))
+          )
         ),
         h(
           "div",
           { class: "comp-bar-line" },
           h("span", { class: "comp-bar-name" }, b.nome),
+          h("span", { class: "comp-bar-val", style: "color:var(--green);" }, m.fmt(vb)),
           h(
             "div",
             { class: "track-line" },
             h("div", { class: "track-fill-b", style: `inline-size:${vb == null ? 0 : Math.max(1, (100 * vb) / max).toFixed(1)}%` }),
             md != null ? h("div", { class: "track-median", style: `inset-inline-start:${Math.min(99.5, (100 * md) / max).toFixed(1)}%` }) : null
-          ),
-          h("span", { class: "comp-bar-val", style: "color:var(--green);" }, m.fmt(vb))
+          )
         )
       );
     }),
 
-    // Tabela de divergências
-    divergencias.length
-      ? h(
-          "div",
-          { style: "margin-block-start:2.25rem;" },
-          h("h2", { class: "serif-md", style: "margin-block-end:0.85rem;" }, "Onde os dois votaram diferente"),
-          criarTabela({
-            legenda: `${divergencias.length} divergências em votações nominais do Plenário`,
-            colunas: [{ rot: "Data", num: true }, { rot: "Votação" }, { rot: a.nome }, { rot: b.nome }, { rot: "Governo" }],
-            linhas: divergencias.slice(0, 250).map(([v, ca, cb]) => [
-              fmtData(v.data),
-              h("a", { class: "table-link", href: linkVotacao(v), target: "_blank", rel: "noopener" }, tituloVotacao(v).slice(0, 210)),
-              h("span", { class: `voto-${ca}` }, VOTO_ROT[ca] || ca),
-              h("span", { class: `voto-${cb}` }, VOTO_ROT[cb] || cb),
-              v.gov || "—",
-            ]),
-          })
-        )
-      : null
+    // Tabela de divergências paginada
+    divergencias.length ? renderTabelaDivergencias(a, b, divergencias) : null
   );
+}
+
+function renderTabelaDivergencias(a, b, divergencias) {
+  const wrap = h("div", { style: "margin-block-start:2.25rem;" });
+  let lim = 30;
+  function pintar() {
+    const visiveis = divergencias.slice(0, lim);
+    wrap.replaceChildren(
+      h("h2", { class: "serif-md", style: "margin-block-end:0.85rem;" }, "Onde os dois votaram diferente"),
+      criarTabela({
+        legenda: `${divergencias.length} divergências em votações nominais do Plenário (exibindo ${visiveis.length})`,
+        colunas: [{ rot: "Data", num: true }, { rot: "Votação" }, { rot: a.nome }, { rot: b.nome }, { rot: "Governo" }],
+        linhas: visiveis.map(([v, ca, cb]) => [
+          fmtData(v.data),
+          h("a", { class: "table-link", href: linkVotacao(v), target: "_blank", rel: "noopener" }, tituloVotacao(v).slice(0, 210)),
+          h("span", { class: `voto-${ca}` }, VOTO_ROT[ca] || ca),
+          h("span", { class: `voto-${cb}` }, VOTO_ROT[cb] || cb),
+          v.gov || "—",
+        ]),
+      }),
+      ...(visiveis.length < divergencias.length
+        ? [
+            h(
+              "div",
+              { class: "load-more-wrap" },
+              h(
+                "button",
+                {
+                  type: "button",
+                  class: "btn-outline",
+                  onclick: () => {
+                    lim += 40;
+                    pintar();
+                  },
+                },
+                `Mostrar mais divergências (${divergencias.length - visiveis.length} restantes)`
+              )
+            ),
+          ]
+        : [])
+    );
+  }
+  pintar();
+  return wrap;
 }
 
 // ============================================================================
@@ -1989,17 +2094,49 @@ async function paginaMetodologia() {
 }
 
 // ============================================================================
-// ROTEADOR SPA
+// MENU MOBILE & ROTEADOR SPA
 // ============================================================================
+const $menuBtn = document.getElementById("menu-toggle");
+const $siteNav = document.getElementById("site-nav");
+
+function fecharMenuMobile() {
+  if (!$siteNav || !$menuBtn) return;
+  $siteNav.classList.remove("is-open");
+  $menuBtn.setAttribute("aria-expanded", "false");
+}
+
+if ($menuBtn && $siteNav) {
+  $menuBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const aberto = $siteNav.classList.toggle("is-open");
+    $menuBtn.setAttribute("aria-expanded", String(aberto));
+  });
+  document.addEventListener("click", (e) => {
+    if (!$siteNav.contains(e.target) && e.target !== $menuBtn) fecharMenuMobile();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") fecharMenuMobile();
+  });
+}
+
 async function rotear() {
+  fecharMenuMobile();
   const hashLimpo = location.hash.replace(/^#/, "") || "/";
   const [caminho, query = ""] = hashLimpo.split("?");
   const partes = caminho.split("/").filter(Boolean);
   const params = new URLSearchParams(query);
 
   const rotaRaiz = partes[0] || "home";
-  const mapaNav = { deputados: "deputados", deputado: "deputados", comparar: "comparar", afinidade: "afinidade", jogos: "jogos", metodologia: "metodologia" };
-  const navAtiva = mapaNav[rotaRaiz] || "";
+  const mapaNav = {
+    home: "home",
+    deputados: "deputados",
+    deputado: "deputados",
+    comparar: "comparar",
+    afinidade: "afinidade",
+    jogos: "jogos",
+    metodologia: "metodologia",
+  };
+  const navAtiva = mapaNav[rotaRaiz] || "home";
 
   document.querySelectorAll("[data-nav]").forEach((a) => {
     if (a.dataset.nav === navAtiva) a.setAttribute("aria-current", "page");
@@ -2029,7 +2166,11 @@ async function rotear() {
         return;
       }
     }
+    document.documentElement.style.scrollBehavior = "auto";
     window.scrollTo(0, 0);
+    requestAnimationFrame(() => {
+      document.documentElement.style.scrollBehavior = "";
+    });
   } catch (err) {
     $app.replaceChildren(
       h(
