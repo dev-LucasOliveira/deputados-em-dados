@@ -1,5 +1,5 @@
 // ============================================================================
-// Deputados em Dados — Aplicativo Editorial Completo (Legislatura 57)
+// Quadro Político — Aplicativo Editorial Completo (Câmara · Legislatura 57)
 // ============================================================================
 
 const $app = document.getElementById("app");
@@ -1908,7 +1908,7 @@ async function paginaMetodologia() {
       h(
         "p",
         {},
-        "Todos os registros exibidos no Deputados em Dados são coletados automaticamente dos pacotes oficiais da API de Dados Abertos da Câmara dos Deputados (dadosabertos.camara.leg.br) e dos arquivos públicos da Cota para o Exercício da Atividade Parlamentar (camara.leg.br/cotas), cobrindo a 57ª Legislatura (iniciada em fevereiro de 2023)."
+        "Todos os registros exibidos no Quadro Político são coletados automaticamente dos pacotes oficiais da API de Dados Abertos da Câmara dos Deputados (dadosabertos.camara.leg.br) e dos arquivos públicos da Cota para o Exercício da Atividade Parlamentar (camara.leg.br/cotas), cobrindo a 57ª Legislatura (iniciada em fevereiro de 2023)."
       ),
       h("h2", {}, "1. Fatos com contexto, nunca uma nota opaca"),
       h(
@@ -1971,6 +1971,9 @@ async function rotear() {
     else view = await paginaHome();
 
     $app.replaceChildren(view);
+    const h1 = view.querySelector("h1");
+    document.title =
+      partes[0] && h1 ? `${h1.textContent.replace(/\s+/g, " ").trim()} — Quadro Político` : "Quadro Político — Transparência e Produção Parlamentar";
 
     // Se houver âncora de seção interna na home (ex: #destaque)
     if (!partes.length && hashLimpo && !hashLimpo.startsWith("/")) {

@@ -27,7 +27,7 @@ def get(item):
     last = None
     for attempt in range(4):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "politicos-br/0.1"})
+            req = urllib.request.Request(url, headers={"User-Agent": "quadro-politico/1.0"})
             with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
                 expected = int(r.headers.get("Content-Length") or 0)
                 while chunk := r.read(1 << 20):
@@ -49,7 +49,7 @@ def fetch_deputados():
     seen, page = {}, 1
     while True:
         url = f"https://dadosabertos.camara.leg.br/api/v2/deputados?idLegislatura=57&itens=100&pagina={page}&ordem=ASC&ordenarPor=id&formato=json"
-        req = urllib.request.Request(url, headers={"User-Agent": "politicos-br/0.1"})
+        req = urllib.request.Request(url, headers={"User-Agent": "quadro-politico/1.0"})
         with urllib.request.urlopen(req, timeout=60) as r:
             dados = json.load(r)["dados"]
         if not dados:

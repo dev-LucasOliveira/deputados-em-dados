@@ -1,6 +1,6 @@
-# Deputados em Dados — Legislatura 57
+# Quadro Político
 
-Plataforma aberta de transparência parlamentar que reúne o trabalho e a produção dos deputados federais (57ª Legislatura, 2023–2027) a partir dos dados oficiais da Câmara dos Deputados: proposições, leis aprovadas, votações nominais, presença, cota parlamentar, comparador lado a lado, teste de afinidade em 3 níveis com bússola política e mini-jogos cívicos.
+Plataforma aberta de transparência política (`quadropolitico.com.br`) que reúne o trabalho e a produção dos representantes públicos a partir de dados oficiais — iniciando pelos deputados federais da 57ª Legislatura (2023–2027): proposições, leis aprovadas, votações nominais, presença, cota parlamentar, comparador lado a lado, teste de afinidade em 3 níveis com bússola política e desafios cívicos.
 
 ## Funcionalidades
 
