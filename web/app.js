@@ -1041,9 +1041,9 @@ async function paginaHome() {
           h(
             "ul",
             { style: "padding-inline-start:1.1rem; color:#B8C0C5; font-size:0.94rem; line-height:1.65; margin-block:1rem 0;" },
-            h("li", {}, h("strong", { style: "color:#fff;" }, "Duelo de Trabalho: "), "quem aprovou mais leis, esteve mais presente ou gastou menos da cota?"),
-            h("li", {}, h("strong", { style: "color:#fff;" }, "Como o Plenário votou? "), "tente acertar se pautas polêmicas foram aprovadas ou rejeitadas."),
-            h("li", {}, h("strong", { style: "color:#fff;" }, "Perfil às Cegas: "), "escolha um currículo real sem ver nome nem partido e descubra quem é.")
+            h("li", {}, h("strong", { style: "color:#fff;" }, "Painel 10 (??): "), "10 políticos ocultos para adivinhar números e votos no estilo Reels/Podcast, com Modo Estúdio."),
+            h("li", {}, h("strong", { style: "color:#fff;" }, "Trivia Infinita: "), "perguntas rápidas de educação política e desafios gerados sobre os deputados."),
+            h("li", {}, h("strong", { style: "color:#fff;" }, "Duelo, Plenário & Escolha às Cegas: "), "compare currículos reais sem ver nome nem partido.")
           )
         ),
         h(
@@ -1749,34 +1749,50 @@ async function paginaAfinidade(params) {
 // ============================================================================
 // PÁGINA 6: MINI-JOGOS / DESAFIOS CÍVICOS (#/jogos)
 // ============================================================================
-async function paginaJogos() {
+async function paginaJogos(params) {
   await carregarBase();
   const palco = h("div", { class: "game-stage", "aria-live": "polite" });
   const nav = h("div", { class: "games-nav", role: "tablist" });
 
   const jogos = [
     {
+      id: "painel10",
+      kicker: "Jogo 01 · Formato Reels / Podcast",
+      titulo: "Painel 10 (??)",
+      desc: "10 políticos ocultos com ??. Adivinhe os números ou votos de cada um e revele um por um — com Modo Estúdio para gravar conteúdo.",
+      render: () => jogoPainel10(params),
+    },
+    {
+      id: "trivia",
+      kicker: "Jogo 02 · +15.000 perguntas",
+      titulo: "Trivia Política Infinita",
+      desc: "Perguntas rápidas de educação política (Constituição, cargos, Congresso) misturadas com desafios gerados dos dados reais.",
+      render: () => jogoTriviaInfinita(),
+    },
+    {
       id: "duelo",
-      kicker: "Jogo 01 · Dados objetivos",
+      kicker: "Jogo 03 · Frente a frente",
       titulo: "Duelo de Trabalho",
       desc: "Dois deputados reais frente a frente: adivinhe quem aprovou mais leis, teve maior presença ou menor gasto mensal.",
       render: () => jogoDueloTrabalho(),
     },
     {
       id: "plenario",
-      kicker: "Jogo 02 · Pulsação da Câmara",
+      kicker: "Jogo 04 · Pulsação da Câmara",
       titulo: "Como o Plenário votou?",
       desc: "Veja uma pauta importante da legislatura e tente acertar se foi aprovada com folga, dividida ou rejeitada.",
       render: () => jogoComoPlenarioVotou(),
     },
     {
       id: "cegas",
-      kicker: "Jogo 03 · Sem viés de imagem",
+      kicker: "Jogo 05 · Sem viés de imagem",
       titulo: "Escolha às Cegas",
       desc: "Compare três currículos reais de mandato sem foto, nome nem partido. Escolha o que você prefere e revele quem é.",
       render: () => jogoEscolhaAsCegas(),
     },
   ];
+
+  const modoInicial = jogos.some((j) => j.id === params.get("modo")) ? params.get("modo") : "painel10";
 
   function abrirJogo(id) {
     for (const b of nav.children) b.setAttribute("aria-selected", String(b.dataset.id === id));
@@ -1795,17 +1811,499 @@ async function paginaJogos() {
       )
     );
   }
-  abrirJogo("duelo");
+  abrirJogo(modoInicial);
 
   return h(
     "div",
     { class: "container section-pad" },
-    h("p", { class: "mono-kicker" }, "Desafios cívicos interativos"),
+    h("p", { class: "mono-kicker" }, "Desafios cívicos & gerador de conteúdo"),
     h("h1", { class: "serif-lg" }, "Conheça os políticos pelo que fizeram"),
-    h("p", { class: "lead-copy" }, "Três mini-jogos rápidos construídos 100% sobre os registros oficiais da Câmara para testar sua percepção além das redes sociais."),
+    h("p", { class: "lead-copy" }, "Cinco mini-jogos construídos 100% sobre os registros oficiais da Câmara — feitos tanto para testar seus conhecimentos quanto para gravar vídeos, quizzes em grupo e debates."),
     nav,
     palco
   );
+}
+
+// --- PRNG determinístico para seeds compartilháveis ---
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// --- Jogo 01: Painel 10 (??) — Inspirado no formato @projetotriviafutebol ---
+function jogoPainel10(params) {
+  const mapaVotosAfinidade = new Map(afinidade.votos);
+
+  const TEMAS_PAINEL = [
+    { id: "leis", tipo: "metrica", rot: "Leis aprovadas", titulo: "QUANTAS LEIS ELES APROVARAM NA LEGISLATURA?", sub: "Proposições legislativas (autoria ou coautoria) que viraram norma jurídica.", val: (d) => d.m.leis, fmt: (v) => `${fmtInt(v)} ${v === 1 ? "LEI" : "LEIS"}` },
+    { id: "cota_mensal", tipo: "metrica", rot: "Cota parlamentar / mês", titulo: "QUANTO ELES GASTAM POR MÊS DA COTA?", sub: "Média mensal líquida na Cota Parlamentar (teto varia conforme o estado).", val: (d) => d.m.cota_mensal, fmt: (v) => fmtBRL(v) },
+    { id: "presenca", tipo: "metrica", rot: "Presença no Plenário", titulo: "QUAL A PRESENÇA DELES NAS SESSÕES?", sub: "% de sessões deliberativas do Plenário com presença registrada.", val: (d) => d.m.presenca_plenario, fmt: (v) => fmtPct(v) },
+    { id: "projetos", tipo: "metrica", rot: "Projetos de peso", titulo: "QUANTOS PROJETOS DE PESO APRESENTARAM?", sub: "Soma de PL, PLP e PEC apresentados desde 2023.", val: (d) => d.m.projetos_peso, fmt: (v) => `${fmtInt(v)} PROJ.` },
+    { id: "votos", tipo: "metrica", rot: "Participação em votações", titulo: "EM QUANTOS % DAS VOTAÇÕES ELES VOTARAM?", sub: "Taxa de registro em votações nominais do Plenário.", val: (d) => d.m.participacao_votos, fmt: (v) => fmtPct(v) },
+    { id: "governo", tipo: "metrica", rot: "Alinhamento com o Governo", titulo: "QUANTO ELES VOTAM COM O GOVERNO?", sub: "% de votos Sim/Não coincidentes com a orientação do Governo.", val: (d) => d.m.alinhamento_governo, fmt: (v) => fmtPct(v) },
+    { id: "cota_total", tipo: "metrica", rot: "Cota total na legislatura", titulo: "QUANTO JÁ GASTARAM DA COTA DESDE 2023?", sub: "Soma líquida acumulada na Cota Parlamentar na 57ª Legislatura.", val: (d) => d.m.cota_total, fmt: (v) => fmtBRL(v) },
+    { id: "comissoes", tipo: "metrica", rot: "Presenças em comissões", titulo: "QUANTAS PRESENÇAS EM COMISSÕES E EVENTOS?", sub: "Reuniões de comissões, audiências públicas e eventos oficiais.", val: (d) => d.m.presencas_comissoes_outros, fmt: (v) => `${fmtInt(v)}` },
+    ...afinidade.pautas.map((p, idxPauta) => ({
+      id: `pauta_${idxPauta}`,
+      tipo: "voto",
+      idxPauta,
+      rot: `Voto: ${p.cod} (${p.titulo.slice(0, 28)}…)`,
+      titulo: `COMO ELES VOTARAM EM: ${p.titulo.toUpperCase()}?`,
+      sub: `${p.cod} · ${p.resumo}`,
+      val: (d) => {
+        const seq = mapaVotosAfinidade.get(d.id);
+        const c = seq ? seq[idxPauta] : ".";
+        return c === "S" ? 2 : c === "N" ? 0 : 1;
+      },
+      fmt: (_v, d) => {
+        const seq = mapaVotosAfinidade.get(d.id);
+        const c = seq ? seq[idxPauta] : ".";
+        return c === "S" ? "SIM" : c === "N" ? "NÃO" : "AUSENTE";
+      },
+      cls: (_v, d) => {
+        const seq = mapaVotosAfinidade.get(d.id);
+        const c = seq ? seq[idxPauta] : ".";
+        return c === "S" ? "" : c === "N" ? "is-nao" : "is-ausente";
+      },
+    })),
+  ];
+
+  let seed = Number(params.get("seed")) || Math.floor(Math.random() * 900000) + 100000;
+  let temaId = params.get("tema") || "aleatorio";
+  let filtroUf = params.get("uf") || "";
+  let filtroPart = params.get("partido") || "";
+  let modoEstudio = false;
+
+  const partidos = [...new Set(ativos.map((d) => d.siglaPartido))].sort();
+  const selTema = h(
+    "select",
+    {},
+    h("option", { value: "aleatorio" }, "Tema aleatório (toda rodada muda)"),
+    TEMAS_PAINEL.map((t) => h("option", { value: t.id, selected: temaId === t.id }, t.rot))
+  );
+  const selUf = h(
+    "select",
+    {},
+    h("option", { value: "" }, "Todo o Brasil"),
+    UFS.map((u) => h("option", { value: u, selected: filtroUf === u }, u))
+  );
+  const selPart = h(
+    "select",
+    {},
+    h("option", { value: "" }, "Todos os partidos"),
+    partidos.map((p) => h("option", { value: p, selected: filtroPart === p }, p))
+  );
+
+  const raiz = h("div", {});
+  const palco = h("div", { class: "board10-stage" });
+
+  function gerarTabuleiro() {
+    const rng = mulberry32(seed);
+    const tema =
+      temaId === "aleatorio"
+        ? TEMAS_PAINEL[Math.floor(rng() * TEMAS_PAINEL.length)]
+        : TEMAS_PAINEL.find((t) => t.id === temaId) || TEMAS_PAINEL[0];
+
+    let pool = ativos.filter((d) => d.m.dias >= 700 && tema.val(d) != null);
+    if (filtroUf) {
+      const pUf = pool.filter((d) => d.siglaUf === filtroUf);
+      if (pUf.length >= 10) pool = pUf;
+    }
+    if (filtroPart) {
+      const pPt = pool.filter((d) => d.siglaPartido === filtroPart);
+      if (pPt.length >= 10) pool = pPt;
+    }
+
+    // Embaralha com PRNG determinístico e pega 10 deputados; se for métrica numérica, ordena de forma interessante ou garante variedade (e destaca o maior no final!)
+    const embaralhados = pool
+      .map((d) => ({ d, r: rng() }))
+      .sort((a, b) => a.r - b.r)
+      .slice(0, 10)
+      .map((x) => x.d);
+
+    let maxVal = -Infinity;
+    if (tema.tipo === "metrica") {
+      maxVal = Math.max(...embaralhados.map((d) => tema.val(d)));
+    }
+
+    const revelados = new Array(10).fill(false);
+    let proximoIdx = 0;
+    const btnProx = h("button", { type: "button", class: "btn-accent-bright" });
+    const btnCopia = h("button", { type: "button", class: "btn-dark-ghost" }, "Copiar link desta rodada");
+    const btnEstudio = h("button", { type: "button", class: "btn-dark-ghost" }, "Modo Estúdio (Tela Limpa)");
+
+    const grid = h("div", { class: "board10-grid" });
+
+    const cards = embaralhados.map((d, idx) => {
+      const v = tema.val(d);
+      const ansTxt = tema.fmt(v, d);
+      const ansCls = tema.cls ? tema.cls(v, d) : "";
+      const ansEl = h("div", { class: `board10-answer ${ansCls}` }, "??");
+
+      const cardBtn = h(
+        "button",
+        {
+          type: "button",
+          class: "board10-card",
+          "aria-label": `Revelar resposta de ${d.nome}`,
+          onclick: () => revelarCard(idx),
+        },
+        h(
+          "div",
+          { class: "board10-photo" },
+          imgDeputado(d),
+          h("span", { class: "board10-num" }, `#${idx + 1}`)
+        ),
+        h(
+          "div",
+          { class: "board10-info" },
+          h("span", { class: "board10-name" }, d.nome),
+          h("span", { class: "board10-party" }, `${d.siglaPartido} · ${d.siglaUf}`)
+        ),
+        ansEl
+      );
+      return { cardBtn, ansEl, ansTxt, isTop: tema.tipo === "metrica" && v === maxVal };
+    });
+
+    function atualizarToolbar() {
+      const faltam = revelados.filter((x) => !x).length;
+      btnProx.textContent = faltam ? `Revelar próximo (${10 - faltam + 1}/10)` : "Todos os 10 revelados ✓";
+      btnProx.disabled = faltam === 0;
+      btnEstudio.textContent = modoEstudio ? "✕ Sair do Modo Estúdio" : "Modo Estúdio (Tela Limpa)";
+    }
+
+    function revelarCard(idx) {
+      if (revelados[idx]) return;
+      revelados[idx] = true;
+      const item = cards[idx];
+      item.cardBtn.classList.add("is-revealed");
+      if (item.isTop) item.cardBtn.classList.add("is-winner");
+      item.ansEl.textContent = item.ansTxt;
+      while (proximoIdx < 10 && revelados[proximoIdx]) proximoIdx++;
+      atualizarToolbar();
+    }
+
+    btnProx.onclick = () => {
+      if (proximoIdx < 10) revelarCard(proximoIdx);
+    };
+
+    const btnTudo = h(
+      "button",
+      {
+        type: "button",
+        class: "btn-dark-ghost",
+        onclick: () => cards.forEach((_, idx) => revelarCard(idx)),
+      },
+      "Revelar todos"
+    );
+
+    const btnReset = h(
+      "button",
+      {
+        type: "button",
+        class: "btn-dark-ghost",
+        onclick: () => {
+          revelados.fill(false);
+          proximoIdx = 0;
+          cards.forEach((item) => {
+            item.cardBtn.classList.remove("is-revealed", "is-winner");
+            item.ansEl.textContent = "??";
+          });
+          atualizarToolbar();
+        },
+      },
+      "Ocultar (??)"
+    );
+
+    const btnNova = h(
+      "button",
+      {
+        type: "button",
+        class: "btn-dark-ghost",
+        onclick: () => {
+          seed = Math.floor(Math.random() * 900000) + 100000;
+          gerarTabuleiro();
+        },
+      },
+      "↻ Nova rodada"
+    );
+
+    btnEstudio.onclick = () => {
+      modoEstudio = !modoEstudio;
+      palco.classList.toggle("is-studio", modoEstudio);
+      atualizarToolbar();
+    };
+
+    btnCopia.onclick = async () => {
+      const url = `${location.origin}${location.pathname}#/jogos?modo=painel10&seed=${seed}&tema=${encodeURIComponent(temaId)}&uf=${encodeURIComponent(filtroUf)}&partido=${encodeURIComponent(filtroPart)}`;
+      try {
+        await navigator.clipboard.writeText(url);
+        btnCopia.textContent = "Link copiado ✓";
+        setTimeout(() => (btnCopia.textContent = "Copiar link desta rodada"), 2000);
+      } catch {
+        location.hash = `#/jogos?modo=painel10&seed=${seed}&tema=${encodeURIComponent(temaId)}`;
+      }
+    };
+
+    grid.replaceChildren(...cards.map((c) => c.cardBtn));
+    atualizarToolbar();
+
+    palco.replaceChildren(
+      h(
+        "div",
+        { class: "board10-header" },
+        h("p", { class: "mono-kicker on-dark", style: "margin-bottom:0.35rem;" }, `Quadro Político · Desafio #${seed}`),
+        h("h3", { class: "board10-question" }, tema.titulo),
+        h("p", { style: "margin:0; font-size:0.84rem; color:#9BA2A8;" }, tema.sub)
+      ),
+      grid,
+      h("div", { class: "board10-toolbar" }, btnProx, btnTudo, btnReset, btnNova, btnEstudio, btnCopia)
+    );
+  }
+
+  [selTema, selUf, selPart].forEach((el) =>
+    el.addEventListener("change", () => {
+      temaId = selTema.value;
+      filtroUf = selUf.value;
+      filtroPart = selPart.value;
+      seed = Math.floor(Math.random() * 900000) + 100000;
+      gerarTabuleiro();
+    })
+  );
+
+  gerarTabuleiro();
+
+  raiz.append(
+    h(
+      "div",
+      { class: "studio-controls" },
+      h("label", { class: "filter-field" }, h("span", {}, "Pergunta / Tema"), selTema),
+      h("label", { class: "filter-field" }, h("span", {}, "Filtrar Estado"), selUf),
+      h("label", { class: "filter-field" }, h("span", {}, "Filtrar Partido"), selPart)
+    ),
+    palco
+  );
+  return raiz;
+}
+
+// --- Jogo 02: Trivia Política Infinita (+15.000 perguntas dinâmicas + banco cívico) ---
+function jogoTriviaInfinita() {
+  const BANCO_CIVICO = [
+    { cat: "Política Geral", p: "Quantos deputados federais compõem a Câmara dos Deputados no Brasil?", op: ["513 deputados", "450 deputados", "594 deputados", "81 deputados"], c: 0, exp: "A Câmara possui 513 deputados eleitos pelo sistema proporcional por 4 anos. Somando os 81 senadores, o Congresso Nacional tem 594 parlamentares." },
+    { cat: "Política Geral", p: "Qual é o tempo de mandato de um Senador da República no Brasil?", op: ["4 anos", "6 anos", "8 anos", "10 anos"], c: 2, exp: "Senadores têm mandato de 8 anos (duas legislaturas), com renovação alternada de 1/3 e 2/3 das cadeiras a cada 4 anos." },
+    { cat: "Política Geral", p: "Para aprovar uma Proposta de Emenda à Constituição (PEC) na Câmara, quantos votos favoráveis são necessários?", op: ["Maioria simples dos presentes", "257 votos (maioria absoluta)", "308 votos (3/5) em dois turnos", "410 votos (4/5) em turno único"], c: 2, exp: "Uma PEC exige quórum qualificado de 3/5 da Casa (308 dos 513 deputados) em dois turnos de votação na Câmara e mais dois turnos no Senado." },
+    { cat: "Política Geral", p: "Qual é a principal responsabilidade constitucional das prefeituras (Prefeito)?", op: ["Forças Armadas e política externa", "Saúde básica, educação infantil e transporte local", "Segurança pública estadual e ensino médio", "Emissão de moeda e juros"], c: 1, exp: "Municípios cuidam da atenção básica de saúde (UBS), creches/ensino fundamental, transporte municipal, limpeza urbana e zoneamento." },
+    { cat: "Política Geral", p: "Quem tem o poder exclusivo de julgar o Presidente da República por crimes de responsabilidade (impeachment)?", op: ["O Supremo Tribunal Federal", "A Câmara dos Deputados", "O Senado Federal", "O Tribunal Superior Eleitoral"], c: 2, exp: "A Câmara autoriza a abertura do processo (por 2/3 dos votos, 342), mas quem julga o Presidente é o Senado Federal, presidido pelo presidente do STF." },
+    { cat: "Política Geral", p: "Para que serve a Lei Orçamentária Anual (LOA)?", op: ["Definir a taxa Selic do ano seguinte", "Detalhar todas as receitas previstas e despesas autorizadas do governo no ano", "Criar novos partidos políticos", "Alterar as alíquotas do código penal"], c: 1, exp: "A LOA é o orçamento efetivo da União (ou estado/município) para o ano seguinte: nenhum recurso público pode ser gasto sem previsão orçamentária." },
+    { cat: "Política Geral", p: "Quantos senadores representa cada estado brasileiro e o Distrito Federal?", op: ["Proporcional à população (entre 1 e 10)", "Sempre 3 senadores por unidade federativa", "Sempre 2 senadores por estado", "Depende do PIB estadual"], c: 1, exp: "Ao contrário da Câmara (que varia de 8 a 70 deputados por estado conforme a população), o Senado garante equilíbrio federativo com exatos 3 senadores por estado e DF." },
+    { cat: "Política Geral", p: "O que é uma Medida Provisória (MPV)?", op: ["Uma lei que só vale após 2 anos de aprovação", "Norma com força de lei editada pelo Presidente em caso de relevância e urgência", "Decreto de um vereador sobre trânsito", "Decisão judicial que não cabe recurso"], c: 1, exp: "A MP tem efeito imediato, mas perde a validade se não for convertida em lei pelo Congresso Nacional em até 120 dias (60 + 60)." },
+    { cat: "Política Geral", p: "Qual órgão do Congresso Nacional é responsável por aprovar ou rejeitar indicações ao STF e embaixadas?", op: ["A Câmara dos Deputados", "O Senado Federal", "O Tribunal de Contas da União", "A Casa Civil"], c: 1, exp: "Cabe privativamente ao Senado sabatinar e aprovar por voto secreto autoridades como ministros do STF, procurador-geral da República, diretor do BC e embaixadores." },
+    { cat: "Política Geral", p: "O que é a Cota para o Exercício da Atividade Parlamentar (CEAP)?", op: ["O salário líquido mensal do deputado", "Verba de reembolso de despesas ligadas ao mandato (passagens, escritório, combustível)", "Dinheiro de emendas para obras em prefeituras", "Fundo eleitoral de campanha"], c: 1, exp: "A CEAP não é salário: reembolsa gastos operacionais comprovados do mandato, com teto que varia conforme o estado de origem (entre ~R$ 36 mil e ~R$ 51 mil/mês)." },
+    { cat: "Política Geral", p: "Em eleições para Deputado Federal, Estadual e Vereador, qual sistema de votação é usado no Brasil?", op: ["Sistema majoritário de dois turnos", "Sistema proporcional de lista aberta", "Voto distrital puro", "Colégio eleitoral indireto"], c: 1, exp: "Os votos nos candidatos e legendas definem quantas cadeiras cada partido/federação conquista (quociente eleitoral), elegendo os mais votados dentro daquela lista." },
+    { cat: "Política Geral", p: "O que significa quando uma proposição está marcada como 'Transformada em Norma Jurídica'?", op: ["Foi rejeitada e arquivada", "Está parada na comissão esperando relator", "Foi aprovada, sancionada/promulgada e virou lei em vigor", "Virou requerimento de audiência pública"], c: 2, exp: "Apenas uma pequena fração dos projetos apresentados conclui todo o rito Câmara + Senado + Sanção e se torna efetivamente lei." },
+    { cat: "Política Geral", p: "Quem fiscaliza diretamente o trabalho do Prefeito e vota o orçamento municipal?", op: ["O Governador do Estado", "Os Vereadores da Câmara Municipal", "Os Deputados Federais", "A Polícia Federal"], c: 1, exp: "O Poder Legislativo municipal (Câmara de Vereadores) tem como funções centrais legislar sobre temas locais e fiscalizar as contas e atos da Prefeitura." },
+    { cat: "Política Geral", p: "O que é o 'Voto de Artigo 17' que aparece nas votações da Câmara?", op: ["Abstenção por motivo de viagem", "O registro do Presidente da Câmara, que em regra não vota salvo empate ou votação secreta/PEC", "Voto em bloco partidário", "Voto anulado por erro no painel"], c: 1, exp: "Pelo art. 17 do Regimento Interno, o presidente da sessão só desempata votações nominais ou vota quando exigido quórum especial/secreto." },
+    { cat: "Política Geral", p: "O que são 'Emendas Parlamentares'?", op: ["Correções ortográficas no texto da Constituição", "Recursos do orçamento público indicados por deputados e senadores para obras e serviços", "Projetos que mudam o Código Penal", "Multas aplicadas a partidos"], c: 1, exp: "Deputados e senadores destinam parte do orçamento federal para saúde, educação e infraestrutura em municípios e estados via emendas." },
+  ];
+
+  const mapaVotosAfinidade = new Map(afinidade.votos);
+  let categoria = "tudo"; // tudo | geral | deputados
+  let acertos = 0;
+  let respondidas = 0;
+  let streak = 0;
+
+  const raiz = h("div", {});
+  const selCat = h(
+    "select",
+    { style: "max-inline-size:260px;" },
+    h("option", { value: "tudo" }, "Tudo misturado (Geral + Deputados)"),
+    h("option", { value: "geral" }, "Só Educação Política & Cargos"),
+    h("option", { value: "deputados" }, "Só Desafios sobre Deputados Reais")
+  );
+  const hudStats = h("div", { class: "mono-kicker", style: "margin:0;" });
+  const palco = h("div", {});
+
+  function embaralhar(arr) {
+    return arr.map((x) => ({ x, r: Math.random() })).sort((a, b) => a.r - b.r).map((o) => o.x);
+  }
+
+  function gerarPerguntaDeputado() {
+    const tipo = Math.floor(Math.random() * 5);
+    const pool = ativos.filter((d) => d.m.dias >= 700);
+
+    if (tipo === 0) {
+      // De qual partido é o deputado X?
+      const alvo = pool[Math.floor(Math.random() * pool.length)];
+      const outrosPartidos = embaralhar([...new Set(pool.map((d) => d.siglaPartido))].filter((p) => p !== alvo.siglaPartido)).slice(0, 3);
+      const ops = embaralhar([alvo.siglaPartido, ...outrosPartidos]);
+      return {
+        cat: "Deputados Reais",
+        p: `A qual partido político pertence o(a) deputado(a) ${alvo.nome} (${alvo.siglaUf})?`,
+        op: ops,
+        c: ops.indexOf(alvo.siglaPartido),
+        dep: alvo,
+        exp: `${alvo.nome} exerce mandato pelo ${alvo.siglaPartido} (${alvo.siglaUf}), com ${fmtPct(alvo.m.presenca_plenario)} de presença em Plenário e ${fmtInt(alvo.m.projetos_peso)} projetos de peso.`,
+      };
+    }
+
+    if (tipo === 1) {
+      // Qual destes deputados teve MAIS leis ou MAIS presença ou MENOR gasto?
+      const criterios = [
+        { k: "leis", maior: true, txt: "teve MAIS proposições transformadas em lei", fmt: (d) => `${fmtInt(d.m.leis)} lei(s)` },
+        { k: "presenca_plenario", maior: true, txt: "registrou a MAIOR presença no Plenário", fmt: (d) => fmtPct(d.m.presenca_plenario) },
+        { k: "cota_mensal", maior: false, txt: "teve o MENOR gasto médio mensal na Cota Parlamentar", fmt: (d) => `${fmtBRL(d.m.cota_mensal)}/mês` },
+        { k: "projetos_peso", maior: true, txt: "apresentou MAIS projetos de peso (PL, PLP, PEC)", fmt: (d) => `${fmtInt(d.m.projetos_peso)} projetos` },
+      ];
+      const crit = criterios[Math.floor(Math.random() * criterios.length)];
+      const grupo = embaralhar(pool.filter((d) => d.m[crit.k] != null)).slice(0, 4);
+      const vencedor = grupo.slice().sort((a, b) => (crit.maior ? b.m[crit.k] - a.m[crit.k] : a.m[crit.k] - b.m[crit.k]))[0];
+      return {
+        cat: "Deputados Reais",
+        p: `Entre estes quatro deputados, quem ${crit.txt}?`,
+        op: grupo.map((d) => `${d.nome} (${d.siglaPartido}-${d.siglaUf})`),
+        c: grupo.indexOf(vencedor),
+        exp: `Resposta: ${vencedor.nome} (${crit.fmt(vencedor)}). Comparativo: ${grupo.map((d) => `${d.nome}: ${crit.fmt(d)}`).join(" · ")}.`,
+      };
+    }
+
+    if (tipo === 2) {
+      // Como o deputado X votou na pauta Y?
+      const idxPauta = Math.floor(Math.random() * afinidade.pautas.length);
+      const pauta = afinidade.pautas[idxPauta];
+      const votantes = pool.filter((d) => {
+        const s = mapaVotosAfinidade.get(d.id);
+        return s && (s[idxPauta] === "S" || s[idxPauta] === "N");
+      });
+      const alvo = votantes[Math.floor(Math.random() * votantes.length)];
+      const votoReal = mapaVotosAfinidade.get(alvo.id)[idxPauta] === "S" ? "Votou Sim" : "Votou Não";
+      const ops = ["Votou Sim", "Votou Não", "Esteve ausente / não votou"];
+      return {
+        cat: "Votações Nominais",
+        p: `Como ${alvo.nome} (${alvo.siglaPartido}-${alvo.siglaUf}) votou na pauta "${pauta.titulo}" (${pauta.cod})?`,
+        op: ops,
+        c: ops.indexOf(votoReal),
+        dep: alvo,
+        exp: `${alvo.nome} registrou "${votoReal}" em ${fmtData(pauta.data)}. Placar geral do Plenário: ${fmtInt(pauta.placar[0])} Sim × ${fmtInt(pauta.placar[1])} Não.`,
+      };
+    }
+
+    if (tipo === 3) {
+      // Qual estado (UF) este deputado representa?
+      const alvo = pool[Math.floor(Math.random() * pool.length)];
+      const ufs = embaralhar(UFS.filter((u) => u !== alvo.siglaUf)).slice(0, 3);
+      const ops = embaralhar([alvo.siglaUf, ...ufs]);
+      return {
+        cat: "Deputados Reais",
+        p: `Qual estado brasileiro o(a) deputado(a) ${alvo.nome} (${alvo.siglaPartido}) representa na Câmara?`,
+        op: ops,
+        c: ops.indexOf(alvo.siglaUf),
+        dep: alvo,
+        exp: `${alvo.nome} representa ${alvo.siglaUf} pelo ${alvo.siglaPartido}, tendo participado de ${fmtPct(alvo.m.participacao_votos)} das votações nominais.`,
+      };
+    }
+
+    // Alinhamento com o governo (> 70% ou < 30%)
+    const polarizados = pool.filter((d) => d.m.alinhamento_governo != null && (d.m.alinhamento_governo >= 75 || d.m.alinhamento_governo <= 30));
+    const alvo = polarizados[Math.floor(Math.random() * polarizados.length)] || pool[0];
+    const alinhado = alvo.m.alinhamento_governo >= 50;
+    const ops = ["Votou junto com a orientação do Governo na maioria (≥ 50%)", "Divergiu da orientação do Governo na maioria (< 50%)"];
+    return {
+      cat: "Posicionamento",
+      p: `Nas votações nominais desta legislatura, ${alvo.nome} (${alvo.siglaPartido}-${alvo.siglaUf}) teve maior alinhamento com o Governo ou com a Oposição?`,
+      op: ops,
+      c: alinhado ? 0 : 1,
+      dep: alvo,
+      exp: `${alvo.nome} votou igual à orientação da liderança do Governo em ${fmtPct(alvo.m.alinhamento_governo)} das vezes (${alvo.m.n_alinhamento_governo} votações analisadas).`,
+    };
+  }
+
+  function sortearPergunta() {
+    if (categoria === "geral") return BANCO_CIVICO[Math.floor(Math.random() * BANCO_CIVICO.length)];
+    if (categoria === "deputados") return gerarPerguntaDeputado();
+    return Math.random() < 0.38 ? BANCO_CIVICO[Math.floor(Math.random() * BANCO_CIVICO.length)] : gerarPerguntaDeputado();
+  }
+
+  function proxima() {
+    hudStats.textContent = `Acertos: ${acertos}/${respondidas} · Sequência: ${streak}`;
+    const q = sortearPergunta();
+    const feedback = h("div", {});
+    const botoes = q.op.map((txt, idx) =>
+      h(
+        "button",
+        {
+          type: "button",
+          class: "trivia-opt",
+          onclick: () => {
+            respondidas++;
+            const acertou = idx === q.c;
+            if (acertou) {
+              acertos++;
+              streak++;
+            } else {
+              streak = 0;
+            }
+            hudStats.textContent = `Acertos: ${acertos}/${respondidas} · Sequência: ${streak}`;
+
+            botoes.forEach((b, j) => {
+              b.disabled = true;
+              if (j === q.c) b.classList.add("is-right");
+              else if (j === idx) b.classList.add("is-wrong");
+            });
+
+            feedback.replaceChildren(
+              h(
+                "div",
+                { style: "margin-block-start:1.25rem; padding:1.05rem; background:var(--bg-cream); border:1px solid var(--line);" },
+                h("p", { style: "margin:0 0 0.45rem; font-weight:600;" }, acertou ? "✓ Resposta certa!" : "✗ Não foi dessa vez."),
+                h("p", { style: "margin:0 0 0.9rem; font-size:0.92rem; color:var(--ink-soft);" }, q.exp),
+                h(
+                  "div",
+                  { style: "display:flex; flex-wrap:wrap; gap:0.75rem; align-items:center;" },
+                  h("button", { type: "button", class: "btn-dark btn-sm", onclick: proxima }, "Próxima pergunta →"),
+                  q.dep ? h("a", { class: "link-green", href: `#/deputado/${q.dep.id}` }, `Ver perfil de ${q.dep.nome}`) : null
+                )
+              )
+            );
+          },
+        },
+        h("span", { class: "trivia-opt-key" }, ["A", "B", "C", "D"][idx] + ")"),
+        h("span", {}, txt)
+      )
+    );
+
+    palco.replaceChildren(
+      h("p", { class: "quiz-meta" }, q.cat),
+      q.dep
+        ? h(
+            "div",
+            { style: "display:flex; align-items:center; gap:0.85rem; margin-block-end:0.85rem;" },
+            h("img", { src: q.dep.urlFoto, alt: q.dep.nome, style: "inline-size:48px; block-size:60px; object-fit:cover; background:var(--bg-hatch);" }),
+            h("h3", { class: "quiz-title", style: "margin:0;" }, q.p)
+          )
+        : h("h3", { class: "quiz-title" }, q.p),
+      h("div", { class: "trivia-options" }, botoes),
+      feedback
+    );
+  }
+
+  selCat.addEventListener("change", () => {
+    categoria = selCat.value;
+    proxima();
+  });
+
+  proxima();
+
+  raiz.append(
+    h("div", { class: "trivia-hud" }, selCat, hudStats),
+    palco
+  );
+  return raiz;
 }
 
 // --- Jogo 1: Duelo de Trabalho ---
@@ -2209,7 +2707,7 @@ async function rotear() {
     else if (partes[0] === "deputado" && partes[1]) view = await paginaDeputado(partes[1]);
     else if (partes[0] === "comparar") view = await paginaComparar(params);
     else if (partes[0] === "afinidade") view = await paginaAfinidade(params);
-    else if (partes[0] === "jogos") view = await paginaJogos();
+    else if (partes[0] === "jogos") view = await paginaJogos(params);
     else if (partes[0] === "metodologia") view = await paginaMetodologia();
     else view = await paginaHome();
 

@@ -1975,7 +1975,7 @@ th.num, td.num {
 
 @media (min-width: 820px) {
   .games-nav {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
     gap: 1rem;
   }
 }
@@ -2079,6 +2079,280 @@ th.num, td.num {
   font-size: 0.76rem;
   color: var(--ink-muted);
   padding: 0.15rem 0.5rem;
+}
+
+/* ---------- Painel 10 (??) — Estilo Reel / Podcast & Modo Estúdio ---------- */
+.studio-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  align-items: flex-end;
+  padding: 0.9rem;
+  background: var(--bg-cream);
+  border: 1px solid var(--line);
+  margin-block-end: 1.25rem;
+}
+
+.board10-stage {
+  background: var(--bg-dark);
+  color: #F4F2EC;
+  padding: 1.15rem;
+  border: 1px solid var(--ink);
+}
+
+@media (min-width: 640px) {
+  .board10-stage {
+    padding: 1.75rem;
+  }
+}
+
+.board10-stage.is-studio {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  overflow-y: auto;
+  padding: max(1rem, env(safe-area-inset-top, 0px)) 1rem max(1.5rem, env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.board10-header {
+  text-align: center;
+  margin-block-end: 1.25rem;
+}
+
+.board10-question {
+  font-family: var(--font-sans);
+  font-weight: 800;
+  font-size: clamp(1.2rem, 4.4vw, 2rem);
+  line-height: 1.12;
+  letter-spacing: -0.015em;
+  text-transform: uppercase;
+  margin: 0.25rem auto 0.35rem;
+  max-inline-size: 28ch;
+  color: #FFFFFF;
+}
+
+.board10-question em {
+  font-style: normal;
+  color: var(--green-bright);
+}
+
+.board10-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.55rem;
+}
+
+@media (min-width: 560px) {
+  .board10-grid {
+    grid-template-columns: repeat(5, 1fr);
+    gap: 0.7rem;
+  }
+}
+
+.board10-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background: #1C2328;
+  border: 1px solid #2E373E;
+  padding: 0;
+  text-align: center;
+  overflow: hidden;
+  transition: transform 0.14s, border-color 0.14s;
+  min-block-size: 0;
+}
+
+.board10-card:hover {
+  border-color: var(--green-bright);
+  transform: translateY(-2px);
+}
+
+.board10-card.is-revealed {
+  border-color: var(--green-bright);
+  background: #182722;
+}
+
+.board10-card.is-winner {
+  border-color: #FACC15;
+  box-shadow: 0 0 0 1px #FACC15;
+}
+
+.board10-photo {
+  position: relative;
+  aspect-ratio: 4 / 4.2;
+  background: #232B31;
+  overflow: hidden;
+}
+
+.board10-photo img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  object-position: center top;
+}
+
+.board10-num {
+  position: absolute;
+  inset-inline-start: 0.35rem;
+  inset-block-start: 0.35rem;
+  background: rgba(20, 25, 29, 0.84);
+  color: #B2B9BE;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  padding: 0.1rem 0.32rem;
+}
+
+.board10-info {
+  padding: 0.4rem 0.35rem 0.15rem;
+}
+
+.board10-name {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1.15;
+  color: #F4F2EC;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.board10-party {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  color: #8D959B;
+  margin-block-start: 0.1rem;
+}
+
+.board10-answer {
+  margin-block-start: auto;
+  padding: 0.42rem 0.25rem;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: clamp(0.95rem, 3vw, 1.15rem);
+  letter-spacing: 0.04em;
+  background: #111619;
+  color: #FACC15;
+  border-block-start: 1px solid #2E373E;
+}
+
+.board10-card.is-revealed .board10-answer {
+  background: var(--green);
+  color: #FFFFFF;
+}
+
+.board10-card.is-revealed .board10-answer.is-nao {
+  background: #991B1B;
+}
+
+.board10-card.is-revealed .board10-answer.is-ausente {
+  background: #374151;
+}
+
+.board10-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  justify-content: center;
+  margin-block-start: 1.15rem;
+}
+
+.btn-dark-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-block-size: var(--target-size);
+  padding: 0.55rem 0.95rem;
+  background: #232B31;
+  color: #F4F2EC;
+  border: 1px solid #3E4A53;
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.btn-dark-ghost:hover {
+  border-color: #F4F2EC;
+}
+
+.btn-accent-bright {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-block-size: var(--target-size);
+  padding: 0.55rem 1.1rem;
+  background: var(--green-bright);
+  color: #0D1913;
+  border: 1px solid var(--green-bright);
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+/* ---------- Trivia Infinita (Milhares de Perguntas) ---------- */
+.trivia-hud {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding-block-end: 1rem;
+  margin-block-end: 1.25rem;
+  border-block-end: 1px solid var(--line);
+}
+
+.trivia-options {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.65rem;
+  margin-block-start: 1.15rem;
+}
+
+@media (min-width: 640px) {
+  .trivia-options {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.trivia-opt {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  text-align: start;
+  padding: 0.85rem 1rem;
+  min-block-size: 52px;
+  background: var(--bg-cream);
+  border: 1px solid #C5C2B7;
+  font-weight: 500;
+}
+
+.trivia-opt:hover:not(:disabled) {
+  border-color: var(--ink);
+  background: #EFECE3;
+}
+
+.trivia-opt.is-right {
+  border: 2px solid var(--green);
+  background: var(--bg-sage);
+  color: var(--ink);
+}
+
+.trivia-opt.is-wrong {
+  border: 2px solid var(--red);
+  background: #FEE2E2;
+  color: var(--ink);
+}
+
+.trivia-opt-key {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  flex: none;
 }
 
 /* ---------- Footer ---------- */
