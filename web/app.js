@@ -1843,18 +1843,18 @@ async function paginaJogos(params) {
 
   const jogos = [
     {
+      id: "trivia",
+      kicker: "Jogo 01 · +15.000 perguntas",
+      titulo: "Trivia Política Infinita",
+      desc: "Polêmicas, votos inesperados, gastos e educação política sobre os deputados mais conhecidos — com avanço automático de 5s.",
+      render: () => jogoTriviaInfinita(),
+    },
+    {
       id: "painel10",
-      kicker: "Jogo 01 · Formato Reels / Podcast",
+      kicker: "Jogo 02 · Formato Reels / Podcast",
       titulo: "Painel 10 (??)",
       desc: "10 políticos ocultos com ??. Adivinhe os números ou votos de cada um e revele um por um — com Modo Estúdio para gravar conteúdo.",
       render: () => jogoPainel10(params),
-    },
-    {
-      id: "trivia",
-      kicker: "Jogo 02 · +15.000 perguntas",
-      titulo: "Trivia Política Infinita",
-      desc: "Perguntas rápidas de educação política (Constituição, cargos, Congresso) misturadas com desafios gerados dos dados reais.",
-      render: () => jogoTriviaInfinita(),
     },
     {
       id: "duelo",
@@ -1879,7 +1879,7 @@ async function paginaJogos(params) {
     },
   ];
 
-  const modoInicial = jogos.some((j) => j.id === params.get("modo")) ? params.get("modo") : "painel10";
+  const modoInicial = jogos.some((j) => j.id === params.get("modo")) ? params.get("modo") : "trivia";
 
   function abrirJogo(id) {
     for (const b of nav.children) b.setAttribute("aria-selected", String(b.dataset.id === id));
