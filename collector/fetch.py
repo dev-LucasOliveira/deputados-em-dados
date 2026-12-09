@@ -42,11 +42,13 @@ def get(item):
     return f"ERRO {name}: {last}"
 
 def fetch_deputados():
-    """Lista paginada dos deputados da legislatura 57 (inclui suplentes que assumiram)."""
+    """Lista paginada dos deputados da legislatura 57, sobrescrevendo pelo status mais recente."""
     dest = RAW / "deputados.json"
     if dest.exists():
         return "ok(cache) deputados.json"
-    seen, page = {}, 1
+    seen = {}
+    # 1) Histórico completo da legislatura 57 (sobrescreve registros repetidos pelo mais recente)
+    page = 1
     while True:
         url = f"https://dadosabertos.camara.leg.br/api/v2/deputados?idLegislatura=57&itens=100&pagina={page}&ordem=ASC&ordenarPor=id&formato=json"
         req = urllib.request.Request(url, headers={"User-Agent": "quadro-politico/1.0"})
@@ -54,11 +56,23 @@ def fetch_deputados():
             dados = json.load(r)["dados"]
         if not dados:
             break
-        new = 0
         for d in dados:
-            if d["id"] not in seen:
-                seen[d["id"]] = d; new += 1
-        if new == 0:
+            seen[d["id"]] = d
+        if len(dados) < 100:
+            break
+        page += 1
+    # 2) Listagem oficial em exercício atual (garante partido e foto vigentes hoje)
+    page = 1
+    while True:
+        url = f"https://dadosabertos.camara.leg.br/api/v2/deputados?itens=100&pagina={page}&ordem=ASC&ordenarPor=id&formato=json"
+        req = urllib.request.Request(url, headers={"User-Agent": "quadro-politico/1.0"})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            dados = json.load(r)["dados"]
+        if not dados:
+            break
+        for d in dados:
+            seen[d["id"]] = d
+        if len(dados) < 100:
             break
         page += 1
     dest.write_text(json.dumps({"dados": list(seen.values())}, ensure_ascii=False))
