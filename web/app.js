@@ -125,7 +125,7 @@ const UFS = [
 ];
 
 // ---------- Deputados de alto reconhecimento público ----------
-// Camada 1: ~22 nomes de maior apelo nacional e presença nas redes sociais.
+// Camada 1: 26 nomes de maior apelo nacional e presença nas redes sociais.
 const TOP_VIRAIS = new Set([
   209787, // Nikolas Ferreira (PL-MG)
   220645, // Erika Hilton (PSOL-SP)
@@ -149,6 +149,10 @@ const TOP_VIRAIS = new Set([
   220637, // Marina Silva (REDE-SP)
   220655, // Mario Frias (PL-SP)
   220568, // Gustavo Gayer (PL-GO)
+  204411, // Filipe Barros (PL-PR)
+  204464, // Talíria Petrone (PSOL-RJ)
+  220598, // Tarcísio Motta (PSOL-RJ)
+  74858,  // Lindbergh Farias (PT-RJ)
 ]);
 
 // Camada 2 (completa): ~79 nomes conhecidos, incluindo lideranças de bancada e imprensa política.
@@ -2278,121 +2282,349 @@ function jogoTriviaInfinita() {
     }
   }
 
-  // Índices de pautas polêmicas que geram forte debate (Anistia partidos, Imunidade, Anistia 8/1, 80% pena, Arcabouço, Reforma Tributária, Super-ricos, IOF, DPVAT)
-  const PAUTAS_QUENTES = [17, 11, 4, 9, 1, 0, 5, 19, 16, 2, 3].filter((i) => i < afinidade.pautas.length);
+  // Carrega em background os JSONs detalhados dos 26 nomes principais (habilita formatos de categorias de gasto + acordos/divergências reais entre duplas)
+  const detalhesVirais = new Map();
+  Promise.all(poolVirais.map((d) => getJSON(`data/deputados/${d.id}.json`).then((det) => detalhesVirais.set(d.id, det)).catch(() => {})));
 
-  function gerarPerguntaPolemica() {
-    const tipo = Math.floor(Math.random() * 5);
+  function gastoCat(did, padraoRegex) {
+    const det = detalhesVirais.get(did);
+    if (!det || !det.cota_categorias) return null;
+    let soma = 0;
+    for (const [cat, val] of det.cota_categorias) {
+      if (padraoRegex.test(cat)) soma += val;
+    }
+    return soma;
+  }
 
-    // 1. Voto que contrariou a própria bancada (quebra de expectativa real!)
-    if (tipo === 0 && votosInesperados.length >= 2) {
-      const caso = votosInesperados[Math.floor(Math.random() * votosInesperados.length)];
-      let outrosMesmaBancada = embaralhar(
-        poolVirais.filter((d) => d.id !== caso.dep.id && (mapaVotosAfinidade.get(d.id) || "")[caso.idxP] === caso.maioral)
-      ).slice(0, 3);
-      if (outrosMesmaBancada.length < 3) {
-        outrosMesmaBancada = embaralhar(
-          poolFamosos.filter((d) => d.id !== caso.dep.id && (mapaVotosAfinidade.get(d.id) || "")[caso.idxP] === caso.maioral)
-        ).slice(0, 3);
+  function concordanciaDupla(idA, idB) {
+    const da = detalhesVirais.get(idA);
+    const db = detalhesVirais.get(idB);
+    if (!da || !db) return null;
+    const mb = new Map(db.votos);
+    let ig = 0, tot = 0;
+    for (const [idx, ca] of da.votos) {
+      const cb = mb.get(idx);
+      if ((ca === "S" || ca === "N") && (cb === "S" || cb === "N")) {
+        tot++;
+        if (ca === cb) ig++;
       }
-      if (outrosMesmaBancada.length === 3) {
-        const grupo = embaralhar([caso.dep, ...outrosMesmaBancada]);
+    }
+    return tot >= 50 ? { ig, tot, pct: Math.round((100 * ig) / tot) } : null;
+  }
+
+  // Índices de pautas polêmicas + campos ideológicos para contrastes
+  const PAUTAS_QUENTES = [17, 11, 4, 9, 1, 0, 5, 19, 16, 2, 3, 24, 21, 14, 10].filter((i) => i < afinidade.pautas.length);
+  const ESQUERDA_PART = new Set(["PT", "PSOL", "PCdoB", "PDT", "PSB", "REDE"]);
+  const DIREITA_PART = new Set(["PL", "NOVO", "PP", "REPUBLICANOS", "UNIÃO"]);
+
+  // Baralho embaralhado de 22 formatos distintos (garante passar por todos antes de repetir o mesmo molde!)
+  let baralhoFormatos = [];
+  const ultimasPerguntas = new Set();
+
+  function puxarFormato() {
+    if (!baralhoFormatos.length) {
+      baralhoFormatos = embaralhar(Array.from({ length: 22 }, (_, i) => i));
+    }
+    return baralhoFormatos.pop();
+  }
+
+  function formatar4Nomes(grupo) {
+    return grupo.map((d) => `${d.nome} (${d.siglaPartido}-${d.siglaUf})`);
+  }
+
+  function tentarFormatoPolemico(fmt) {
+    // 0: Voto que contrariou a própria bancada (furou a bolha)
+    if (fmt === 0 && votosInesperados.length >= 2) {
+      const caso = votosInesperados[Math.floor(Math.random() * votosInesperados.length)];
+      let outros = embaralhar(poolVirais.filter((d) => d.id !== caso.dep.id && (mapaVotosAfinidade.get(d.id) || "")[caso.idxP] === caso.maioral)).slice(0, 3);
+      if (outros.length < 3) {
+        outros = embaralhar(poolFamosos.filter((d) => d.id !== caso.dep.id && (mapaVotosAfinidade.get(d.id) || "")[caso.idxP] === caso.maioral)).slice(0, 3);
+      }
+      if (outros.length === 3) {
+        const grupo = embaralhar([caso.dep, ...outros]);
         const acaoTxt = caso.votoDep === "S" ? "VOTOU SIM (A FAVOR)" : "VOTOU NÃO (CONTRA)";
         const maioriaTxt = caso.maioral === "S" ? "Sim" : "Não";
         return {
           cat: "Polêmica · Furou a bolha",
-          p: `Em "${caso.pauta.titulo}" (${caso.pauta.cod}), qual destes 4 políticos foi na contramão e ${acaoTxt}?`,
-          op: grupo.map((d) => `${d.nome} (${d.siglaPartido}-${d.siglaUf})`),
+          p: `Em "${caso.pauta.titulo}" (${caso.pauta.cod}), qual destes 4 foi na contramão e ${acaoTxt}?`,
+          op: formatar4Nomes(grupo),
           c: grupo.indexOf(caso.dep),
-          exp: `${caso.dep.nome} (${caso.dep.siglaPartido}) ${acaoTxt}, contrariando ${caso.pctMaioria}% do próprio partido (que votou ${maioriaTxt}). Os outros 3 listados votaram ${maioriaTxt}.`,
+          exp: `${caso.dep.nome} (${caso.dep.siglaPartido}) ${acaoTxt}, contrariando ${caso.pctMaioria}% do próprio partido (que votou ${maioriaTxt}).`,
         };
       }
     }
 
-    // 2. Pautas espinhosas (Anistia de multas partidárias, Imunidade parlamentar, SPVAT, etc.): quem votou SIM ou NÃO?
-    if (tipo === 1 && PAUTAS_QUENTES.length) {
+    // 1: Quem votou SIM/NÃO em pauta quente
+    if (fmt === 1 && PAUTAS_QUENTES.length) {
       const idxP = PAUTAS_QUENTES[Math.floor(Math.random() * PAUTAS_QUENTES.length)];
       const pauta = afinidade.pautas[idxP];
-      const votaramSim = poolVirais.filter((d) => (mapaVotosAfinidade.get(d.id) || "")[idxP] === "S");
-      const votaramNao = poolVirais.filter((d) => (mapaVotosAfinidade.get(d.id) || "")[idxP] === "N");
-      const alvoSim = votaramNao.length >= 3 && votaramSim.length >= 1 && Math.random() < 0.5;
-      if (alvoSim || (votaramSim.length >= 3 && votaramNao.length >= 1)) {
-        const minoria = alvoSim ? votaramSim : votaramNao;
-        const maioria = alvoSim ? votaramNao : votaramSim;
+      const sim = poolVirais.filter((d) => (mapaVotosAfinidade.get(d.id) || "")[idxP] === "S");
+      const nao = poolVirais.filter((d) => (mapaVotosAfinidade.get(d.id) || "")[idxP] === "N");
+      const alvoSim = nao.length >= 3 && sim.length >= 1 && Math.random() < 0.5;
+      if (alvoSim || (sim.length >= 3 && nao.length >= 1)) {
+        const minoria = alvoSim ? sim : nao;
+        const maioria = alvoSim ? nao : sim;
         const alvo = minoria[Math.floor(Math.random() * minoria.length)];
-        const distratores = embaralhar(maioria).slice(0, 3);
-        const grupo = embaralhar([alvo, ...distratores]);
-        const posAlvo = alvoSim ? "SIM (a favor)" : "NÃO (contra)";
-        const posResto = alvoSim ? "Não" : "Sim";
+        const dist = embaralhar(maioria).slice(0, 3);
+        const grupo = embaralhar([alvo, ...dist]);
+        const pos = alvoSim ? "SIM (a favor)" : "NÃO (contra)";
         return {
           cat: "Votação Polêmica",
-          p: `Na votação de "${pauta.titulo}" (${pauta.cod}), qual destes 4 nomes votou ${posAlvo}?`,
-          op: grupo.map((d) => `${d.nome} (${d.siglaPartido}-${d.siglaUf})`),
+          p: `Na votação de "${pauta.titulo}" (${pauta.cod}), qual destes 4 deputados votou ${pos}?`,
+          op: formatar4Nomes(grupo),
           c: grupo.indexOf(alvo),
-          exp: `${alvo.nome} (${alvo.siglaPartido}) votou ${posAlvo} em ${fmtData(pauta.data)}. Os outros três (${distratores.map((x) => x.nome).join(", ")}) votaram ${posResto}. Placar final: ${fmtInt(pauta.placar[0])} Sim × ${fmtInt(pauta.placar[1])} Não.`,
+          exp: `${alvo.nome} (${alvo.siglaPartido}) votou ${pos} em ${fmtData(pauta.data)}. Os outros três (${dist.map((x) => x.nome).join(", ")}) votaram ${alvoSim ? "Não" : "Sim"}.`,
         };
       }
     }
 
-    // 3. Rebelde contra o próprio partido vs. "Soldado fiel"
-    if (tipo === 2) {
-      const comAlinh = poolVirais.filter((d) => d.m.alinhamento_partido != null && d.m.n_alinhamento_partido >= 20);
-      const rebeldes = comAlinh.filter((d) => d.m.alinhamento_partido < 92);
-      const fieis = comAlinh.filter((d) => d.m.alinhamento_partido >= 96);
-      if (rebeldes.length >= 1 && fieis.length >= 3) {
-        const alvo = rebeldes[Math.floor(Math.random() * rebeldes.length)];
-        const outros = embaralhar(fieis).slice(0, 3);
-        const grupo = embaralhar([alvo, ...outros]);
+    // 2: Inimigos no mesmo lado (1 esquerda + 1 direita que votaram IGUAL em apenas 1 das 4 pautas!)
+    if (fmt === 2) {
+      const esq = embaralhar(poolVirais.filter((d) => ESQUERDA_PART.has(d.siglaPartido)))[0];
+      const dir = embaralhar(poolVirais.filter((d) => DIREITA_PART.has(d.siglaPartido)))[0];
+      if (esq && dir) {
+        const sE = mapaVotosAfinidade.get(esq.id) || "";
+        const sD = mapaVotosAfinidade.get(dir.id) || "";
+        const iguais = [];
+        const difs = [];
+        afinidade.pautas.forEach((p, idx) => {
+          if ((sE[idx] === "S" || sE[idx] === "N") && (sD[idx] === "S" || sD[idx] === "N")) {
+            if (sE[idx] === sD[idx]) iguais.push({ p, voto: sE[idx] === "S" ? "SIM" : "NÃO" });
+            else difs.push(p);
+          }
+        });
+        if (iguais.length >= 1 && difs.length >= 3) {
+          const alvo = iguais[Math.floor(Math.random() * iguais.length)];
+          const opPautas = embaralhar([alvo.p, ...embaralhar(difs).slice(0, 3)]);
+          return {
+            cat: "Aliança Improvável",
+            p: `Em qual destas 4 pautas ${esq.nome} (${esq.siglaPartido}) e ${dir.nome} (${dir.siglaPartido}) votaram DO MESMO LADO?`,
+            op: opPautas.map((p) => `${p.titulo} (${p.cod})`),
+            c: opPautas.indexOf(alvo.p),
+            exp: `Surpresa: ambos votaram ${alvo.voto} em "${alvo.p.titulo}" (${alvo.p.cod}). Nas outras três votações, eles ficaram em lados opostos.`,
+          };
+        }
+      }
+    }
+
+    // 3: Falso consenso (2 do mesmo campo político que DIVERGIRAM numa votação!)
+    if (fmt === 3) {
+      const mesmoCampo = Math.random() < 0.5 ? poolVirais.filter((d) => ESQUERDA_PART.has(d.siglaPartido)) : poolVirais.filter((d) => DIREITA_PART.has(d.siglaPartido));
+      const [a, b] = embaralhar(mesmoCampo).slice(0, 2);
+      if (a && b) {
+        const sA = mapaVotosAfinidade.get(a.id) || "";
+        const sB = mapaVotosAfinidade.get(b.id) || "";
+        const difs = [], igs = [];
+        afinidade.pautas.forEach((p, idx) => {
+          if ((sA[idx] === "S" || sA[idx] === "N") && (sB[idx] === "S" || sB[idx] === "N")) {
+            if (sA[idx] !== sB[idx]) difs.push({ p, vA: sA[idx] === "S" ? "Sim" : "Não", vB: sB[idx] === "S" ? "Sim" : "Não" });
+            else igs.push(p);
+          }
+        });
+        if (difs.length >= 1 && igs.length >= 3) {
+          const alvo = difs[Math.floor(Math.random() * difs.length)];
+          const opPautas = embaralhar([alvo.p, ...embaralhar(igs).slice(0, 3)]);
+          return {
+            cat: "Fogo Amigo · Divergência",
+            p: `${a.nome} (${a.siglaPartido}) e ${b.nome} (${b.siglaPartido}) costumam votar juntos, mas DIVERGIRAM em qual destas pautas?`,
+            op: opPautas.map((p) => `${p.titulo} (${p.cod})`),
+            c: opPautas.indexOf(alvo.p),
+            exp: `Em "${alvo.p.titulo}", ${a.nome} votou ${alvo.vA} e ${b.nome} votou ${alvo.vB}. Nas outras três, votaram igual.`,
+          };
+        }
+      }
+    }
+
+    // 4: Fidelidade partidária (quem mais divergiu do próprio partido)
+    if (fmt === 4) {
+      const grupo = embaralhar(poolVirais.filter((d) => d.m.alinhamento_partido != null && d.m.n_alinhamento_partido >= 15)).slice(0, 4);
+      if (grupo.length === 4) {
+        const ord = grupo.slice().sort((a, b) => a.m.alinhamento_partido - b.m.alinhamento_partido);
+        if (ord[0].m.alinhamento_partido < ord[1].m.alinhamento_partido - 2) {
+          return {
+            cat: "Fidelidade Partidária",
+            p: `Qual destes 4 deputados mais DIVERGIU das orientações do seu próprio partido nas votações?`,
+            op: formatar4Nomes(grupo),
+            c: grupo.indexOf(ord[0]),
+            exp: `${ord[0].nome} seguiu o partido em ${fmtPct(ord[0].m.alinhamento_partido)} das vezes. Demais: ${ord.slice(1).map((x) => `${x.nome}: ${fmtPct(x.m.alinhamento_partido)}`).join(" · ")}.`,
+          };
+        }
+      }
+    }
+
+    // 5: Oposição votando junto com o Governo Lula
+    if (fmt === 5) {
+      const grupo = embaralhar(poolVirais.filter((d) => DIREITA_PART.has(d.siglaPartido) && d.m.alinhamento_governo != null)).slice(0, 4);
+      if (grupo.length === 4) {
+        const maisGov = grupo.slice().sort((a, b) => b.m.alinhamento_governo - a.m.alinhamento_governo)[0];
         return {
-          cat: "Contraste · Fidelidade Partidária",
-          p: `Qual destes 4 políticos mais DIVERGIU das orientações do seu próprio partido nas votações?`,
-          op: grupo.map((d) => `${d.nome} (${d.siglaPartido}-${d.siglaUf})`),
-          c: grupo.indexOf(alvo),
-          exp: `${alvo.nome} seguiu o próprio partido em apenas ${fmtPct(alvo.m.alinhamento_partido)} das votações — bem abaixo dos outros três (${outros.map((x) => `${x.nome}: ${fmtPct(x.m.alinhamento_partido)}`).join(" · ")}).`,
+          cat: "Contraste · Governo vs. Oposição",
+          p: `Entre estes 4 deputados de partidos fora da base, qual votou MAIS vezes junto com a orientação do Governo Lula?`,
+          op: formatar4Nomes(grupo),
+          c: grupo.indexOf(maisGov),
+          exp: `${maisGov.nome} (${maisGov.siglaPartido}) votou com o Governo em ${fmtPct(maisGov.m.alinhamento_governo)} das vezes. Comparativo: ${grupo.map((x) => `${x.nome}: ${fmtPct(x.m.alinhamento_governo)}`).join(" · ")}.`,
         };
       }
     }
 
-    // 4. Contraste: quem gastou MAIS da Cota Parlamentar ou quem FALTOU MAIS? (100% TOP_VIRAIS)
-    if (tipo === 3) {
-      const ehGasto = Math.random() < 0.55;
-      const grupo = embaralhar(poolVirais).slice(0, 4);
+    // 6: Base/Esquerda divergindo do Governo Lula
+    if (fmt === 6) {
+      const grupo = embaralhar(poolVirais.filter((d) => ESQUERDA_PART.has(d.siglaPartido) && d.m.alinhamento_governo != null)).slice(0, 4);
+      if (grupo.length === 4) {
+        const menosGov = grupo.slice().sort((a, b) => a.m.alinhamento_governo - b.m.alinhamento_governo)[0];
+        return {
+          cat: "Contraste · Base vs. Governo",
+          p: `Entre estes 4 nomes da esquerda/centro-esquerda, qual mais DIVERGIU das orientações do Governo no Plenário?`,
+          op: formatar4Nomes(grupo),
+          c: grupo.indexOf(menosGov),
+          exp: `${menosGov.nome} (${menosGov.siglaPartido}) seguiu o Governo em ${fmtPct(menosGov.m.alinhamento_governo)} das vezes — menor taxa do grupo (${grupo.map((x) => `${x.nome}: ${fmtPct(x.m.alinhamento_governo)}`).join(" · ")}).`,
+        };
+      }
+    }
+
+    // 7..10: Métricas gerais comparadas entre 4 nomes conhecidos (Maior gasto, Menor gasto, Mais faltas votação, Mais faltas sessão, Menos comissões, Mais projetos/ano, Mais leis, Zero leis)
+    if (fmt === 7 || fmt === 8 || fmt === 9 || fmt === 10 || fmt === 11 || fmt === 12 || fmt === 13 || fmt === 14) {
+      const specs = {
+        7: { cat: "Dinheiro Público · Cota", k: "cota_mensal", maior: true, p: "Entre estes 4 deputados, quem teve o MAIOR gasto médio mensal na Cota Parlamentar?", fmt: (d) => `${fmtBRL(d.m.cota_mensal)}/mês` },
+        8: { cat: "Economia · Cota", k: "cota_mensal", maior: false, p: "Entre estes 4 deputados, quem ECONOMIZOU mais (menor gasto mensal na Cota Parlamentar)?", fmt: (d) => `${fmtBRL(d.m.cota_mensal)}/mês` },
+        9: { cat: "Presença · Votações", k: "participacao_votos", maior: false, p: "Entre estes 4 deputados, quem FALTOU mais às votações nominais em Plenário?", fmt: (d) => `${fmtPct(d.m.participacao_votos)} de participação` },
+        10: { cat: "Presença · Sessões", k: "presenca_plenario", maior: false, p: "Qual destes 4 parlamentares teve a MENOR presença nas sessões deliberativas do Plenário?", fmt: (d) => `${fmtPct(d.m.presenca_plenario)} de presença` },
+        11: { cat: "Trabalho · Comissões", k: "presencas_comissoes_outros", maior: false, p: "Quem destes 4 deputados participou de MENOS reuniões de comissões e audiências públicas?", fmt: (d) => `${fmtInt(d.m.presencas_comissoes_outros)} eventos` },
+        12: { cat: "Produção · Ritmo Anual", k: "projetos_peso_por_ano", maior: true, p: "Qual destes 4 deputados apresentou MAIS projetos de peso por ano de mandato?", fmt: (d) => `${fmtDec(d.m.projetos_peso_por_ano)}/ano` },
+        13: { cat: "Entrega Real · Leis", k: "leis", maior: true, p: "Entre estes 4 deputados, quem transformou MAIS projetos em lei em vigor?", fmt: (d) => `${fmtInt(d.m.leis)} lei(s)` },
+        14: { cat: "Discurso vs. Entrega", k: "leis", maior: false, p: "Qual destes 4 deputados teve MENOS leis aprovadas nesta legislatura (mesmo apresentando vários projetos)?", fmt: (d) => `${fmtInt(d.m.leis)} lei(s) (${fmtInt(d.m.projetos_peso)} proj.)` },
+      }[fmt];
+
+      const grupo = embaralhar(poolVirais.filter((d) => d.m[specs.k] != null)).slice(0, 4);
+      const ord = grupo.slice().sort((a, b) => (specs.maior ? b.m[specs.k] - a.m[specs.k] : a.m[specs.k] - b.m[specs.k]));
+      if (ord[0].m[specs.k] !== ord[1].m[specs.k]) {
+        return {
+          cat: specs.cat,
+          p: specs.p,
+          op: formatar4Nomes(grupo),
+          c: grupo.indexOf(ord[0]),
+          exp: `${ord[0].nome} (${specs.fmt(ord[0])}). Comparativo completo: ${grupo.map((d) => `${d.nome}: ${specs.fmt(d)}`).join(" · ")}.`,
+        };
+      }
+    }
+
+    // 15..18: Raio-X por CATEGORIA REAL DE GASTO da Cota Parlamentar (usa detalhesVirais carregados em background!)
+    if (fmt >= 15 && fmt <= 18 && detalhesVirais.size >= 12) {
+      const catSpecs = {
+        15: { cat: "Cota · Divulgação", rx: /divulga/i, p: "Qual destes 4 deputados gastou MAIS verba da Cota com Divulgação da Atividade Parlamentar (mídia/gráfica)?" },
+        16: { cat: "Cota · Passagens Aéreas", rx: /passagem|a[eé]rea/i, p: "Entre estes 4 deputados, quem gastou MAIS com Passagens Aéreas nesta legislatura?" },
+        17: { cat: "Cota · Carros e Combustível", rx: /loca[çc][ãa]o|ve[ií]culo|combust/i, p: "Qual destes 4 deputados gastou MAIS com Locação de Veículos e Combustíveis?" },
+        18: { cat: "Cota · Consultorias", rx: /consultoria|pesquisa|t[eé]cnico/i, p: "Quem destes 4 parlamentares gastou MAIS com Consultorias e Trabalhos Técnicos pagos pela Cota?" },
+      }[fmt];
+
+      const comDet = poolVirais.filter((d) => detalhesVirais.has(d.id));
+      const grupo = embaralhar(comDet).slice(0, 4);
+      const vals = grupo.map((d) => ({ d, v: gastoCat(d.id, catSpecs.rx) || 0 })).sort((a, b) => b.v - a.v);
+      if (vals[0].v > vals[1].v + 500) {
+        return {
+          cat: catSpecs.cat,
+          p: catSpecs.p,
+          op: formatar4Nomes(grupo),
+          c: grupo.indexOf(vals[0].d),
+          exp: `${vals[0].d.nome} gastou ${fmtBRL(vals[0].v)} nessa rubrica. Demais: ${vals.slice(1).map((x) => `${x.d.nome}: ${fmtBRL(x.v)}`).join(" · ")}.`,
+        };
+      }
+    }
+
+    // 19: Verdadeiro ou Falso — Voto polêmico surpreendente
+    if (fmt === 19) {
+      const idxP = PAUTAS_QUENTES[Math.floor(Math.random() * PAUTAS_QUENTES.length)];
+      const pauta = afinidade.pautas[idxP];
+      const votantes = poolVirais.filter((d) => {
+        const c = (mapaVotosAfinidade.get(d.id) || "")[idxP];
+        return c === "S" || c === "N";
+      });
+      if (votantes.length) {
+        const alvo = votantes[Math.floor(Math.random() * votantes.length)];
+        const votoReal = (mapaVotosAfinidade.get(alvo.id) || "")[idxP]; // S ou N
+        const mostrarVerdade = Math.random() < 0.5;
+        const votoAfirmado = mostrarVerdade ? votoReal : votoReal === "S" ? "N" : "S";
+        const textoAfirmado = votoAfirmado === "S" ? "VOTOU A FAVOR (SIM)" : "VOTOU CONTRA (NÃO)";
+        return {
+          cat: "Verdadeiro ou Falso · Voto",
+          p: `Verdadeiro ou Falso: ${alvo.nome} (${alvo.siglaPartido}-${alvo.siglaUf}) ${textoAfirmado} em "${pauta.titulo}" (${pauta.cod}).`,
+          op: ["Verdadeiro", "Falso"],
+          c: mostrarVerdade ? 0 : 1,
+          dep: alvo,
+          exp: `${mostrarVerdade ? "Verdadeiro" : "Falso"}: o voto oficial registrado por ${alvo.nome} foi ${votoReal === "S" ? "SIM" : "NÃO"} em ${fmtData(pauta.data)}.`,
+        };
+      }
+    }
+
+    // 20: Verdadeiro ou Falso — Fato numérico de impacto (gasto > R$ 1,5M ou 0 leis)
+    if (fmt === 20) {
+      const alvo = poolVirais[Math.floor(Math.random() * poolVirais.length)];
+      const ehGasto = Math.random() < 0.5;
       if (ehGasto) {
-        const gastador = grupo.slice().sort((a, b) => b.m.cota_mensal - a.m.cota_mensal)[0];
+        const limite = 1500000;
+        const real = alvo.m.cota_total >= limite;
+        const afirmaMaior = Math.random() < 0.65;
+        const verdade = afirmaMaior ? real : !real;
         return {
-          cat: "Dinheiro Público · Cota",
-          p: `Entre estes 4 deputados, quem teve o MAIOR gasto médio mensal na Cota Parlamentar?`,
-          op: grupo.map((d) => `${d.nome} (${d.siglaPartido}-${d.siglaUf})`),
-          c: grupo.indexOf(gastador),
-          exp: `${gastador.nome} gastou ${fmtBRL(gastador.m.cota_mensal)}/mês (total: ${fmtBRL(gastador.m.cota_total)}). Comparativo: ${grupo.map((d) => `${d.nome}: ${fmtBRL(d.m.cota_mensal)}`).join(" · ")}.`,
+          cat: "Verdadeiro ou Falso · Cota",
+          p: `Verdadeiro ou Falso: ${alvo.nome} (${alvo.siglaPartido}) já gastou ${afirmaMaior ? "MAIS" : "MENOS"} de R$ 1,5 milhão na Cota Parlamentar nesta legislatura.`,
+          op: ["Verdadeiro", "Falso"],
+          c: verdade ? 0 : 1,
+          dep: alvo,
+          exp: `${verdade ? "Verdadeiro" : "Falso"}: o gasto líquido acumulado de ${alvo.nome} na legislatura é de ${fmtBRL(alvo.m.cota_total)} (média de ${fmtBRL(alvo.m.cota_mensal)}/mês).`,
         };
       }
-      const faltoso = grupo.slice().sort((a, b) => a.m.participacao_votos - b.m.participacao_votos)[0];
+      const zeroLei = alvo.m.leis === 0;
+      const afirmaZero = Math.random() < 0.65;
+      const verdade = afirmaZero ? zeroLei : !zeroLei;
       return {
-        cat: "Presença · Plenário",
-        p: `Entre estes 4 deputados, quem FALTOU mais às votações nominais em Plenário?`,
-        op: grupo.map((d) => `${d.nome} (${d.siglaPartido}-${d.siglaUf})`),
-        c: grupo.indexOf(faltoso),
-        exp: `${faltoso.nome} registrou voto em apenas ${fmtPct(faltoso.m.participacao_votos)} das votações (${faltoso.m.votos} de ${faltoso.m.votacoes_janela}). Comparativo: ${grupo.map((d) => `${d.nome}: ${fmtPct(d.m.participacao_votos)}`).join(" · ")}.`,
+        cat: "Verdadeiro ou Falso · Leis",
+        p: `Verdadeiro ou Falso: ${alvo.nome} (${alvo.siglaPartido}) ${afirmaZero ? "não teve NENHUMA proposição transformada em lei" : "já aprovou pelo menos 1 lei"} nesta legislatura.`,
+        op: ["Verdadeiro", "Falso"],
+        c: verdade ? 0 : 1,
+        dep: alvo,
+        exp: `${verdade ? "Verdadeiro" : "Falso"}: ${alvo.nome} apresentou ${fmtInt(alvo.m.projetos_peso)} projetos de peso e soma ${fmtInt(alvo.m.leis)} proposição(ões) transformada(s) em lei.`,
       };
     }
 
-    // 5. Discurso vs. Entrega: muitos projetos apresentados, mas ZERO leis aprovadas! (prioriza TOP_VIRAIS)
-    const zeroLeis = poolVirais.filter((d) => d.m.leis === 0 && d.m.projetos_peso >= 15);
-    const comLeis = poolVirais.filter((d) => d.m.leis >= 2);
-    if (zeroLeis.length >= 1 && comLeis.length >= 3) {
-      const alvo = zeroLeis[Math.floor(Math.random() * zeroLeis.length)];
-      const outros = embaralhar(comLeis).slice(0, 3);
-      const grupo = embaralhar([alvo, ...outros]);
-      return {
-        cat: "Discurso vs. Lei Aprovada",
-        p: `Qual destes 4 parlamentares apresentou dezenas de projetos, mas ainda teve ZERO transformados em lei nesta legislatura?`,
-        op: grupo.map((d) => `${d.nome} (${d.siglaPartido}-${d.siglaUf})`),
-        c: grupo.indexOf(alvo),
-        exp: `${alvo.nome} apresentou ${fmtInt(alvo.m.projetos_peso)} projetos de peso e teve 0 virados em lei. Os outros três já aprovaram: ${outros.map((d) => `${d.nome}: ${d.m.leis} lei(s)`).join(" · ")}.`,
-      };
+    // 21: % de concordância real entre dois rivais ou aliados (usa detalhesVirais)
+    if (fmt === 21 && detalhesVirais.size >= 12) {
+      const comDet = poolVirais.filter((d) => detalhesVirais.has(d.id));
+      const [a, b] = embaralhar(comDet).slice(0, 2);
+      const stat = a && b ? concordanciaDupla(a.id, b.id) : null;
+      if (stat) {
+        const faixas = [
+          { rot: "Menos de 30% das votações", ok: stat.pct < 30 },
+          { rot: "Entre 30% e 54% das votações", ok: stat.pct >= 30 && stat.pct < 55 },
+          { rot: "Entre 55% e 79% das votações", ok: stat.pct >= 55 && stat.pct < 80 },
+          { rot: "80% ou mais das votações", ok: stat.pct >= 80 },
+        ];
+        return {
+          cat: "Raio-X de Votos · Dupla",
+          p: `Considerando TODAS as votações nominais em comum (${fmtInt(stat.tot)}), ${a.nome} (${a.siglaPartido}) e ${b.nome} (${b.siglaPartido}) votaram igual em quantos % das vezes?`,
+          op: faixas.map((f) => f.rot),
+          c: faixas.findIndex((f) => f.ok),
+          exp: `Os dois concordaram em ${stat.pct}% (${fmtInt(stat.ig)} de ${fmtInt(stat.tot)} votações nominais em comum).`,
+        };
+      }
     }
 
+    return null;
+  }
+
+  function gerarPerguntaPolemica() {
+    for (let tent = 0; tent < 24; tent++) {
+      const fmt = puxarFormato();
+      const q = tentarFormatoPolemico(fmt);
+      if (q && !ultimasPerguntas.has(q.p)) {
+        ultimasPerguntas.add(q.p);
+        if (ultimasPerguntas.size > 40) {
+          const primeira = ultimasPerguntas.values().next().value;
+          ultimasPerguntas.delete(primeira);
+        }
+        return q;
+      }
+    }
     return gerarPerguntaDeputado();
   }
 
