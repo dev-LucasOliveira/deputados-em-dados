@@ -2478,7 +2478,6 @@ function jogoTriviaInfinita() {
 
   function proxima() {
     limparTimer();
-    if (!document.body.contains(raiz)) return;
     hudStats.textContent = `Acertos: ${acertos}/${respondidas} · Sequência: ${streak}`;
     const q = sortearPergunta();
     const feedback = h("div", {});
