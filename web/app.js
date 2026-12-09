@@ -125,8 +125,42 @@ const UFS = [
 ];
 
 // ---------- Deputados de alto reconhecimento público ----------
-// IDs verificados na Legislatura 57 (esquerda, centro e direita) para priorizar rostos conhecidos nos jogos.
+// Camada 1: ~29 nomes de maior projeção nas redes sociais e imprensa nacional.
+const TOP_VIRAIS = new Set([
+  209787, // Nikolas Ferreira (PL-MG)
+  220645, // Erika Hilton (PSOL-SP)
+  204534, // Tabata Amaral (PSB-SP)
+  220639, // Guilherme Boulos (PSOL-SP)
+  160541, // Arthur Lira (PP-AL)
+  160674, // Hugo Motta (REPUBLICANOS-PB)
+  92346,  // Eduardo Bolsonaro (PL-SP)
+  107283, // Gleisi Hoffmann (PT-PR)
+  204536, // Kim Kataguiri (UNIÃO-SP)
+  156190, // Marcel van Hattem (NOVO-RS)
+  220633, // Ricardo Salles (PL-SP)
+  204535, // Sâmia Bomfim (PSOL-SP)
+  204515, // André Janones (AVANTE-MG)
+  204507, // Carla Zambelli (PL-SP)
+  204374, // Bia Kicis (PL-DF)
+  74646,  // Aécio Neves (PSDB-MG)
+  160976, // Tiririca (PL-SP)
+  220623, // Duda Salabert (PDT-MG)
+  206018, // Célia Xakriabá (PSOL-MG)
+  220715, // Amom Mandel (CIDADANIA-AM)
+  160601, // Pr. Marco Feliciano (PL-SP)
+  220637, // Marina Silva (REDE-SP)
+  73441,  // Celso Russomanno (REPUBLICANOS-SP)
+  220655, // Mario Frias (PL-SP)
+  220568, // Gustavo Gayer (PL-GO)
+  220611, // General Pazuello (PL-RJ)
+  178908, // Delegado Éder Mauro (PL-PA)
+  220654, // Delegado Paulo Bilynskyj (PL-SP)
+  220642, // Delegado Bruno Lima (PP-SP)
+]);
+
+// Camada 2 (completa): ~79 nomes conhecidos, incluindo lideranças de bancada e imprensa política.
 const DEPUTADOS_DESTAQUE = new Set([
+  ...TOP_VIRAIS,
   160541, // Arthur Lira (PP-AL)
   160674, // Hugo Motta (REPUBLICANOS-PB)
   209787, // Nikolas Ferreira (PL-MG)
@@ -1987,12 +2021,15 @@ function jogoPainel10(params) {
       if (pPt.length >= 10) base = pPt;
     }
 
-    // Prioriza os políticos mais conhecidos quando 'destaques' estiver ativo; se o filtro (UF/partido) tiver menos de 10 destaques, completa com os demais do filtro.
+    // Prioriza TOP_VIRAIS (~29 nomes mais populares) e completa com DEPUTADOS_DESTAQUE / demais do filtro.
     let embaralhados;
     if (filtroElenco === "destaques") {
-      const fam = base.filter((d) => DEPUTADOS_DESTAQUE.has(d.id)).map((d) => ({ d, r: rng() })).sort((a, b) => a.r - b.r).map((x) => x.d);
+      const top = base.filter((d) => TOP_VIRAIS.has(d.id)).map((d) => ({ d, r: rng() })).sort((a, b) => a.r - b.r).map((x) => x.d);
+      const mid = base.filter((d) => !TOP_VIRAIS.has(d.id) && DEPUTADOS_DESTAQUE.has(d.id)).map((d) => ({ d, r: rng() })).sort((a, b) => a.r - b.r).map((x) => x.d);
       const rest = base.filter((d) => !DEPUTADOS_DESTAQUE.has(d.id)).map((d) => ({ d, r: rng() })).sort((a, b) => a.r - b.r).map((x) => x.d);
-      embaralhados = [...fam, ...rest].slice(0, 10);
+      embaralhados = [...top.slice(0, 7), ...mid, ...top.slice(7), ...rest].slice(0, 10);
+      // Reembaralha os 10 escolhidos para não ficarem sempre os 7 mais famosos nas primeiras posições
+      embaralhados = embaralhados.map((d) => ({ d, r: rng() })).sort((a, b) => a.r - b.r).map((x) => x.d);
     } else {
       embaralhados = base
         .map((d) => ({ d, r: rng() }))
@@ -2211,7 +2248,9 @@ function jogoTriviaInfinita() {
   }
 
   const todosAtivos = ativos.filter((d) => d.m.dias >= 700);
+  const virais = todosAtivos.filter((d) => TOP_VIRAIS.has(d.id));
   const famosos = todosAtivos.filter((d) => DEPUTADOS_DESTAQUE.has(d.id));
+  const poolVirais = virais.length >= 15 ? virais : todosAtivos;
   const poolFamosos = famosos.length >= 20 ? famosos : todosAtivos;
 
   // Pré-computa todos os "votos inesperados" reais (quando um deputado famoso votou CONTRA a maioria da sua própria bancada/campo!)
@@ -2313,15 +2352,15 @@ function jogoTriviaInfinita() {
       }
     }
 
-    // 4. Contraste: quem gastou MAIS da Cota Parlamentar ou quem FALTOU MAIS?
+    // 4. Contraste: quem gastou MAIS da Cota Parlamentar ou quem FALTOU MAIS? (prioriza TOP_VIRAIS)
     if (tipo === 3) {
       const ehGasto = Math.random() < 0.55;
-      const grupo = embaralhar(poolFamosos).slice(0, 4);
+      const grupo = embaralhar(poolVirais).slice(0, 4);
       if (ehGasto) {
         const gastador = grupo.slice().sort((a, b) => b.m.cota_mensal - a.m.cota_mensal)[0];
         return {
           cat: "Dinheiro Público · Cota",
-          p: `Entre estes 4 políticos famosos, quem teve o MAIOR gasto médio mensal na Cota Parlamentar?`,
+          p: `Entre estes 4 deputados, quem teve o MAIOR gasto médio mensal na Cota Parlamentar?`,
           op: grupo.map((d) => `${d.nome} (${d.siglaPartido}-${d.siglaUf})`),
           c: grupo.indexOf(gastador),
           exp: `${gastador.nome} gastou ${fmtBRL(gastador.m.cota_mensal)}/mês (total: ${fmtBRL(gastador.m.cota_total)}). Comparativo: ${grupo.map((d) => `${d.nome}: ${fmtBRL(d.m.cota_mensal)}`).join(" · ")}.`,
@@ -2330,7 +2369,7 @@ function jogoTriviaInfinita() {
       const faltoso = grupo.slice().sort((a, b) => a.m.participacao_votos - b.m.participacao_votos)[0];
       return {
         cat: "Presença · Plenário",
-        p: `Entre estes 4 deputados muito ativos nas redes, quem FALTOU mais às votações nominais em Plenário?`,
+        p: `Entre estes 4 deputados, quem FALTOU mais às votações nominais em Plenário?`,
         op: grupo.map((d) => `${d.nome} (${d.siglaPartido}-${d.siglaUf})`),
         c: grupo.indexOf(faltoso),
         exp: `${faltoso.nome} registrou voto em apenas ${fmtPct(faltoso.m.participacao_votos)} das votações (${faltoso.m.votos} de ${faltoso.m.votacoes_janela}). Comparativo: ${grupo.map((d) => `${d.nome}: ${fmtPct(d.m.participacao_votos)}`).join(" · ")}.`,
@@ -2358,7 +2397,7 @@ function jogoTriviaInfinita() {
 
   function gerarPerguntaDeputado() {
     const tipo = Math.floor(Math.random() * 4);
-    const pool = poolFamosos;
+    const pool = poolVirais;
 
     if (tipo === 0) {
       const alvo = pool[Math.floor(Math.random() * pool.length)];
@@ -2535,8 +2574,8 @@ function jogoDueloTrabalho() {
 
   function sortearPar(cfg) {
     const elegiveis = ativos.filter((d) => d.m[cfg.k] != null && d.m.dias >= 700);
-    const famosos = elegiveis.filter((d) => DEPUTADOS_DESTAQUE.has(d.id));
-    const pool = famosos.length >= 10 ? famosos : elegiveis;
+    const virais = elegiveis.filter((d) => TOP_VIRAIS.has(d.id));
+    const pool = virais.length >= 10 ? virais : elegiveis;
     for (let tent = 0; tent < 40; tent++) {
       const a = pool[Math.floor(Math.random() * pool.length)];
       const b = pool[Math.floor(Math.random() * pool.length)];
@@ -2704,8 +2743,8 @@ function jogoEscolhaAsCegas() {
 
   function novaRodada() {
     const elegiveis = ativos.filter((d) => d.m.dias >= 900 && d.m.alinhamento_governo != null);
-    const famosos = elegiveis.filter((d) => DEPUTADOS_DESTAQUE.has(d.id));
-    const pool = famosos.length >= 6 ? famosos : elegiveis;
+    const virais = elegiveis.filter((d) => TOP_VIRAIS.has(d.id));
+    const pool = virais.length >= 6 ? virais : elegiveis;
     const candidatos = pool
       .slice()
       .sort(() => Math.random() - 0.5)
