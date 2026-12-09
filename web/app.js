@@ -124,6 +124,31 @@ const UFS = [
   "RS", "SC", "SE", "SP", "TO",
 ];
 
+// ---------- Deputados de alto reconhecimento público ----------
+// IDs usados para priorizar nomes conhecidos em jogos e vitrines.
+const DEPUTADOS_DESTAQUE = new Set([
+  209787, // Nikolas Ferreira (PL-MG)
+  220645, // Erika Hilton (PSOL-SP)
+  160541, // Arthur Lira (PP-AL)
+  160674, // Hugo Motta (REPUBLICANOS-PB)
+  92346,  // Eduardo Bolsonaro (PL-SP)
+  107283, // Gleisi Hoffmann (PT-PR)
+  204534, // Tabata Amaral (PSB-SP)
+  204507, // Carla Zambelli (PL-SP)
+  204376, // Bia Kicis (PL-DF)
+  160601, // Pr. Marco Feliciano (PL-SP)
+  204536, // Kim Kataguiri (UNIÃO-SP)
+  160976, // Tiririca (PL-SP)
+  74646,  // Aécio Neves (PSDB-MG)
+  178975, // Baleia Rossi (MDB-SP)
+  220637, // Marina Silva (REDE-SP)
+  220598, // Tarcísio Motta (PSOL-RJ)
+  220564, // Yandra Moura (UNIÃO-SE)
+  204376, // Bia Kicis já incluída
+  220526, // Gilvan da Federal (PL-ES)
+  225386, // Renan Ferreirinha (PSD-RJ)
+]);
+
 // ---------- Estado Base ----------
 let indice, ativos, medianas, meta, afinidade, porId;
 
@@ -215,8 +240,10 @@ function iconeLupa() {
 }
 
 // ---------- Motor de Cálculo de Afinidade & Espectro Político ----------
-function calcularAfinidade(respostas, qtdPerguntas) {
-  const pautas = afinidade.pautas.slice(0, qtdPerguntas);
+function calcularAfinidade(respostas, pautasSel) {
+  // pautasSel: array de objetos pauta com campo .idx (posição original em afinidade.pautas)
+  const pautas = pautasSel;
+  const qtdPerguntas = pautas.length;
 
   // 1. Afinidade individual com todos os 648 deputados
   const matches = [];
@@ -230,7 +257,7 @@ function calcularAfinidade(respostas, qtdPerguntas) {
     for (let k = 0; k < qtdPerguntas; k++) {
       const resp = respostas[k];
       if (resp !== "S" && resp !== "N") continue;
-      const votoDep = seq[k];
+      const votoDep = seq[pautas[k].idx]; // usa o idx original para indexar votos
       if (votoDep === "S" || votoDep === "N") {
         comuns++;
         if (votoDep === resp) iguais++;
@@ -352,16 +379,25 @@ function criarQuizWidget({ nivelInicial = "rapido", compacto = false } = {}) {
     return afinidade.niveis[nivel] || 5;
   }
 
+  function sortearPautasNivel(total) {
+    // Para o completo (25) usa todas; para rápido e médio sorteia aleatoriamente do pool de 25
+    if (total >= afinidade.pautas.length) return afinidade.pautas.slice();
+    return afinidade.pautas.slice().sort(() => Math.random() - 0.5).slice(0, total);
+  }
+
+  let pautasSelecionadas = sortearPautasNivel(qtdAtual());
+
   function reiniciar(novoNivel) {
     nivel = novoNivel;
     passo = 0;
     respostas = [];
+    pautasSelecionadas = sortearPautasNivel(qtdAtual());
     render();
   }
 
   function render() {
     const total = qtdAtual();
-    const pautas = afinidade.pautas.slice(0, total);
+    const pautas = pautasSelecionadas;
 
     if (passo < total) {
       const p = pautas[passo];
@@ -446,7 +482,7 @@ function criarQuizWidget({ nivelInicial = "rapido", compacto = false } = {}) {
     }
 
     // Resultado
-    const res = calcularAfinidade(respostas, total);
+    const res = calcularAfinidade(respostas, pautasSelecionadas);
     const respondidas = respostas.filter((r) => r === "S" || r === "N").length;
 
     if (respondidas < 2 || !res.matches.length) {
@@ -887,9 +923,9 @@ async function paginaHome() {
   );
 
   // --- 4. EXPLORAR: "Conheça quem está lá" (4 cartões editoriais) ---
-  const vitrineNomes = ["Tião Medeiros", "Tabata Amaral", "Bacelar", "Laura Carneiro"];
-  const vitrine = vitrineNomes
-    .map((nm) => ativos.find((d) => d.nome === nm))
+  const vitrineIds = [209787, 220645, 160674, 204534]; // Nikolas, Érika Hilton, Hugo Motta, Tabata
+  const vitrine = vitrineIds
+    .map((id) => ativos.find((d) => d.id === id))
     .filter(Boolean);
   while (vitrine.length < 4) vitrine.push(ativos[vitrine.length * 13]);
 
@@ -1774,13 +1810,19 @@ async function paginaJogos() {
 
 // --- Jogo 1: Duelo de Trabalho ---
 function jogoDueloTrabalho() {
-  const perguntas = [
+  const POOL_PERGUNTAS = [
     { rot: "Quem teve mais proposições transformadas em LEI nesta legislatura?", k: "leis", maiorVence: true, fmt: (v) => `${fmtInt(v)} lei(s)` },
     { rot: "Quem registrou MAIOR presença em sessões deliberativas do Plenário?", k: "presenca_plenario", maiorVence: true, fmt: fmtPct },
     { rot: "Quem apresentou MAIS projetos de peso (PL, PLP e PEC)?", k: "projetos_peso", maiorVence: true, fmt: (v) => `${fmtInt(v)} projetos` },
     { rot: "Quem teve MENOR gasto médio mensal na cota parlamentar?", k: "cota_mensal", maiorVence: false, fmt: (v) => `${fmtBRL(v)}/mês` },
     { rot: "Quem participou de MAIS votações nominais no Plenário?", k: "participacao_votos", maiorVence: true, fmt: fmtPct },
+    { rot: "Quem apresentou mais projetos de peso POR ANO de mandato?", k: "projetos_peso_por_ano", maiorVence: true, fmt: (v) => `${fmtDec(v)}/ano` },
+    { rot: "Quem votou mais vezes ALINHADO ao Governo?", k: "alinhamento_governo", maiorVence: true, fmt: fmtPct },
+    { rot: "Quem votou mais vezes ALINHADO ao próprio partido?", k: "alinhamento_partido", maiorVence: true, fmt: fmtPct },
+    { rot: "Quem participou de mais reuniões de COMISSÕES e eventos?", k: "presencas_comissoes_outros", maiorVence: true, fmt: (v) => `${fmtInt(v)} eventos` },
   ];
+  const sortearPerguntas = () => POOL_PERGUNTAS.slice().sort(() => Math.random() - 0.5).slice(0, 5);
+  let perguntas = sortearPerguntas();
 
   let rodada = 0;
   let pontos = 0;
@@ -1788,8 +1830,12 @@ function jogoDueloTrabalho() {
 
   function sortearPar(cfg) {
     const elegiveis = ativos.filter((d) => d.m[cfg.k] != null && d.m.dias >= 700);
+    const famosos = elegiveis.filter((d) => DEPUTADOS_DESTAQUE.has(d.id));
+    // 70% das rodadas usam pelo menos um nome famoso como âncora
+    const usarFamosos = famosos.length >= 2 && Math.random() < 0.7;
+    const poolA = usarFamosos ? famosos : elegiveis;
     for (let tent = 0; tent < 40; tent++) {
-      const a = elegiveis[Math.floor(Math.random() * elegiveis.length)];
+      const a = poolA[Math.floor(Math.random() * poolA.length)];
       const b = elegiveis[Math.floor(Math.random() * elegiveis.length)];
       if (a.id !== b.id && Math.abs(a.m[cfg.k] - b.m[cfg.k]) > (cfg.k === "leis" ? 1 : 5)) {
         return [a, b];
@@ -1804,7 +1850,7 @@ function jogoDueloTrabalho() {
         h("p", { class: "mono-kicker" }, "Fim do desafio"),
         h("h3", { class: "serif-lg" }, `Você acertou ${pontos} de ${perguntas.length} rodadas`),
         h("p", { style: "color:var(--ink-soft); margin-block:0.75rem 1.5rem;" }, "Aparência e fama nas redes nem sempre correspondem aos números reais de presença, leis aprovadas e uso da cota."),
-        h("button", { type: "button", class: "btn-dark", onclick: () => { rodada = 0; pontos = 0; proxima(); } }, "Jogar novamente com novos deputados")
+        h("button", { type: "button", class: "btn-dark", onclick: () => { perguntas = sortearPerguntas(); rodada = 0; pontos = 0; proxima(); } }, "Jogar novamente com novos deputados")
       );
       return;
     }
@@ -1954,12 +2000,31 @@ function jogoEscolhaAsCegas() {
   const raiz = h("div", {});
 
   function novaRodada() {
-    const candidatos = ativos
-      .filter((d) => d.m.dias >= 900 && d.m.alinhamento_governo != null)
+    const elegiveis = ativos.filter((d) => d.m.dias >= 900 && d.m.alinhamento_governo != null);
+    const famosos = elegiveis.filter((d) => DEPUTADOS_DESTAQUE.has(d.id));
+    const outros = elegiveis.filter((d) => !DEPUTADOS_DESTAQUE.has(d.id));
+    // Garantir ao menos 1 nome famoso; os outros 2 são aleatórios para maximizar variedade
+    const shuffleFamosos = famosos.sort(() => Math.random() - 0.5);
+    const shuffleOutros = outros.sort(() => Math.random() - 0.5);
+    const candidatos = [...shuffleFamosos.slice(0, 1), ...shuffleOutros.slice(0, 2)]
       .sort(() => Math.random() - 0.5)
       .slice(0, 3);
 
     const revelacao = h("div", { style: "margin-block-start:1.5rem;" });
+
+    // Pool de métricas; sorteia 5 diferentes a cada rodada
+    const POOL_CEGAS = [
+      { rot: "Presença no Plenário", fn: (d) => fmtPct(d.m.presenca_plenario) },
+      { rot: "Participação em votos nominais", fn: (d) => fmtPct(d.m.participacao_votos) },
+      { rot: "Projetos de peso (PL/PLP/PEC)", fn: (d) => fmtInt(d.m.projetos_peso) },
+      { rot: "Proposições viradas em lei", fn: (d) => fmtInt(d.m.leis) },
+      { rot: "Votos com o Governo", fn: (d) => fmtPct(d.m.alinhamento_governo) },
+      { rot: "Cota parlamentar mensal média", fn: (d) => fmtBRL(d.m.cota_mensal) },
+      { rot: "Alinhamento com o partido", fn: (d) => fmtPct(d.m.alinhamento_partido) },
+      { rot: "Projetos por ano de mandato", fn: (d) => fmtDec(d.m.projetos_peso_por_ano) },
+      { rot: "Eventos em comissões", fn: (d) => fmtInt(d.m.presencas_comissoes_outros) },
+    ];
+    const metricasCegas = POOL_CEGAS.slice().sort(() => Math.random() - 0.5).slice(0, 5);
 
     const cards = candidatos.map((d, idx) => {
       const letra = ["A", "B", "C"][idx];
@@ -1973,12 +2038,7 @@ function jogoEscolhaAsCegas() {
           h(
             "ul",
             { style: "list-style:none; padding:0; margin:0.75rem 0 0; display:grid; gap:0.5rem; font-size:0.9rem;" },
-            h("li", {}, "Presença no Plenário: ", h("strong", {}, fmtPct(d.m.presenca_plenario))),
-            h("li", {}, "Participação em votos: ", h("strong", {}, fmtPct(d.m.participacao_votos))),
-            h("li", {}, "Projetos de peso: ", h("strong", {}, fmtInt(d.m.projetos_peso))),
-            h("li", {}, "Viraram lei: ", h("strong", {}, fmtInt(d.m.leis))),
-            h("li", {}, "Votos com o Governo: ", h("strong", {}, fmtPct(d.m.alinhamento_governo))),
-            h("li", {}, "Cota mensal média: ", h("strong", {}, fmtBRL(d.m.cota_mensal)))
+            ...metricasCegas.map((m) => h("li", {}, `${m.rot}: `, h("strong", {}, m.fn(d))))
           )
         ),
         h(
