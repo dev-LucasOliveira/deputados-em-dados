@@ -125,7 +125,7 @@ const UFS = [
 ];
 
 // ---------- Deputados de alto reconhecimento público ----------
-// Camada 1: ~29 nomes de maior projeção nas redes sociais e imprensa nacional.
+// Camada 1: ~22 nomes de maior apelo nacional e presença nas redes sociais.
 const TOP_VIRAIS = new Set([
   209787, // Nikolas Ferreira (PL-MG)
   220645, // Erika Hilton (PSOL-SP)
@@ -145,17 +145,10 @@ const TOP_VIRAIS = new Set([
   74646,  // Aécio Neves (PSDB-MG)
   160976, // Tiririca (PL-SP)
   220623, // Duda Salabert (PDT-MG)
-  206018, // Célia Xakriabá (PSOL-MG)
-  220715, // Amom Mandel (CIDADANIA-AM)
   160601, // Pr. Marco Feliciano (PL-SP)
   220637, // Marina Silva (REDE-SP)
-  73441,  // Celso Russomanno (REPUBLICANOS-SP)
   220655, // Mario Frias (PL-SP)
   220568, // Gustavo Gayer (PL-GO)
-  220611, // General Pazuello (PL-RJ)
-  178908, // Delegado Éder Mauro (PL-PA)
-  220654, // Delegado Paulo Bilynskyj (PL-SP)
-  220642, // Delegado Bruno Lima (PP-SP)
 ]);
 
 // Camada 2 (completa): ~79 nomes conhecidos, incluindo lideranças de bancada e imprensa política.
@@ -2021,15 +2014,13 @@ function jogoPainel10(params) {
       if (pPt.length >= 10) base = pPt;
     }
 
-    // Prioriza TOP_VIRAIS (~29 nomes mais populares) e completa com DEPUTADOS_DESTAQUE / demais do filtro.
+    // Prioriza 100% TOP_VIRAIS (22 nomes mais conhecidos); só completa com DEPUTADOS_DESTAQUE se houver filtro de UF/partido.
     let embaralhados;
     if (filtroElenco === "destaques") {
       const top = base.filter((d) => TOP_VIRAIS.has(d.id)).map((d) => ({ d, r: rng() })).sort((a, b) => a.r - b.r).map((x) => x.d);
       const mid = base.filter((d) => !TOP_VIRAIS.has(d.id) && DEPUTADOS_DESTAQUE.has(d.id)).map((d) => ({ d, r: rng() })).sort((a, b) => a.r - b.r).map((x) => x.d);
       const rest = base.filter((d) => !DEPUTADOS_DESTAQUE.has(d.id)).map((d) => ({ d, r: rng() })).sort((a, b) => a.r - b.r).map((x) => x.d);
-      embaralhados = [...top.slice(0, 7), ...mid, ...top.slice(7), ...rest].slice(0, 10);
-      // Reembaralha os 10 escolhidos para não ficarem sempre os 7 mais famosos nas primeiras posições
-      embaralhados = embaralhados.map((d) => ({ d, r: rng() })).sort((a, b) => a.r - b.r).map((x) => x.d);
+      embaralhados = [...top, ...mid, ...rest].slice(0, 10);
     } else {
       embaralhados = base
         .map((d) => ({ d, r: rng() }))
@@ -2274,7 +2265,7 @@ function jogoTriviaInfinita() {
       st[c]++;
       porPartido.set(d.siglaPartido, st);
     }
-    for (const d of poolFamosos) {
+    for (const d of poolVirais) {
       const c = (mapaVotosAfinidade.get(d.id) || "")[idxP];
       if (c !== "S" && c !== "N") continue;
       const st = porPartido.get(d.siglaPartido);
@@ -2294,15 +2285,16 @@ function jogoTriviaInfinita() {
     const tipo = Math.floor(Math.random() * 5);
 
     // 1. Voto que contrariou a própria bancada (quebra de expectativa real!)
-    if (tipo === 0 && votosInesperados.length >= 4) {
+    if (tipo === 0 && votosInesperados.length >= 2) {
       const caso = votosInesperados[Math.floor(Math.random() * votosInesperados.length)];
-      const outrosMesmaBancada = embaralhar(
-        poolFamosos.filter((d) => {
-          if (d.id === caso.dep.id) return false;
-          const c = (mapaVotosAfinidade.get(d.id) || "")[caso.idxP];
-          return c === caso.maioral;
-        })
+      let outrosMesmaBancada = embaralhar(
+        poolVirais.filter((d) => d.id !== caso.dep.id && (mapaVotosAfinidade.get(d.id) || "")[caso.idxP] === caso.maioral)
       ).slice(0, 3);
+      if (outrosMesmaBancada.length < 3) {
+        outrosMesmaBancada = embaralhar(
+          poolFamosos.filter((d) => d.id !== caso.dep.id && (mapaVotosAfinidade.get(d.id) || "")[caso.idxP] === caso.maioral)
+        ).slice(0, 3);
+      }
       if (outrosMesmaBancada.length === 3) {
         const grupo = embaralhar([caso.dep, ...outrosMesmaBancada]);
         const acaoTxt = caso.votoDep === "S" ? "VOTOU SIM (A FAVOR)" : "VOTOU NÃO (CONTRA)";
@@ -2321,8 +2313,8 @@ function jogoTriviaInfinita() {
     if (tipo === 1 && PAUTAS_QUENTES.length) {
       const idxP = PAUTAS_QUENTES[Math.floor(Math.random() * PAUTAS_QUENTES.length)];
       const pauta = afinidade.pautas[idxP];
-      const votaramSim = poolFamosos.filter((d) => (mapaVotosAfinidade.get(d.id) || "")[idxP] === "S");
-      const votaramNao = poolFamosos.filter((d) => (mapaVotosAfinidade.get(d.id) || "")[idxP] === "N");
+      const votaramSim = poolVirais.filter((d) => (mapaVotosAfinidade.get(d.id) || "")[idxP] === "S");
+      const votaramNao = poolVirais.filter((d) => (mapaVotosAfinidade.get(d.id) || "")[idxP] === "N");
       const alvoSim = votaramNao.length >= 3 && votaramSim.length >= 1 && Math.random() < 0.5;
       if (alvoSim || (votaramSim.length >= 3 && votaramNao.length >= 1)) {
         const minoria = alvoSim ? votaramSim : votaramNao;
@@ -2334,7 +2326,7 @@ function jogoTriviaInfinita() {
         const posResto = alvoSim ? "Não" : "Sim";
         return {
           cat: "Votação Polêmica",
-          p: `Na votação de "${pauta.titulo}" (${pauta.cod}), qual destes 4 nomes conhecidos votou ${posAlvo}?`,
+          p: `Na votação de "${pauta.titulo}" (${pauta.cod}), qual destes 4 nomes votou ${posAlvo}?`,
           op: grupo.map((d) => `${d.nome} (${d.siglaPartido}-${d.siglaUf})`),
           c: grupo.indexOf(alvo),
           exp: `${alvo.nome} (${alvo.siglaPartido}) votou ${posAlvo} em ${fmtData(pauta.data)}. Os outros três (${distratores.map((x) => x.nome).join(", ")}) votaram ${posResto}. Placar final: ${fmtInt(pauta.placar[0])} Sim × ${fmtInt(pauta.placar[1])} Não.`,
@@ -2344,9 +2336,9 @@ function jogoTriviaInfinita() {
 
     // 3. Rebelde contra o próprio partido vs. "Soldado fiel"
     if (tipo === 2) {
-      const comAlinh = poolFamosos.filter((d) => d.m.alinhamento_partido != null && d.m.n_alinhamento_partido >= 20);
-      const rebeldes = comAlinh.filter((d) => d.m.alinhamento_partido < 88);
-      const fieis = comAlinh.filter((d) => d.m.alinhamento_partido >= 97);
+      const comAlinh = poolVirais.filter((d) => d.m.alinhamento_partido != null && d.m.n_alinhamento_partido >= 20);
+      const rebeldes = comAlinh.filter((d) => d.m.alinhamento_partido < 92);
+      const fieis = comAlinh.filter((d) => d.m.alinhamento_partido >= 96);
       if (rebeldes.length >= 1 && fieis.length >= 3) {
         const alvo = rebeldes[Math.floor(Math.random() * rebeldes.length)];
         const outros = embaralhar(fieis).slice(0, 3);
@@ -2361,7 +2353,7 @@ function jogoTriviaInfinita() {
       }
     }
 
-    // 4. Contraste: quem gastou MAIS da Cota Parlamentar ou quem FALTOU MAIS? (prioriza TOP_VIRAIS)
+    // 4. Contraste: quem gastou MAIS da Cota Parlamentar ou quem FALTOU MAIS? (100% TOP_VIRAIS)
     if (tipo === 3) {
       const ehGasto = Math.random() < 0.55;
       const grupo = embaralhar(poolVirais).slice(0, 4);
@@ -2385,9 +2377,9 @@ function jogoTriviaInfinita() {
       };
     }
 
-    // 5. Discurso vs. Entrega: muitos projetos apresentados, mas ZERO (ou menos) leis aprovadas!
-    const zeroLeis = poolFamosos.filter((d) => d.m.leis === 0 && d.m.projetos_peso >= 20);
-    const comLeis = poolFamosos.filter((d) => d.m.leis >= 3);
+    // 5. Discurso vs. Entrega: muitos projetos apresentados, mas ZERO leis aprovadas! (prioriza TOP_VIRAIS)
+    const zeroLeis = poolVirais.filter((d) => d.m.leis === 0 && d.m.projetos_peso >= 15);
+    const comLeis = poolVirais.filter((d) => d.m.leis >= 2);
     if (zeroLeis.length >= 1 && comLeis.length >= 3) {
       const alvo = zeroLeis[Math.floor(Math.random() * zeroLeis.length)];
       const outros = embaralhar(comLeis).slice(0, 3);
