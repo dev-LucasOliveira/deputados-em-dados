@@ -125,7 +125,7 @@ const UFS = [
 ];
 
 // ---------- Deputados de alto reconhecimento público ----------
-// Camada 1: 26 nomes de maior apelo nacional e presença nas redes sociais.
+// Camada 1: 30 nomes de maior apelo nacional e presença nas redes sociais.
 const TOP_VIRAIS = new Set([
   209787, // Nikolas Ferreira (PL-MG)
   220645, // Erika Hilton (PSOL-SP)
@@ -133,18 +133,17 @@ const TOP_VIRAIS = new Set([
   220639, // Guilherme Boulos (PSOL-SP)
   160541, // Arthur Lira (PP-AL)
   160674, // Hugo Motta (REPUBLICANOS-PB)
-  92346,  // Eduardo Bolsonaro (PL-SP)
   107283, // Gleisi Hoffmann (PT-PR)
-  204536, // Kim Kataguiri (UNIÃO-SP)
+  204536, // Kim Kataguiri (MISSÃO-SP)
   156190, // Marcel van Hattem (NOVO-RS)
-  220633, // Ricardo Salles (PL-SP)
+  220633, // Ricardo Salles (NOVO-SP)
   204535, // Sâmia Bomfim (PSOL-SP)
-  204515, // André Janones (AVANTE-MG)
+  204515, // André Janones (REDE-MG)
   204507, // Carla Zambelli (PL-SP)
   204374, // Bia Kicis (PL-DF)
   74646,  // Aécio Neves (PSDB-MG)
-  160976, // Tiririca (PL-SP)
-  220623, // Duda Salabert (PDT-MG)
+  160976, // Tiririca (PSD-SP)
+  220623, // Duda Salabert (PSOL-MG)
   160601, // Pr. Marco Feliciano (PL-SP)
   220637, // Marina Silva (REDE-SP)
   220655, // Mario Frias (PL-SP)
@@ -153,6 +152,11 @@ const TOP_VIRAIS = new Set([
   204464, // Talíria Petrone (PSOL-RJ)
   220598, // Tarcísio Motta (PSOL-RJ)
   74858,  // Lindbergh Farias (PT-RJ)
+  178947, // Sóstenes Cavalcante (PL-RJ)
+  220657, // André Fernandes (PL-CE)
+  204369, // Caroline de Toni (PL-SC)
+  204460, // Carlos Jordy (PL-RJ)
+  178908, // Delegado Éder Mauro (PL-PA)
 ]);
 
 // Camada 2 (completa): ~79 nomes conhecidos, incluindo lideranças de bancada e imprensa política.
@@ -2315,7 +2319,7 @@ function jogoTriviaInfinita() {
   // Índices de pautas polêmicas + campos ideológicos para contrastes
   const PAUTAS_QUENTES = [17, 11, 4, 9, 1, 0, 5, 19, 16, 2, 3, 24, 21, 14, 10].filter((i) => i < afinidade.pautas.length);
   const ESQUERDA_PART = new Set(["PT", "PSOL", "PCdoB", "PDT", "PSB", "REDE"]);
-  const DIREITA_PART = new Set(["PL", "NOVO", "PP", "REPUBLICANOS", "UNIÃO"]);
+  const DIREITA_PART = new Set(["PL", "NOVO", "PP", "REPUBLICANOS", "UNIÃO", "MISSÃO"]);
 
   // Baralho embaralhado de 22 formatos distintos (garante passar por todos antes de repetir o mesmo molde!)
   let baralhoFormatos = [];
