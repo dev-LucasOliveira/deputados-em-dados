@@ -2226,17 +2226,26 @@ function jogoTriviaInfinita() {
   ];
 
   const mapaVotosAfinidade = new Map(afinidade.votos);
-  let categoria = "tudo"; // tudo | polemicas | geral | deputados
+  let categoria = "polemicas"; // polemicas | tudo | geral | deputados
   let acertos = 0;
   let respondidas = 0;
   let streak = 0;
+  let timerAuto = null;
+
+  function limparTimer() {
+    if (timerAuto) {
+      clearInterval(timerAuto);
+      timerAuto = null;
+    }
+  }
+  window.addEventListener("hashchange", limparTimer, { once: true });
 
   const raiz = h("div", {});
   const selCat = h(
     "select",
-    { style: "inline-size:100%; max-inline-size:340px;" },
+    { style: "inline-size:100%; max-inline-size:360px;" },
+    h("option", { value: "polemicas", selected: true }, "Polêmicas & Contrastes (Padrão)"),
     h("option", { value: "tudo" }, "Tudo misturado (Polêmicas + Gerais + Deputados)"),
-    h("option", { value: "polemicas" }, "Só Polêmicas, Quebra de Expectativa & Contrastes"),
     h("option", { value: "deputados" }, "Só Desafios sobre Deputados Reais"),
     h("option", { value: "geral" }, "Só Educação Política & Cargos")
   );
@@ -2476,6 +2485,8 @@ function jogoTriviaInfinita() {
   }
 
   function proxima() {
+    limparTimer();
+    if (!document.body.contains(raiz)) return;
     hudStats.textContent = `Acertos: ${acertos}/${respondidas} · Sequência: ${streak}`;
     const q = sortearPergunta();
     const feedback = h("div", {});
@@ -2502,17 +2513,57 @@ function jogoTriviaInfinita() {
               else if (j === idx) b.classList.add("is-wrong");
             });
 
+            let seg = 5;
+            const btnProx = h("button", { type: "button", class: "btn-dark btn-sm", onclick: proxima }, `Próxima pergunta (${seg}s) →`);
+            const btnPausa = h("button", { type: "button", class: "btn-outline btn-sm" }, "Pausar");
+            const barraFill = h("div", {
+              style: "block-size:3px; background:var(--green); inline-size:100%; transition:inline-size 1s linear;",
+            });
+
+            timerAuto = setInterval(() => {
+              if (!document.body.contains(raiz)) {
+                limparTimer();
+                return;
+              }
+              seg--;
+              if (seg <= 0) {
+                proxima();
+                return;
+              }
+              btnProx.textContent = `Próxima pergunta (${seg}s) →`;
+              barraFill.style.inlineSize = `${(seg / 5) * 100}%`;
+            }, 1000);
+
+            requestAnimationFrame(() => {
+              barraFill.style.inlineSize = "80%";
+            });
+
+            btnPausa.onclick = () => {
+              if (timerAuto) {
+                limparTimer();
+                btnPausa.textContent = "Pausado";
+                btnPausa.disabled = true;
+                btnProx.textContent = "Próxima pergunta →";
+              }
+            };
+
             feedback.replaceChildren(
               h(
                 "div",
-                { style: "margin-block-start:1.25rem; padding:1.05rem; background:var(--bg-cream); border:1px solid var(--line);" },
-                h("p", { style: "margin:0 0 0.45rem; font-weight:600;" }, acertou ? "✓ Resposta certa!" : "✗ Não foi dessa vez."),
-                h("p", { style: "margin:0 0 0.9rem; font-size:0.92rem; color:var(--ink-soft);" }, q.exp),
+                { style: "margin-block-start:1.25rem; background:var(--bg-cream); border:1px solid var(--line); overflow:hidden;" },
+                h("div", { style: "block-size:3px; background:var(--line);" }, barraFill),
                 h(
                   "div",
-                  { style: "display:flex; flex-wrap:wrap; gap:0.75rem; align-items:center;" },
-                  h("button", { type: "button", class: "btn-dark btn-sm", onclick: proxima }, "Próxima pergunta →"),
-                  q.dep ? h("a", { class: "link-green", href: `#/deputado/${q.dep.id}` }, `Ver perfil de ${q.dep.nome}`) : null
+                  { style: "padding:1.05rem;" },
+                  h("p", { style: "margin:0 0 0.45rem; font-weight:600;" }, acertou ? "✓ Resposta certa!" : "✗ Não foi dessa vez."),
+                  h("p", { style: "margin:0 0 0.9rem; font-size:0.92rem; color:var(--ink-soft);" }, q.exp),
+                  h(
+                    "div",
+                    { style: "display:flex; flex-wrap:wrap; gap:0.65rem; align-items:center;" },
+                    btnProx,
+                    btnPausa,
+                    q.dep ? h("a", { class: "link-green", href: `#/deputado/${q.dep.id}` }, `Ver perfil de ${q.dep.nome}`) : null
+                  )
                 )
               )
             );
