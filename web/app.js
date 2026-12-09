@@ -125,28 +125,88 @@ const UFS = [
 ];
 
 // ---------- Deputados de alto reconhecimento público ----------
-// IDs usados para priorizar nomes conhecidos em jogos e vitrines.
+// IDs verificados na Legislatura 57 (esquerda, centro e direita) para priorizar rostos conhecidos nos jogos.
 const DEPUTADOS_DESTAQUE = new Set([
-  209787, // Nikolas Ferreira (PL-MG)
-  220645, // Erika Hilton (PSOL-SP)
   160541, // Arthur Lira (PP-AL)
   160674, // Hugo Motta (REPUBLICANOS-PB)
+  209787, // Nikolas Ferreira (PL-MG)
+  220645, // Erika Hilton (PSOL-SP)
+  204534, // Tabata Amaral (PSB-SP)
+  220639, // Guilherme Boulos (PSOL-SP)
   92346,  // Eduardo Bolsonaro (PL-SP)
   107283, // Gleisi Hoffmann (PT-PR)
-  204534, // Tabata Amaral (PSB-SP)
-  204507, // Carla Zambelli (PL-SP)
-  204376, // Bia Kicis (PL-DF)
-  160601, // Pr. Marco Feliciano (PL-SP)
-  204536, // Kim Kataguiri (UNIÃO-SP)
-  160976, // Tiririca (PL-SP)
   74646,  // Aécio Neves (PSDB-MG)
+  204536, // Kim Kataguiri (UNIÃO-SP)
+  156190, // Marcel van Hattem (NOVO-RS)
+  220633, // Ricardo Salles (PL-SP)
+  204535, // Sâmia Bomfim (PSOL-SP)
+  74848,  // Jandira Feghali (PCdoB-RJ)
+  204515, // André Janones (AVANTE-MG)
+  204507, // Carla Zambelli (PL-SP)
+  204374, // Bia Kicis (PL-DF)
+  74398,  // Maria do Rosário (PT-RS)
+  74858,  // Lindbergh Farias (PT-RJ)
+  141470, // José Guimarães (PT-CE)
+  73604,  // Rui Falcão (PT-SP)
   178975, // Baleia Rossi (MDB-SP)
-  220637, // Marina Silva (REDE-SP)
+  178854, // Elmar Nascimento (UNIÃO-BA)
+  160527, // Aguinaldo Ribeiro (PP-PB)
+  160976, // Tiririca (PL-SP)
+  178908, // Delegado Éder Mauro (PL-PA)
+  220654, // Delegado Paulo Bilynskyj (PL-SP)
+  220642, // Delegado Bruno Lima (PP-SP)
+  220623, // Duda Salabert (PDT-MG)
+  206018, // Célia Xakriabá (PSOL-MG)
+  204369, // Caroline de Toni (PL-SC)
+  220715, // Amom Mandel (CIDADANIA-AM)
+  204528, // Adriana Ventura (NOVO-SP)
+  74171,  // Chico Alencar (PSOL-RJ)
   220598, // Tarcísio Motta (PSOL-RJ)
-  220564, // Yandra Moura (UNIÃO-SE)
-  204376, // Bia Kicis já incluída
+  152605, // Glauber Braga (PSOL-RJ)
+  73531,  // Ivan Valente (PSOL-SP)
+  74784,  // Luiza Erundina (PSOL-SP)
+  178987, // Orlando Silva (PCdoB-SP)
+  160601, // Pr. Marco Feliciano (PL-SP)
+  178947, // Sóstenes Cavalcante (PL-RJ)
+  178937, // Altineu Côrtes (PL-RJ)
+  204506, // Marcos Pereira (REPUBLICANOS-SP)
+  220655, // Mario Frias (PL-SP)
+  220568, // Gustavo Gayer (PL-GO)
+  160592, // Zeca Dirceu (PT-PR)
+  204503, // Alexandre Padilha (PT-SP)
+  220637, // Marina Silva (REDE-SP)
+  73441,  // Celso Russomanno (REPUBLICANOS-SP)
+  220611, // General Pazuello (PL-RJ)
+  204572, // Capitão Alberto Neto (PL-AM)
+  204464, // Talíria Petrone (PSOL-RJ)
+  220615, // Pastor Henrique Vieira (PSOL-RJ)
+  204407, // Fernanda Melchionna (PSOL-RS)
+  204453, // Natália Bonavides (PT-RN)
+  74161,  // Reginaldo Lopes (PT-MG)
+  220574, // Cabo Gilberto Silva (PL-PB)
+  204411, // Filipe Barros (PL-PR)
+  220550, // Mauricio Marcon (PODE-RS)
+  204526, // Luiz Philippe de Orleans e Bragança (PL-SP)
+  220559, // Julia Zanatta (PL-SC)
+  204462, // Chris Tonietto (PL-RJ)
+  220552, // Tenente Coronel Zucco (REPUBLICANOS-RS)
+  204441, // Otoni de Paula (MDB-RJ)
+  220644, // Rosangela Moro (UNIÃO-SP)
+  220683, // Beto Richa (PSDB-PR)
+  204531, // Guilherme Derrite (PL-SP)
+  220657, // André Fernandes (PL-CE)
+  204444, // Helio Lopes (PL-RJ)
+  204460, // Carlos Jordy (PL-RJ)
+  204473, // General Girão (PL-RN)
+  73701,  // Benedita da Silva (PT-RJ)
+  74400,  // Paulo Pimenta (PT-RS)
+  122158, // Pedro Paulo (PSD-RJ)
+  160553, // Antonio Brito (PSD-BA)
+  74159,  // Odair Cunha (PT-MG)
   220526, // Gilvan da Federal (PL-ES)
-  225386, // Renan Ferreirinha (PSD-RJ)
+  204501, // Alencar Santana (PT-SP)
+  73433,  // Arlindo Chinaglia (PT-SP)
+  220665, // Clarissa Tércio (PP-PE)
 ]);
 
 // ---------- Estado Base ----------
@@ -1876,11 +1936,18 @@ function jogoPainel10(params) {
 
   let seed = Number(params.get("seed")) || Math.floor(Math.random() * 900000) + 100000;
   let temaId = params.get("tema") || "aleatorio";
+  let filtroElenco = params.get("elenco") || "destaques";
   let filtroUf = params.get("uf") || "";
   let filtroPart = params.get("partido") || "";
   let modoEstudio = false;
 
   const partidos = [...new Set(ativos.map((d) => d.siglaPartido))].sort();
+  const selElenco = h(
+    "select",
+    {},
+    h("option", { value: "destaques", selected: filtroElenco === "destaques" }, "Mais conhecidos (Destaque nacional)"),
+    h("option", { value: "todos", selected: filtroElenco === "todos" }, "Todos os deputados ativos")
+  );
   const selTema = h(
     "select",
     {},
@@ -1910,22 +1977,29 @@ function jogoPainel10(params) {
         ? TEMAS_PAINEL[Math.floor(rng() * TEMAS_PAINEL.length)]
         : TEMAS_PAINEL.find((t) => t.id === temaId) || TEMAS_PAINEL[0];
 
-    let pool = ativos.filter((d) => d.m.dias >= 700 && tema.val(d) != null);
+    let base = ativos.filter((d) => d.m.dias >= 700 && tema.val(d) != null);
     if (filtroUf) {
-      const pUf = pool.filter((d) => d.siglaUf === filtroUf);
-      if (pUf.length >= 10) pool = pUf;
+      const pUf = base.filter((d) => d.siglaUf === filtroUf);
+      if (pUf.length >= 10) base = pUf;
     }
     if (filtroPart) {
-      const pPt = pool.filter((d) => d.siglaPartido === filtroPart);
-      if (pPt.length >= 10) pool = pPt;
+      const pPt = base.filter((d) => d.siglaPartido === filtroPart);
+      if (pPt.length >= 10) base = pPt;
     }
 
-    // Embaralha com PRNG determinístico e pega 10 deputados; se for métrica numérica, ordena de forma interessante ou garante variedade (e destaca o maior no final!)
-    const embaralhados = pool
-      .map((d) => ({ d, r: rng() }))
-      .sort((a, b) => a.r - b.r)
-      .slice(0, 10)
-      .map((x) => x.d);
+    // Prioriza os políticos mais conhecidos quando 'destaques' estiver ativo; se o filtro (UF/partido) tiver menos de 10 destaques, completa com os demais do filtro.
+    let embaralhados;
+    if (filtroElenco === "destaques") {
+      const fam = base.filter((d) => DEPUTADOS_DESTAQUE.has(d.id)).map((d) => ({ d, r: rng() })).sort((a, b) => a.r - b.r).map((x) => x.d);
+      const rest = base.filter((d) => !DEPUTADOS_DESTAQUE.has(d.id)).map((d) => ({ d, r: rng() })).sort((a, b) => a.r - b.r).map((x) => x.d);
+      embaralhados = [...fam, ...rest].slice(0, 10);
+    } else {
+      embaralhados = base
+        .map((d) => ({ d, r: rng() }))
+        .sort((a, b) => a.r - b.r)
+        .slice(0, 10)
+        .map((x) => x.d);
+    }
 
     let maxVal = -Infinity;
     if (tema.tipo === "metrica") {
@@ -2041,7 +2115,7 @@ function jogoPainel10(params) {
     };
 
     btnCopia.onclick = async () => {
-      const url = `${location.origin}${location.pathname}#/jogos?modo=painel10&seed=${seed}&tema=${encodeURIComponent(temaId)}&uf=${encodeURIComponent(filtroUf)}&partido=${encodeURIComponent(filtroPart)}`;
+      const url = `${location.origin}${location.pathname}#/jogos?modo=painel10&seed=${seed}&elenco=${encodeURIComponent(filtroElenco)}&tema=${encodeURIComponent(temaId)}&uf=${encodeURIComponent(filtroUf)}&partido=${encodeURIComponent(filtroPart)}`;
       try {
         await navigator.clipboard.writeText(url);
         btnCopia.textContent = "Link copiado ✓";
@@ -2067,8 +2141,9 @@ function jogoPainel10(params) {
     );
   }
 
-  [selTema, selUf, selPart].forEach((el) =>
+  [selElenco, selTema, selUf, selPart].forEach((el) =>
     el.addEventListener("change", () => {
+      filtroElenco = selElenco.value;
       temaId = selTema.value;
       filtroUf = selUf.value;
       filtroPart = selPart.value;
@@ -2083,6 +2158,7 @@ function jogoPainel10(params) {
     h(
       "div",
       { class: "studio-controls" },
+      h("label", { class: "filter-field" }, h("span", {}, "Elenco"), selElenco),
       h("label", { class: "filter-field" }, h("span", {}, "Pergunta / Tema"), selTema),
       h("label", { class: "filter-field" }, h("span", {}, "Filtrar Estado"), selUf),
       h("label", { class: "filter-field" }, h("span", {}, "Filtrar Partido"), selPart)
@@ -2135,7 +2211,9 @@ function jogoTriviaInfinita() {
 
   function gerarPerguntaDeputado() {
     const tipo = Math.floor(Math.random() * 5);
-    const pool = ativos.filter((d) => d.m.dias >= 700);
+    const todosAtivos = ativos.filter((d) => d.m.dias >= 700);
+    const famosos = todosAtivos.filter((d) => DEPUTADOS_DESTAQUE.has(d.id));
+    const pool = famosos.length >= 20 ? famosos : todosAtivos;
 
     if (tipo === 0) {
       // De qual partido é o deputado X?
@@ -2329,17 +2407,15 @@ function jogoDueloTrabalho() {
   function sortearPar(cfg) {
     const elegiveis = ativos.filter((d) => d.m[cfg.k] != null && d.m.dias >= 700);
     const famosos = elegiveis.filter((d) => DEPUTADOS_DESTAQUE.has(d.id));
-    // 70% das rodadas usam pelo menos um nome famoso como âncora
-    const usarFamosos = famosos.length >= 2 && Math.random() < 0.7;
-    const poolA = usarFamosos ? famosos : elegiveis;
+    const pool = famosos.length >= 10 ? famosos : elegiveis;
     for (let tent = 0; tent < 40; tent++) {
-      const a = poolA[Math.floor(Math.random() * poolA.length)];
-      const b = elegiveis[Math.floor(Math.random() * elegiveis.length)];
+      const a = pool[Math.floor(Math.random() * pool.length)];
+      const b = pool[Math.floor(Math.random() * pool.length)];
       if (a.id !== b.id && Math.abs(a.m[cfg.k] - b.m[cfg.k]) > (cfg.k === "leis" ? 1 : 5)) {
         return [a, b];
       }
     }
-    return [elegiveis[0], elegiveis[1]];
+    return [pool[0], pool[1]];
   }
 
   function proxima() {
@@ -2500,11 +2576,9 @@ function jogoEscolhaAsCegas() {
   function novaRodada() {
     const elegiveis = ativos.filter((d) => d.m.dias >= 900 && d.m.alinhamento_governo != null);
     const famosos = elegiveis.filter((d) => DEPUTADOS_DESTAQUE.has(d.id));
-    const outros = elegiveis.filter((d) => !DEPUTADOS_DESTAQUE.has(d.id));
-    // Garantir ao menos 1 nome famoso; os outros 2 são aleatórios para maximizar variedade
-    const shuffleFamosos = famosos.sort(() => Math.random() - 0.5);
-    const shuffleOutros = outros.sort(() => Math.random() - 0.5);
-    const candidatos = [...shuffleFamosos.slice(0, 1), ...shuffleOutros.slice(0, 2)]
+    const pool = famosos.length >= 6 ? famosos : elegiveis;
+    const candidatos = pool
+      .slice()
       .sort(() => Math.random() - 0.5)
       .slice(0, 3);
 
