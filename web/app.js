@@ -1846,7 +1846,7 @@ async function paginaJogos(params) {
       id: "trivia",
       kicker: "Jogo 01 · +15.000 perguntas",
       titulo: "Trivia Política Infinita",
-      desc: "Polêmicas, votos inesperados, gastos e educação política sobre os deputados mais conhecidos — com avanço automático de 5s.",
+      desc: "Polêmicas, votos inesperados, gastos e educação política sobre os deputados mais conhecidos — com avanço automático de 7s.",
       render: () => jogoTriviaInfinita(),
     },
     {
@@ -2504,7 +2504,7 @@ function jogoTriviaInfinita() {
               else if (j === idx) b.classList.add("is-wrong");
             });
 
-            let seg = 5;
+            let seg = 7;
             const btnProx = h("button", { type: "button", class: "btn-dark btn-sm", onclick: proxima }, `Próxima pergunta (${seg}s) →`);
             const btnPausa = h("button", { type: "button", class: "btn-outline btn-sm" }, "Pausar");
             const barraFill = h("div", {
@@ -2522,11 +2522,11 @@ function jogoTriviaInfinita() {
                 return;
               }
               btnProx.textContent = `Próxima pergunta (${seg}s) →`;
-              barraFill.style.inlineSize = `${(seg / 5) * 100}%`;
+              barraFill.style.inlineSize = `${(seg / 7) * 100}%`;
             }, 1000);
 
             requestAnimationFrame(() => {
-              barraFill.style.inlineSize = "80%";
+              barraFill.style.inlineSize = `${(6 / 7) * 100}%`;
             });
 
             btnPausa.onclick = () => {
