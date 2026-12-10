@@ -19,6 +19,46 @@ function h(tag, attrs = {}, ...kids) {
 
 const norm = (s) => (s || "").normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
+function stripHtml(raw) {
+  if (!raw) return "";
+  return raw
+    .replace(/<br\s*\/?>/gi, " ")
+    .replace(/<\/(p|div|li|h[1-6])>/gi, " ")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function summarizeDesc(raw, maxLen = 220) {
+  const clean = stripHtml(raw);
+  if (clean.length <= maxLen) return clean;
+  return `${clean.slice(0, maxLen).trim()}…`;
+}
+
+function isDeliberativeEvent(ev) {
+  const tipo = norm(ev.descricaoTipo || "");
+  const orgaos = (ev.orgaos || []).map((o) => norm(o.sigla || o.nome)).join(" ");
+  if (tipo.includes("deliberativa") || tipo.includes("votac") || orgaos.includes("plen")) {
+    return true;
+  }
+  if (
+    tipo.includes("audiencia") ||
+    tipo.includes("mesa redonda") ||
+    tipo.includes("seminario") ||
+    tipo.includes("solene") ||
+    tipo.includes("homenagem")
+  ) {
+    return false;
+  }
+  return true;
+}
+
 function fmtDataHora(iso) {
   if (!iso) return "—";
   const [datePart, timePart = ""] = iso.split("T");
@@ -122,7 +162,7 @@ function renderEventoCard(ev, autoExpand = false) {
       ),
       h("span", { class: "pauta-time" }, fmtDataHora(ev.dataHoraInicio))
     ),
-    h("h3", { class: "pauta-card-title" }, ev.descricao || ev.descricaoTipo || "Sessão / Evento"),
+    h("h3", { class: "pauta-card-title" }, summarizeDesc(ev.descricao || ev.descricaoTipo || "Sessão / Evento", 220)),
     h(
       "div",
       { class: "pauta-card-actions" },
@@ -274,7 +314,7 @@ function renderVotacaoCard(v) {
       ),
       h("span", { class: "pauta-time" }, fmtDataHora(v.dataHoraRegistro))
     ),
-    h("h3", { class: "pauta-card-title" }, v.descricao || "Votação registrada"),
+    h("h3", { class: "pauta-card-title" }, summarizeDesc(v.descricao || "Votação registrada", 240)),
     h("div", { class: "pauta-card-actions" }, btn),
     body
   );
@@ -283,11 +323,13 @@ function renderVotacaoCard(v) {
 export async function paginaPautas() {
   let activeTab = "agora";
   let autoLive = true;
+  let onlyDeliberative = true;
   let timer = null;
 
   const statusLine = h("span", { class: "pauta-live-status" }, "Conectando à Câmara dos Deputados…");
   const refreshBtn = h("button", { type: "button", class: "btn-outline btn-sm" }, "Atualizar agora");
   const toggleLiveBtn = h("button", { type: "button", class: "btn-outline btn-sm" }, "Pausar ao vivo");
+  const toggleDelibBtn = h("button", { type: "button", class: "btn-outline btn-sm" }, "Mostrar audiências");
   const contentWrap = h("div", { class: "pauta-content" });
   const tabsBar = h("div", { class: "tabs-bar", role: "tablist" });
 
@@ -323,24 +365,42 @@ export async function paginaPautas() {
 
   function renderContent() {
     if (activeTab === "agora") {
-      if (!cachedData.agora.length) {
+      const list = onlyDeliberative
+        ? cachedData.agora.filter(isDeliberativeEvent)
+        : cachedData.agora;
+      if (!list.length) {
         contentWrap.replaceChildren(
-          h("p", { class: "pauta-empty" }, "Nenhuma sessão deliberativa ou evento em andamento hoje até o momento. Confira Próximas pautas ou Votações recentes.")
+          h(
+            "p",
+            { class: "pauta-empty" },
+            onlyDeliberative
+              ? "Nenhuma sessão deliberativa ou reunião de votação hoje. Clique em 'Mostrar audiências' ou confira Próximas pautas / Votações recentes."
+              : "Nenhum evento em andamento hoje."
+          )
         );
         return;
       }
       contentWrap.replaceChildren(
-        ...cachedData.agora.map((ev, i) => renderEventoCard(ev, i === 0))
+        ...list.map((ev, i) => renderEventoCard(ev, i === 0))
       );
     } else if (activeTab === "proximas") {
-      if (!cachedData.proximas.length) {
+      const list = onlyDeliberative
+        ? cachedData.proximas.filter(isDeliberativeEvent)
+        : cachedData.proximas;
+      if (!list.length) {
         contentWrap.replaceChildren(
-          h("p", { class: "pauta-empty" }, "Nenhuma pauta futura convocada nos próximos 14 dias.")
+          h(
+            "p",
+            { class: "pauta-empty" },
+            onlyDeliberative
+              ? "Nenhuma sessão deliberativa convocada nos próximos 14 dias. Clique em 'Mostrar audiências' para ver outros eventos."
+              : "Nenhuma pauta futura convocada nos próximos 14 dias."
+          )
         );
         return;
       }
       contentWrap.replaceChildren(
-        ...cachedData.proximas.map((ev) => renderEventoCard(ev, false))
+        ...list.map((ev) => renderEventoCard(ev, false))
       );
     } else {
       if (!cachedData.votacoes.length) {
@@ -395,6 +455,11 @@ export async function paginaPautas() {
     autoLive = !autoLive;
     toggleLiveBtn.textContent = autoLive ? "Pausar ao vivo" : "Retomar ao vivo";
   });
+  toggleDelibBtn.addEventListener("click", () => {
+    onlyDeliberative = !onlyDeliberative;
+    toggleDelibBtn.textContent = onlyDeliberative ? "Mostrar audiências" : "Só deliberativas";
+    renderContent();
+  });
 
   timer = window.setInterval(() => {
     if (autoLive && document.visibilityState === "visible") {
@@ -423,7 +488,7 @@ export async function paginaPautas() {
         "div",
         { class: "pauta-toolbar" },
         statusLine,
-        h("div", { class: "pauta-toolbar-btns" }, toggleLiveBtn, refreshBtn)
+        h("div", { class: "pauta-toolbar-btns" }, toggleDelibBtn, toggleLiveBtn, refreshBtn)
       )
     ),
     tabsBar,
