@@ -2,6 +2,8 @@
 // Quadro Político — Aplicativo Editorial Completo (Câmara · Legislatura 57)
 // ============================================================================
 
+import { paginaPautas } from "./pautas.js";
+
 const $app = document.getElementById("app");
 const cache = new Map();
 
@@ -3207,6 +3209,7 @@ async function rotear() {
   const rotaRaiz = partes[0] || "home";
   const mapaNav = {
     home: "home",
+    pautas: "pautas",
     deputados: "deputados",
     deputado: "deputados",
     comparar: "comparar",
@@ -3223,7 +3226,8 @@ async function rotear() {
 
   try {
     let view;
-    if (partes[0] === "deputados") view = await paginaDeputados(params);
+    if (partes[0] === "pautas") view = await paginaPautas();
+    else if (partes[0] === "deputados") view = await paginaDeputados(params);
     else if (partes[0] === "deputado" && partes[1]) view = await paginaDeputado(partes[1]);
     else if (partes[0] === "comparar") view = await paginaComparar(params);
     else if (partes[0] === "afinidade") view = await paginaAfinidade(params);
