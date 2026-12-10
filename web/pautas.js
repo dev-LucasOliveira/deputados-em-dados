@@ -72,22 +72,76 @@ function dateOffsetIso(days) {
   return d.toISOString().slice(0, 10);
 }
 
-async function fetchCamara(path, retries = 2) {
-  let lastErr;
-  for (let i = 0; i <= retries; i++) {
-    try {
-      const res = await fetch(`${CAMARA_API}${path}`, {
-        headers: { Accept: "application/json" },
-        cache: "no-store",
-      });
-      if (!res.ok) throw new Error(`Câmara API HTTP ${res.status}`);
-      return await res.json();
-    } catch (err) {
-      lastErr = err;
-      if (i < retries) await new Promise((r) => setTimeout(r, 450 * (i + 1)));
-    }
+// ---------------------------------------------------------------------------
+// Cliente resiliente da API da Câmara
+// - Requisições "simples" (sem headers customizados / sem cache:"no-store"):
+//   a Câmara responde 403 ao preflight CORS de qualquer header fora da lista
+//   segura, o que aparece no navegador como "Failed to fetch".
+// - Fila com no máximo 2 requisições simultâneas.
+// - Cache em memória com TTL + deduplicação de requisições em andamento.
+// - Retry com backoff e respeito ao header Retry-After (429/503).
+// ---------------------------------------------------------------------------
+const MAX_CONCURRENT = 2;
+let inFlight = 0;
+const waitQueue = [];
+const memCache = new Map(); // path -> { ts, data }
+const pending = new Map(); // path -> Promise
+
+function acquireSlot() {
+  if (inFlight < MAX_CONCURRENT) {
+    inFlight++;
+    return Promise.resolve();
   }
-  throw lastErr;
+  return new Promise((resolve) => waitQueue.push(resolve));
+}
+
+function releaseSlot() {
+  const next = waitQueue.shift();
+  if (next) next();
+  else inFlight--;
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function fetchCamara(path, { retries = 3, ttl = 20_000 } = {}) {
+  const cached = memCache.get(path);
+  if (cached && Date.now() - cached.ts < ttl) return cached.data;
+  if (pending.has(path)) return pending.get(path);
+
+  const task = (async () => {
+    let lastErr;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      let waitMs = 600 * (attempt + 1);
+      await acquireSlot();
+      try {
+        const res = await fetch(`${CAMARA_API}${path}`);
+        if (res.status === 429 || res.status === 503) {
+          const ra = Number(res.headers.get("retry-after"));
+          waitMs = (Number.isFinite(ra) && ra > 0 ? Math.min(ra, 10) : 1.5 * (attempt + 1)) * 1000;
+          throw new Error(`Câmara API HTTP ${res.status}`);
+        }
+        if (!res.ok) throw new Error(`Câmara API HTTP ${res.status}`);
+        const data = await res.json();
+        memCache.set(path, { ts: Date.now(), data });
+        return data;
+      } catch (err) {
+        lastErr = err;
+      } finally {
+        releaseSlot();
+      }
+      if (attempt < retries) await sleep(waitMs);
+    }
+    // Fallback: dado em cache antigo é melhor que erro (modo ao vivo continua útil)
+    if (cached) return cached.data;
+    throw lastErr || new Error("Falha ao consultar a Câmara");
+  })();
+
+  pending.set(path, task);
+  try {
+    return await task;
+  } finally {
+    pending.delete(path);
+  }
 }
 
 function badgeSituacao(ev) {
@@ -209,7 +263,7 @@ function renderEventoCard(ev, autoExpand = false) {
     loaded = true;
     body.replaceChildren(h("p", { class: "mono-kicker" }, "Carregando pauta oficial…"));
     try {
-      const res = await fetchCamara(`/eventos/${ev.id}/pauta`);
+      const res = await fetchCamara(`/eventos/${ev.id}/pauta`, { ttl: 120_000 });
       const itens = res.dados || [];
       if (itens.length > 0) {
         countBadge.textContent = `${itens.length} itens na pauta`;
@@ -307,10 +361,10 @@ function renderVotacaoCard(v) {
       body.replaceChildren(h("p", { class: "mono-kicker" }, "Consultando votos nominais na Câmara…"));
       try {
         const [detRes, votosRes] = await Promise.all([
-          fetchCamara(`/votacoes/${encodeURIComponent(v.id)}`).catch(() => ({ dados: {} })),
+          fetchCamara(`/votacoes/${encodeURIComponent(v.id)}`, { ttl: 600_000 }).catch(() => ({ dados: {} })),
           v._votosCache
             ? Promise.resolve({ dados: v._votosCache })
-            : fetchCamara(`/votacoes/${encodeURIComponent(v.id)}/votos`).catch(() => ({ dados: [] })),
+            : fetchCamara(`/votacoes/${encodeURIComponent(v.id)}/votos`, { ttl: 600_000 }).catch(() => ({ dados: [] })),
         ]);
         const votos = votosRes.dados || [];
         const det = detRes.dados || {};
@@ -439,6 +493,7 @@ export async function paginaPautas() {
   let onlyDeliberative = true;
   let votFilter = "all"; // all | plen | nominal
   let timer = null;
+  let lastSignature = "";
 
   const statusLine = h("span", { class: "pauta-live-status" }, "Conectando à Câmara dos Deputados…");
   const refreshBtn = h("button", { type: "button", class: "btn-outline btn-sm" }, "Atualizar agora");
@@ -571,7 +626,7 @@ export async function paginaPautas() {
         await Promise.all(
           pending.slice(i, i + 3).map(async (v) => {
             try {
-              const vr = await fetchCamara(`/votacoes/${encodeURIComponent(v.id)}/votos`, 1);
+              const vr = await fetchCamara(`/votacoes/${encodeURIComponent(v.id)}/votos`, { retries: 1, ttl: 600_000 });
               const arr = vr.dados || [];
               v._votosChecked = true;
               v._votosCount = arr.length;
@@ -611,11 +666,31 @@ export async function paginaPautas() {
       // Check nominal vs symbolic lazily in small batches only when viewing Votações tab
       const votList = votRes.dados || [];
 
-      cachedData = {
+      const nextData = {
         agora: [...emAndamento, ...convocadas, ...encerradas],
         proximas: evFuturos.dados || [],
         votacoes: votList,
       };
+      const signature = JSON.stringify([
+        nextData.agora.map((e) => [e.id, e.situacao, e.dataHoraInicio]),
+        nextData.proximas.map((e) => [e.id, e.situacao, e.dataHoraInicio]),
+        nextData.votacoes.map((v) => v.id),
+      ]);
+      const changed = signature !== lastSignature;
+      lastSignature = signature;
+      if (changed) {
+        // preserva flags de votos nominais já checados
+        const old = new Map(cachedData.votacoes.map((v) => [v.id, v]));
+        nextData.votacoes.forEach((v) => {
+          const o = old.get(v.id);
+          if (o) {
+            v._votosChecked = o._votosChecked;
+            v._votosCount = o._votosCount;
+            v._votosCache = o._votosCache;
+          }
+        });
+        cachedData = nextData;
+      }
 
       const delibLive = emAndamento.filter(isDeliberativeEvent).length;
       const allLive = emAndamento.length;
@@ -632,9 +707,9 @@ export async function paginaPautas() {
       } else {
         statusLine.textContent = `Sincronizado com dadosabertos.camara.leg.br às ${nowStr}`;
       }
-      renderContent();
+      if (changed) renderContent();
     } catch (err) {
-      statusLine.textContent = `Erro ao consultar a Câmara: ${err.message}`;
+      statusLine.textContent = `Instabilidade na API da Câmara (${err.message}) — mantendo dados já carregados.`;
     } finally {
       refreshBtn.disabled = false;
     }
