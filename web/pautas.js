@@ -72,13 +72,22 @@ function dateOffsetIso(days) {
   return d.toISOString().slice(0, 10);
 }
 
-async function fetchCamara(path) {
-  const res = await fetch(`${CAMARA_API}${path}`, {
-    headers: { Accept: "application/json" },
-    cache: "no-store",
-  });
-  if (!res.ok) throw new Error(`Câmara API HTTP ${res.status}`);
-  return res.json();
+async function fetchCamara(path, retries = 2) {
+  let lastErr;
+  for (let i = 0; i <= retries; i++) {
+    try {
+      const res = await fetch(`${CAMARA_API}${path}`, {
+        headers: { Accept: "application/json" },
+        cache: "no-store",
+      });
+      if (!res.ok) throw new Error(`Câmara API HTTP ${res.status}`);
+      return await res.json();
+    } catch (err) {
+      lastErr = err;
+      if (i < retries) await new Promise((r) => setTimeout(r, 450 * (i + 1)));
+    }
+  }
+  throw lastErr;
 }
 
 function badgeSituacao(ev) {
@@ -208,7 +217,19 @@ function renderEventoCard(ev, autoExpand = false) {
       }
       body.replaceChildren(renderPautaItens(itens));
     } catch (err) {
-      body.replaceChildren(h("p", { class: "notice-banner" }, `Erro ao carregar pauta: ${err.message}`));
+      loaded = false;
+      body.replaceChildren(
+        h("p", { class: "notice-banner" }, `Erro ao carregar pauta: ${err.message}`),
+        h(
+          "button",
+          {
+            type: "button",
+            class: "btn-outline btn-sm",
+            onclick: () => loadPautaIfNeeded(),
+          },
+          "Tentar novamente"
+        )
+      );
     }
   }
 
@@ -448,6 +469,7 @@ export async function paginaPautas() {
               activeTab = t.id;
               renderTabs();
               renderContent();
+              if (t.id === "votacoes") enrichVotacoesNominal();
             },
           },
           t.label
@@ -537,6 +559,35 @@ export async function paginaPautas() {
     }
   }
 
+  let enrichingVotacoes = false;
+  async function enrichVotacoesNominal() {
+    if (enrichingVotacoes) return;
+    const pending = cachedData.votacoes.slice(0, 12).filter((v) => !v._votosChecked);
+    if (!pending.length) return;
+    enrichingVotacoes = true;
+    try {
+      // Fetch 3 at a time to avoid Câmara API rate limiting
+      for (let i = 0; i < pending.length; i += 3) {
+        await Promise.all(
+          pending.slice(i, i + 3).map(async (v) => {
+            try {
+              const vr = await fetchCamara(`/votacoes/${encodeURIComponent(v.id)}/votos`, 1);
+              const arr = vr.dados || [];
+              v._votosChecked = true;
+              v._votosCount = arr.length;
+              if (arr.length > 0) v._votosCache = arr;
+            } catch {
+              v._votosChecked = false;
+            }
+          })
+        );
+      }
+      if (activeTab === "votacoes") renderContent();
+    } finally {
+      enrichingVotacoes = false;
+    }
+  }
+
   async function loadAll() {
     refreshBtn.disabled = true;
     try {
@@ -557,21 +608,8 @@ export async function paginaPautas() {
           !(e.situacao || "").toLowerCase().includes("convocada")
       );
 
-      // Check nominal vs symbolic for the 15 most recent votacoes in parallel
+      // Check nominal vs symbolic lazily in small batches only when viewing Votações tab
       const votList = votRes.dados || [];
-      await Promise.all(
-        votList.slice(0, 15).map(async (v) => {
-          try {
-            const vr = await fetchCamara(`/votacoes/${encodeURIComponent(v.id)}/votos`);
-            const arr = vr.dados || [];
-            v._votosChecked = true;
-            v._votosCount = arr.length;
-            if (arr.length > 0) v._votosCache = arr;
-          } catch {
-            v._votosChecked = false;
-          }
-        })
-      );
 
       cachedData = {
         agora: [...emAndamento, ...convocadas, ...encerradas],
