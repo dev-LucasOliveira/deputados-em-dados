@@ -43,20 +43,20 @@ function summarizeDesc(raw, maxLen = 220) {
 
 function isDeliberativeEvent(ev) {
   const tipo = norm(ev.descricaoTipo || "");
-  const orgaos = (ev.orgaos || []).map((o) => norm(o.sigla || o.nome)).join(" ");
-  if (tipo.includes("deliberativa") || tipo.includes("votac") || orgaos.includes("plen")) {
-    return true;
-  }
   if (
+    tipo.includes("nao deliberativa") ||
+    tipo.includes("solene") ||
     tipo.includes("audiencia") ||
     tipo.includes("mesa redonda") ||
     tipo.includes("seminario") ||
-    tipo.includes("solene") ||
-    tipo.includes("homenagem")
+    tipo.includes("simposio") ||
+    tipo.includes("reuniao tecnica") ||
+    tipo.includes("homenagem") ||
+    tipo.includes("cerimonia")
   ) {
     return false;
   }
-  return true;
+  return tipo.includes("deliberativa") || tipo.includes("votac");
 }
 
 function fmtDataHora(iso) {
@@ -81,68 +81,142 @@ async function fetchCamara(path) {
   return res.json();
 }
 
-function badgeSituacao(situacao) {
-  const s = (situacao || "").toLowerCase();
+function badgeSituacao(ev) {
+  const s = (ev.situacao || "").toLowerCase();
   if (s.includes("andamento")) return h("span", { class: "pauta-badge live" }, "● Em andamento");
-  if (s.includes("convocada")) return h("span", { class: "pauta-badge upcoming" }, "Agendada");
   if (s.includes("encerrada")) return h("span", { class: "pauta-badge done" }, "Encerrada");
-  return h("span", { class: "pauta-badge" }, situacao || "—");
+  if (s.includes("convocada")) {
+    const startMs = ev.dataHoraInicio ? Date.parse(ev.dataHoraInicio) : NaN;
+    if (!Number.isNaN(startMs) && startMs < Date.now()) {
+      const hora = ev.dataHoraInicio.slice(11, 16);
+      return h("span", { class: "pauta-badge upcoming" }, `Aguardando abertura (prev. ${hora})`);
+    }
+    return h("span", { class: "pauta-badge upcoming" }, "Agendada");
+  }
+  return h("span", { class: "pauta-badge" }, ev.situacao || "—");
+}
+
+function isSubstantiveProp(item) {
+  const prop = item.proposicao_ || item.proposicao || {};
+  const sigla = (prop.siglaTipo || "").toUpperCase();
+  return ["PEC", "PL", "PLP", "MPV", "PDL", "PRC"].includes(sigla);
 }
 
 function renderPautaItens(itens) {
   if (!itens || itens.length === 0) {
     return h("p", { class: "pauta-empty" }, "Nenhum item de pauta publicado pela Câmara para este evento até o momento.");
   }
-  return h(
-    "div",
-    { class: "pauta-items-list" },
-    itens.map((item) => {
-      const prop = item.proposicao_ || item.proposicao || {};
-      const sigla = prop.siglaTipo ? `${prop.siglaTipo} ${prop.numero}/${prop.ano}` : item.titulo || "Item de pauta";
-      const ementa = prop.ementa || item.regime || "";
-      const relator = item.relator?.nome ? `Relator: ${item.relator.nome} (${item.relator.siglaPartido || ""}/${item.relator.siglaUf || ""})` : null;
-      const sit = item.situacaoItem ? `Situação: ${item.situacaoItem}` : null;
 
-      return h(
-        "div",
-        { class: "pauta-item-card" },
-        h(
+  let onlySubstantive = false;
+  const substantiveCount = itens.filter(isSubstantiveProp).length;
+  const wrap = h("div", { class: "pauta-items-wrap" });
+  const listEl = h("div", { class: "pauta-items-list" });
+
+  function draw() {
+    const shown = onlySubstantive ? itens.filter(isSubstantiveProp) : itens;
+    listEl.replaceChildren(
+      ...shown.map((item) => {
+        const prop = item.proposicao_ || item.proposicao || {};
+        const sigla = prop.siglaTipo
+          ? `${prop.siglaTipo} ${prop.numero}/${prop.ano}`
+          : item.titulo || "Item de pauta";
+        const ementa = prop.ementa || "";
+        const relator = item.relator?.nome
+          ? `Relator: ${item.relator.nome} (${item.relator.siglaPartido || ""}/${item.relator.siglaUf || ""})`
+          : null;
+        const sit = item.situacaoItem ? `Situação: ${item.situacaoItem}` : null;
+        const propUrl = prop.id
+          ? `https://www.camara.leg.br/propostas-legislativas/${prop.id}`
+          : null;
+
+        return h(
           "div",
-          { class: "pauta-item-head" },
-          h("strong", null, sigla),
-          item.regime ? h("span", { class: "badge" }, item.regime) : null
-        ),
-        ementa ? h("p", { class: "pauta-item-ementa" }, ementa) : null,
-        relator || sit
-          ? h("p", { class: "pauta-item-meta" }, [relator, sit].filter(Boolean).join(" · "))
-          : null
-      );
-    })
-  );
+          { class: "pauta-item-card" },
+          h(
+            "div",
+            { class: "pauta-item-head" },
+            h(
+              "div",
+              { class: "pauta-card-badges" },
+              item.ordem ? h("span", { class: "badge" }, `#${item.ordem}`) : null,
+              propUrl
+                ? h(
+                    "a",
+                    { href: propUrl, target: "_blank", rel: "noopener", class: "table-link" },
+                    h("strong", null, sigla)
+                  )
+                : h("strong", null, sigla),
+              item.regime ? h("span", { class: "badge lei" }, item.regime) : null
+            ),
+            propUrl
+              ? h("a", { href: propUrl, target: "_blank", rel: "noopener", class: "pauta-item-meta" }, "Texto na Câmara ↗")
+              : null
+          ),
+          ementa ? h("p", { class: "pauta-item-ementa" }, ementa) : null,
+          relator || sit
+            ? h("p", { class: "pauta-item-meta" }, [relator, sit].filter(Boolean).join(" · "))
+            : null
+        );
+      })
+    );
+  }
+
+  if (substantiveCount > 0 && substantiveCount < itens.length) {
+    const filterBtn = h(
+      "button",
+      {
+        type: "button",
+        class: "btn-outline btn-sm",
+        style: "margin-bottom:0.6rem",
+        onclick: () => {
+          onlySubstantive = !onlySubstantive;
+          filterBtn.textContent = onlySubstantive
+            ? `Mostrar todos (${itens.length})`
+            : `Só PECs / PLs / MPVs (${substantiveCount})`;
+          draw();
+        },
+      },
+      `Só PECs / PLs / MPVs (${substantiveCount})`
+    );
+    wrap.append(filterBtn);
+  }
+
+  draw();
+  wrap.append(listEl);
+  return wrap;
 }
 
 function renderEventoCard(ev, autoExpand = false) {
   const orgaos = (ev.orgaos || []).map((o) => o.sigla || o.nome).filter(Boolean).join(", ");
   const body = h("div", { class: "pauta-expand-body" });
+  const countBadge = h("span", { class: "badge", style: "display:none" });
   let loaded = false;
   let open = false;
 
   const btn = h("button", { type: "button", class: "btn-outline btn-sm" }, "Ver pauta (PECs / PLs)");
 
+  async function loadPautaIfNeeded() {
+    if (loaded) return;
+    loaded = true;
+    body.replaceChildren(h("p", { class: "mono-kicker" }, "Carregando pauta oficial…"));
+    try {
+      const res = await fetchCamara(`/eventos/${ev.id}/pauta`);
+      const itens = res.dados || [];
+      if (itens.length > 0) {
+        countBadge.textContent = `${itens.length} itens na pauta`;
+        countBadge.style.display = "inline-flex";
+      }
+      body.replaceChildren(renderPautaItens(itens));
+    } catch (err) {
+      body.replaceChildren(h("p", { class: "notice-banner" }, `Erro ao carregar pauta: ${err.message}`));
+    }
+  }
+
   async function togglePauta() {
     open = !open;
     btn.textContent = open ? "Ocultar pauta" : "Ver pauta (PECs / PLs)";
     body.style.display = open ? "block" : "none";
-    if (open && !loaded) {
-      loaded = true;
-      body.replaceChildren(h("p", { class: "mono-kicker" }, "Carregando pauta oficial…"));
-      try {
-        const res = await fetchCamara(`/eventos/${ev.id}/pauta`);
-        body.replaceChildren(renderPautaItens(res.dados || []));
-      } catch (err) {
-        body.replaceChildren(h("p", { class: "notice-banner" }, `Erro ao carregar pauta: ${err.message}`));
-      }
-    }
+    if (open) await loadPautaIfNeeded();
   }
 
   btn.addEventListener("click", togglePauta);
@@ -156,9 +230,10 @@ function renderEventoCard(ev, autoExpand = false) {
       h(
         "div",
         { class: "pauta-card-badges" },
-        badgeSituacao(ev.situacao),
+        badgeSituacao(ev),
         orgaos ? h("span", { class: "badge" }, orgaos) : null,
-        ev.descricaoTipo ? h("span", { class: "badge" }, ev.descricaoTipo) : null
+        ev.descricaoTipo ? h("span", { class: "badge" }, ev.descricaoTipo) : null,
+        countBadge
       ),
       h("span", { class: "pauta-time" }, fmtDataHora(ev.dataHoraInicio))
     ),
@@ -167,6 +242,9 @@ function renderEventoCard(ev, autoExpand = false) {
       "div",
       { class: "pauta-card-actions" },
       btn,
+      ev.urlRegistro
+        ? h("a", { href: ev.urlRegistro, target: "_blank", rel: "noopener", class: "btn-outline btn-sm" }, "▶ Vídeo da sessão ↗")
+        : null,
       ev.localCamara?.nome ? h("span", { class: "pauta-local" }, ev.localCamara.nome) : null
     ),
     body
@@ -190,6 +268,13 @@ function renderVotacaoCard(v) {
         ? h("span", { class: "pauta-badge rejected" }, "Rejeitado")
         : h("span", { class: "pauta-badge" }, "Registro");
 
+  const nominalBadge =
+    v._votosCount > 0
+      ? h("span", { class: "pauta-badge live" }, `Nominal (${v._votosCount} votos)`)
+      : v._votosChecked
+        ? h("span", { class: "pauta-badge upcoming" }, "Simbólica")
+        : null;
+
   const btn = h("button", { type: "button", class: "btn-outline btn-sm" }, "Ver tipo e votos");
 
   async function toggleVotos() {
@@ -202,7 +287,9 @@ function renderVotacaoCard(v) {
       try {
         const [detRes, votosRes] = await Promise.all([
           fetchCamara(`/votacoes/${encodeURIComponent(v.id)}`).catch(() => ({ dados: {} })),
-          fetchCamara(`/votacoes/${encodeURIComponent(v.id)}/votos`).catch(() => ({ dados: [] })),
+          v._votosCache
+            ? Promise.resolve({ dados: v._votosCache })
+            : fetchCamara(`/votacoes/${encodeURIComponent(v.id)}/votos`).catch(() => ({ dados: [] })),
         ]);
         const votos = votosRes.dados || [];
         const det = detRes.dados || {};
@@ -300,6 +387,10 @@ function renderVotacaoCard(v) {
 
   btn.addEventListener("click", toggleVotos);
 
+  const headline = v.proposicaoObjeto
+    ? `${v.proposicaoObjeto} — ${summarizeDesc(v.descricao || "Votação registrada", 200)}`
+    : summarizeDesc(v.descricao || "Votação registrada", 240);
+
   return h(
     "article",
     { class: "pauta-card" },
@@ -310,11 +401,12 @@ function renderVotacaoCard(v) {
         "div",
         { class: "pauta-card-badges" },
         apLabel,
+        nominalBadge,
         v.siglaOrgao ? h("span", { class: "badge" }, v.siglaOrgao) : null
       ),
       h("span", { class: "pauta-time" }, fmtDataHora(v.dataHoraRegistro))
     ),
-    h("h3", { class: "pauta-card-title" }, summarizeDesc(v.descricao || "Votação registrada", 240)),
+    h("h3", { class: "pauta-card-title" }, headline),
     h("div", { class: "pauta-card-actions" }, btn),
     body
   );
@@ -324,6 +416,7 @@ export async function paginaPautas() {
   let activeTab = "agora";
   let autoLive = true;
   let onlyDeliberative = true;
+  let votFilter = "all"; // all | plen | nominal
   let timer = null;
 
   const statusLine = h("span", { class: "pauta-live-status" }, "Conectando à Câmara dos Deputados…");
@@ -374,14 +467,17 @@ export async function paginaPautas() {
             "p",
             { class: "pauta-empty" },
             onlyDeliberative
-              ? "Nenhuma sessão deliberativa ou reunião de votação hoje. Clique em 'Mostrar audiências' ou confira Próximas pautas / Votações recentes."
-              : "Nenhum evento em andamento hoje."
+              ? "Nenhuma sessão deliberativa agendada ou em andamento hoje. Clique em 'Mostrar audiências' ou confira Próximas pautas / Votações recentes."
+              : "Nenhum evento hoje."
           )
         );
         return;
       }
+      // Auto-expand Plenary / first deliberative session so PECs/PLs show immediately
       contentWrap.replaceChildren(
-        ...list.map((ev, i) => renderEventoCard(ev, i === 0))
+        ...list.map((ev, i) =>
+          renderEventoCard(ev, i === 0 || (ev.orgaos || []).some((o) => o.sigla === "PLEN"))
+        )
       );
     } else if (activeTab === "proximas") {
       const list = onlyDeliberative
@@ -400,18 +496,44 @@ export async function paginaPautas() {
         return;
       }
       contentWrap.replaceChildren(
-        ...list.map((ev) => renderEventoCard(ev, false))
+        ...list.map((ev, i) => renderEventoCard(ev, i === 0))
       );
     } else {
-      if (!cachedData.votacoes.length) {
+      const filterBar = h(
+        "div",
+        { class: "pauta-card-badges", style: "margin-bottom:0.25rem" },
+        ...[
+          ["all", "Todas"],
+          ["plen", "Só Plenário (PLEN)"],
+          ["nominal", "Só Nominais"],
+        ].map(([id, label]) =>
+          h(
+            "button",
+            {
+              type: "button",
+              class: votFilter === id ? "btn-dark btn-sm" : "btn-outline btn-sm",
+              onclick: () => {
+                votFilter = id;
+                renderContent();
+              },
+            },
+            label
+          )
+        )
+      );
+
+      let list = cachedData.votacoes;
+      if (votFilter === "plen") list = list.filter((v) => v.siglaOrgao === "PLEN");
+      if (votFilter === "nominal") list = list.filter((v) => v._votosCount > 0);
+
+      if (!list.length) {
         contentWrap.replaceChildren(
-          h("p", { class: "pauta-empty" }, "Nenhuma votação recente encontrada.")
+          filterBar,
+          h("p", { class: "pauta-empty" }, "Nenhuma votação encontrada nesse filtro.")
         );
         return;
       }
-      contentWrap.replaceChildren(
-        ...cachedData.votacoes.map((v) => renderVotacaoCard(v))
-      );
+      contentWrap.replaceChildren(filterBar, ...list.map((v) => renderVotacaoCard(v)));
     }
   }
 
@@ -421,24 +543,54 @@ export async function paginaPautas() {
       const today = dateOffsetIso(0);
       const next14 = dateOffsetIso(14);
       const [evHoje, evFuturos, votRes] = await Promise.all([
-        fetchCamara(`/eventos?dataInicio=${today}&dataFim=${today}&itens=40&ordem=ASC&ordenarPor=dataHoraInicio`),
-        fetchCamara(`/eventos?dataInicio=${dateOffsetIso(1)}&dataFim=${next14}&itens=40&ordem=ASC&ordenarPor=dataHoraInicio`),
+        fetchCamara(`/eventos?dataInicio=${today}&dataFim=${today}&itens=50&ordem=ASC&ordenarPor=dataHoraInicio`),
+        fetchCamara(`/eventos?dataInicio=${dateOffsetIso(1)}&dataFim=${next14}&itens=50&ordem=ASC&ordenarPor=dataHoraInicio`),
         fetchCamara(`/votacoes?itens=30&ordem=DESC&ordenarPor=dataHoraRegistro`),
       ]);
 
       const hojeList = evHoje.dados || [];
       const emAndamento = hojeList.filter((e) => (e.situacao || "").toLowerCase().includes("andamento"));
-      const outrosHoje = hojeList.filter((e) => !(e.situacao || "").toLowerCase().includes("andamento"));
+      const convocadas = hojeList.filter((e) => (e.situacao || "").toLowerCase().includes("convocada"));
+      const encerradas = hojeList.filter(
+        (e) =>
+          !(e.situacao || "").toLowerCase().includes("andamento") &&
+          !(e.situacao || "").toLowerCase().includes("convocada")
+      );
+
+      // Check nominal vs symbolic for the 15 most recent votacoes in parallel
+      const votList = votRes.dados || [];
+      await Promise.all(
+        votList.slice(0, 15).map(async (v) => {
+          try {
+            const vr = await fetchCamara(`/votacoes/${encodeURIComponent(v.id)}/votos`);
+            const arr = vr.dados || [];
+            v._votosChecked = true;
+            v._votosCount = arr.length;
+            if (arr.length > 0) v._votosCache = arr;
+          } catch {
+            v._votosChecked = false;
+          }
+        })
+      );
 
       cachedData = {
-        agora: [...emAndamento, ...outrosHoje],
+        agora: [...emAndamento, ...convocadas, ...encerradas],
         proximas: evFuturos.dados || [],
-        votacoes: votRes.dados || [],
+        votacoes: votList,
       };
 
-      const nowStr = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-      if (emAndamento.length > 0) {
-        statusLine.textContent = `● ${emAndamento.length} sessão(ões) em andamento · atualizado às ${nowStr}`;
+      const delibLive = emAndamento.filter(isDeliberativeEvent).length;
+      const allLive = emAndamento.length;
+      const nowStr = new Date().toLocaleTimeString("pt-BR", {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      });
+
+      if (delibLive > 0) {
+        statusLine.textContent = `● ${delibLive} sessão(ões) deliberativa(s) ao vivo · atualizado às ${nowStr}`;
+      } else if (allLive > 0) {
+        statusLine.textContent = `● ${allLive} audiência(s)/evento(s) ao vivo (nenhuma votação aberta agora) · ${nowStr}`;
       } else {
         statusLine.textContent = `Sincronizado com dadosabertos.camara.leg.br às ${nowStr}`;
       }
@@ -482,7 +634,7 @@ export async function paginaPautas() {
       h(
         "p",
         { class: "pauta-lead" },
-        "Acompanhe o que está sendo votado hoje, as próximas pautas (PECs, PLs e requerimentos) e o resultado das votações recentes com lista de votos nominais."
+        "Acompanhe o que está na pauta de hoje (PECs, PLs e requerimentos), as próximas sessões e o resultado das votações recentes com lista de votos nominais."
       ),
       h(
         "div",
