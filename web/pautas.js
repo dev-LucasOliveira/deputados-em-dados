@@ -210,7 +210,7 @@ function renderVotacaoCard(v) {
             : votos;
 
           listWrap.replaceChildren(
-            filtered.slice(0, 120).map((vt) => {
+            ...filtered.slice(0, 120).map((vt) => {
               const dep = vt.deputado_ || {};
               const tv = (vt.tipoVoto || "").toLowerCase();
               const cls = tv.includes("sim")
@@ -301,7 +301,7 @@ export async function paginaPautas() {
 
   function renderTabs() {
     tabsBar.replaceChildren(
-      tabs.map((t) =>
+      ...tabs.map((t) =>
         h(
           "button",
           {
@@ -330,7 +330,7 @@ export async function paginaPautas() {
         return;
       }
       contentWrap.replaceChildren(
-        cachedData.agora.map((ev, i) => renderEventoCard(ev, i === 0))
+        ...cachedData.agora.map((ev, i) => renderEventoCard(ev, i === 0))
       );
     } else if (activeTab === "proximas") {
       if (!cachedData.proximas.length) {
@@ -340,7 +340,7 @@ export async function paginaPautas() {
         return;
       }
       contentWrap.replaceChildren(
-        cachedData.proximas.map((ev) => renderEventoCard(ev, false))
+        ...cachedData.proximas.map((ev) => renderEventoCard(ev, false))
       );
     } else {
       if (!cachedData.votacoes.length) {
@@ -350,7 +350,7 @@ export async function paginaPautas() {
         return;
       }
       contentWrap.replaceChildren(
-        cachedData.votacoes.map((v) => renderVotacaoCard(v))
+        ...cachedData.votacoes.map((v) => renderVotacaoCard(v))
       );
     }
   }
