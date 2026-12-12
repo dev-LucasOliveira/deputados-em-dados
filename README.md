@@ -23,3 +23,10 @@ cd web && python3 -m http.server 8765
 ## Deploy estático (Vercel)
 
 O repositório já inclui `vercel.json` apontando `outputDirectory` para `web` (sem etapa de build necessária).
+
+## Licença
+
+O código é distribuído sob a [licença MIT](LICENSE).
+
+- **Dados:** os arquivos em `web/data/` são gerados a partir dos [Dados Abertos da Câmara dos Deputados](https://dadosabertos.camara.leg.br/) e dos dados da [cota parlamentar](https://www.camara.leg.br/cotas). A licença MIT não se aplica aos dados de origem. Segundo o [FAQ dos Dados Abertos](https://dadosabertos.camara.leg.br/faq/faq-home.html), não há restrição a cobrar por aplicativos ou serviços que usem esses dados.
+- **Nome e domínio:** a licença do código não autoriza o uso do nome "Quadro Político" ou do domínio `quadropolitico.com.br` para se apresentar como este projeto ou sugerir vínculo com ele.
