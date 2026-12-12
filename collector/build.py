@@ -1,5 +1,5 @@
 """Processa os dados brutos e gera os JSON consumidos pelo site (data/web)."""
-import csv, io, json, zipfile, statistics, gc
+import csv, io, json, re, zipfile, statistics, gc
 from collections import defaultdict, Counter
 from datetime import date
 from pathlib import Path
@@ -18,6 +18,14 @@ TIPO_GRUPO = {**{t: "legislativa" for t in LEGISLATIVA}, **{t: "fiscalizacao" fo
 PESO = {"PL", "PLP", "PEC"}  # "projetos de peso" para a métrica principal
 ALIAS_BANCADA = {"PODEMOS": "PODE", "REPUBLICAN": "REPUBLICANOS", "SOLIDARIED": "SOLIDARIEDADE"}
 VOTO_COD = {"Sim": "S", "Não": "N", "Abstenção": "A", "Obstrução": "O", "Artigo 17": "P"}
+
+
+# CPF (pontuado ou não) que alguns fornecedores trazem junto ao nome; CNPJ (14 dígitos) não casa
+CPF_RE = re.compile(r"(?<!\d)\d{3}[.\s]?\d{3}[.\s]?\d{3}[-\s]?\d{2}(?!\d)")
+
+
+def mascara_cpf(texto):
+    return CPF_RE.sub("***", texto)
 
 
 def load(name):
@@ -133,7 +141,7 @@ def main():
                 cota_cat[did][r["txtDescricao"].strip().capitalize()] += v
                 cota_mes[did][ym] += v
                 if r["txtFornecedor"]:
-                    cota_forn[did][r["txtFornecedor"].strip()] += v
+                    cota_forn[did][mascara_cpf(r["txtFornecedor"].strip())] += v
 
     # --- proposições ---------------------------------------------------------------
     autoria = defaultdict(dict)  # prop_id -> {dep_id: ordem}
