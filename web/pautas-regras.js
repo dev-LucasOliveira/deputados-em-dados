@@ -11,7 +11,24 @@ function encurtar(s, max) {
   return `${corte.slice(0, corte.lastIndexOf(" ")).replace(/[,;:.]$/, "")}…`;
 }
 
-/** Título a partir da ementa oficial: só troca fórmulas de abertura, não reinterpreta o conteúdo. */
+// ", de 25 de julho de 1990" em qualquer ponto; ", de 1997" só logo depois do número da lei.
+const DATA_POR_EXTENSO = /, de \d{1,2}[ºo°]? (?:de )?(?:janeiro|fevereiro|março|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro) de (?:19|20)\d{2}/gi;
+
+/** Corta o que só interessa a quem vai ler o texto oficial: datas de lei, siglas e a lista de outras leis alteradas. */
+function enxugar(s) {
+  return s
+    .replace(DATA_POR_EXTENSO, "")
+    .replace(/(\bn[ºo°.]* ?[\d.-]+), de (?:19|20)\d{2}\b/g, "$1")
+    .replace(/(?:;|,| e)\s*(?:e )?(?:altera(?:ndo)?|revoga(?:ndo)?|modifica(?:ndo)?|acrescenta(?:ndo)?) (?:(?:a|as|o|os) )?(?:[Ll]eis?\b|[Dd]ecretos?\b|[Cc]ódigo|arts?\.|artigos?\b|dispositivos?\b|Consolidação|Medida|Constituição).*$/, "")
+    .replace(/;\s*e dá .*$/i, "")
+    .replace(/,? (?:estabelecendo|fornecendo|definindo) .*$/, "")
+    .replace(/ \([A-Z][A-Za-z]{2,}\)/g, "")
+    .replace(/ [–-] (?:[A-Z][A-Za-z]*[A-Z][A-Za-z]* ?)+(?:[–-])?(?=[,;.]|$| [a-z])/g, "")
+    .trim()
+    .replace(/[;,.]$/, "");
+}
+
+/** Título a partir da ementa oficial: troca fórmulas e corta detalhes, sem reinterpretar o conteúdo. */
 export function tituloSimples(ementa, max = 150) {
   // Quando a ementa foi reescrita, vale só a versão nova.
   const texto = (ementa || "")
@@ -33,16 +50,22 @@ export function tituloSimples(ementa, max = 150) {
   if (m) {
     const antes = texto.slice(0, texto.length - m[1].length);
     const nome = antes.match(/\(((?:Código|Estatuto|Lei|Consolidação|Marco)[^)]*)\)/);
-    const assunto = m[1].replace(/^dispor sobre/, "regras sobre");
+    const assunto = enxugar(m[1]).replace(/^dispor sobre/, "regras sobre");
     const numero = antes.match(/\bLei(?: Complementar)? n[ºo°.]* ?[\d.]+/);
     const lei = nome ? nome[1] : /Constituição/.test(antes) ? "Constituição Federal" : numero ? numero[0] : null;
     return { titulo: encurtar(maiuscula(assunto), max), altera: lei };
   }
 
-  const trocado = texto
+  // "Altera a Lei nº X, que dispõe sobre Y" → "Muda as regras sobre Y"
+  m = texto.match(/^(?:Altera|Modifica)\b.*?\bque (?:dispõe sobre|regula(?:menta)?) (.+)$/);
+  if (m) return { titulo: encurtar(`Muda as regras sobre ${enxugar(m[1].replace(/,? (?:para|a fim de) .*$/, ""))}`, max), altera: null };
+
+  const trocado = enxugar(texto)
     .replace(/^Institui\b/i, "Cria")
     .replace(/^Dispõe(?:,[^,]+,)? sobre\b/i, "Regras sobre")
-    .replace(/^Susta os efeitos d/i, "Cancela os efeitos d");
+    .replace(/^Susta os efeitos d/i, "Cancela os efeitos d")
+    .replace(/^Regras sobre (?:a )?criação (d[eoa]s?) /, (_, de) => `Cria ${de === "de" ? "" : `${de.slice(1)} `}`)
+    .replace(/^Regras sobre (normas|regras|diretrizes|medidas)\b/, (_, p) => maiuscula(p));
   return { titulo: encurtar(trocado, max), altera: null };
 }
 

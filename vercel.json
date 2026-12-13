@@ -2,5 +2,6 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "",
   "outputDirectory": "web",
-  "cleanUrls": true
+  "cleanUrls": true,
+  "rewrites": [{ "source": "/proposta/:id", "destination": "/api/proposta?id=:id" }]
 }

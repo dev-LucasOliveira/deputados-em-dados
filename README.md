@@ -23,7 +23,7 @@ cd web && python3 -m http.server 8765
 
 ## Deploy estático (Vercel)
 
-O repositório já inclui `vercel.json` apontando `outputDirectory` para `web` (sem etapa de build necessária).
+O repositório já inclui `vercel.json` apontando `outputDirectory` para `web` (sem etapa de build necessária). O link compartilhado `/proposta/{id}` tem prévia própria, gerada por `api/proposta.mjs` (metatags) e `api/og.mjs` (imagem).
 
 ## Licença
 

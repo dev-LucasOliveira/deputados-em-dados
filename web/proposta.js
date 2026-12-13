@@ -181,10 +181,11 @@ const GLOSSARIO = [
   ["Sanção e veto", "Sanção é a assinatura do presidente, que transforma o projeto em lei. Veto é a recusa, total ou parcial."],
 ];
 
-function compartilhar(titulo) {
+// O endereço sem "#" tem prévia própria (api/proposta.mjs).
+function compartilhar(id, titulo) {
   const botao = h("button", { type: "button", class: "btn-outline btn-sm" }, "Compartilhar");
   botao.addEventListener("click", async () => {
-    const url = location.href;
+    const url = `${location.origin}/proposta/${id}`;
     try {
       if (navigator.share) await navigator.share({ title: titulo, url });
       else {
@@ -246,7 +247,7 @@ export async function paginaProposta(id) {
       altera ? h("p", { class: "pt-resumo" }, `Altera: ${altera}`) : null,
       tipo ? h("p", { class: "pt-texto" }, tipo.explica) : null,
       temas.length ? h("p", { class: "pt-texto" }, h("strong", null, "Assunto: "), temas.map((t) => t.tema).join(", ")) : null,
-      h("div", { class: "pt-acoes" }, compartilhar(titulo || codigo), linkOficial(prop.id)),
+      h("div", { class: "pt-acoes" }, compartilhar(prop.id, titulo || codigo), linkOficial(prop.id)),
       secao(
         "Em que pé está",
         h("p", { class: "pt-resumo" }, estado.frase),
