@@ -17,7 +17,8 @@ FISCALIZACAO = {"RIC", "PFC", "REL"}
 TIPO_GRUPO = {**{t: "legislativa" for t in LEGISLATIVA}, **{t: "fiscalizacao" for t in FISCALIZACAO},
               "INC": "indicacao", "REQ": "requerimento", "PRL": "parecer"}
 PESO = {"PL", "PLP", "PEC"}  # "projetos de peso" para a métrica principal
-ALIAS_BANCADA = {"PODEMOS": "PODE", "REPUBLICAN": "REPUBLICANOS", "SOLIDARIED": "SOLIDARIEDADE"}
+ALIAS_BANCADA = {"PODEMOS": "PODE", "REPUBLICAN": "REPUBLICANOS", "SOLIDARIED": "SOLIDARIEDADE", "CIDADAN": "CIDADANIA"}
+MIN_ALINHAMENTO_PARTIDO = 20  # com menos votações orientadas, um único voto vira "100%"
 VOTO_COD = {"Sim": "S", "Não": "N", "Abstenção": "A", "Obstrução": "O", "Artigo 17": "P"}
 
 
@@ -78,6 +79,10 @@ def main():
             b = o["siglaBancada"].upper()
             if b == "GOVERNO":
                 orient_gov[o["idVotacao"]] = o["orientacao"]
+            elif b.startswith("FDR "):
+                # Federação ("Fdr PT-PCdoB-PV") orienta por todos; a do próprio partido tem prioridade.
+                for sigla in b[4:].split("-"):
+                    orient_party[o["idVotacao"]].setdefault(ALIAS_BANCADA.get(sigla, sigla), o["orientacao"])
             else:
                 orient_party[o["idVotacao"]][ALIAS_BANCADA.get(b, b)] = o["orientacao"]
 
@@ -222,6 +227,8 @@ def main():
         al_gov, n_gov = alinhamento(lambda vid: orient_gov.get(vid))
         partido = (d.get("siglaPartido") or "").upper()
         al_par, n_par = alinhamento(lambda vid: orient_party.get(vid, {}).get(partido))
+        if n_par < MIN_ALINHAMENTO_PARTIDO:
+            al_par = None
 
         # proposições
         lista = props.get(did, [])

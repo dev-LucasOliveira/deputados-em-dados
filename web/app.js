@@ -57,7 +57,7 @@ const METRICAS = [
   { k: "participacao_votos", rot: "Participação em votações nominais", dica: "% das votações nominais do Plenário em que registrou voto durante seu período ativo.", fmt: fmtPct, pct: true },
   { k: "presenca_plenario", rot: "Presença em sessões do Plenário", dica: "% das sessões deliberativas com presença registrada durante o período ativo.", fmt: fmtPct, pct: true },
   { k: "alinhamento_governo", rot: "Alinhamento com o Governo", dica: "% de votos Sim/Não iguais à orientação da liderança do Governo (mede posição, não qualidade).", fmt: fmtPct, pct: true },
-  { k: "alinhamento_partido", rot: "Alinhamento com o partido", dica: "% de votos iguais à orientação da própria bancada partidária.", fmt: fmtPct, pct: true },
+  { k: "alinhamento_partido", rot: "Alinhamento com o partido", dica: "% de votos iguais à orientação da própria bancada partidária ou federação. Só aparece com pelo menos 20 votações orientadas.", fmt: fmtPct, pct: true },
   { k: "cota_mensal", rot: "Cota parlamentar média mensal", dica: "Despesa líquida mensal com a CEAP. O teto varia conforme o estado de origem.", fmt: fmtBRL },
   { k: "cota_total", rot: "Cota parlamentar acumulada", dica: "Total líquido utilizado da cota parlamentar nesta legislatura.", fmt: fmtBRL },
   { k: "presencas_comissoes_outros", rot: "Presenças em comissões e eventos", dica: "Reuniões deliberativas de comissões, audiências públicas e outros eventos.", fmt: fmtInt },
