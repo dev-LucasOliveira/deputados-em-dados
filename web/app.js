@@ -73,7 +73,7 @@ const RANKINGS = {
     chave: "leis_principal",
     desc: true,
     val: (d) => fmtInt(d.m.leis_principal),
-    unid: (d) => `como 1º autor · assinou junto outras ${fmtInt(d.m.leis_coautor)}`,
+    unid: (d) => `como 1º autor · ${textoCoautor(d.m)}`,
   },
   projetos: {
     aba: "Projetos apresentados",
@@ -290,7 +290,21 @@ function imgDeputado(d) {
   return img;
 }
 
-const textoLeis = (d) => `1º autor de ${fmtInt(d.m.leis_principal)}, assinou junto outras ${fmtInt(d.m.leis_coautor)}`;
+// "outra/outras" só quando já há uma lei como primeiro autor
+function textoCoautor(m) {
+  const n = m.leis_coautor;
+  if (!n) return m.leis_principal ? "não assinou junto nenhuma outra" : "não assinou junto nenhuma";
+  const outras = m.leis_principal ? (n === 1 ? "outra " : "outras ") : "";
+  return `assinou junto ${outras}${fmtInt(n)}`;
+}
+const textoLeis = (d) => `1º autor de ${fmtInt(d.m.leis_principal)}, ${textoCoautor(d.m)}`;
+function fraseLeis(m) {
+  const n = m.leis_principal;
+  if (!n) return m.leis_coautor
+    ? `Não é primeiro autor de nenhuma lei, mas ${textoCoautor(m)}.`
+    : "Não assinou nenhuma lei, nem como primeiro autor nem junto.";
+  return `É primeiro autor de ${fmtInt(n)} ${n === 1 ? "lei" : "leis"} e ${textoCoautor(m)}.`;
+}
 
 const textoLicenca = (l) =>
   `${l.motivo.startsWith("por ") ? "Afastamento" : "Licença"} ${l.fim ? `de ${fmtData(l.inicio)} a ${fmtData(l.fim)}` : `desde ${fmtData(l.inicio)}`}, ${l.motivo}`;
@@ -327,7 +341,7 @@ function cardDeputadoEditorial(d) {
       h("div", {}, h("strong", {}, fmtInt(d.m.projetos_peso)), h("span", {}, "projetos")),
       h("div", {}, h("strong", {}, fmtInt(d.m.leis_principal)), h("span", {}, "leis, 1º autor"))
     ),
-    h("p", { class: "dep-card-party" }, `Assinou junto outras ${fmtInt(d.m.leis_coautor)} leis`)
+    h("p", { class: "dep-card-party" }, textoCoautor(d.m).replace(/^./, (c) => c.toUpperCase()))
   );
 }
 
@@ -1445,7 +1459,7 @@ function perguntasDoPerfil(d, verGastos, tse) {
     "Pelo que trabalha?",
     temas.length ? `Temas mais frequentes: ${temas.join("; ")}.` : "Sem temas registrados nos projetos.",
     linha(`Assinou ${fmtInt(m.projetos_peso)} projetos de lei ou de mudança na Constituição, como autor ou coautor (o comum: ${fmtInt(medianas.projetos_peso)}).`),
-    linha(`É primeiro autor de ${fmtInt(m.leis_principal)} ${m.leis_principal === 1 ? "lei" : "leis"} e assinou junto outras ${fmtInt(m.leis_coautor)}.`),
+    linha(fraseLeis(m)),
     leis.length > 0 &&
       h("ul", {}, leis.map((p) => h("li", {}, h("a", { class: "table-link", href: p.url || fichaProp(p.id), target: "_blank", rel: "noopener" }, `${p.tipo} ${p.numero}/${p.ano}`), `: ${comecoDaEmenta(p.ementa)}`)))
   );
