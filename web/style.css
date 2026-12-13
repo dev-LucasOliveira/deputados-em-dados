@@ -240,6 +240,17 @@ button {
   white-space: nowrap;
 }
 
+.brand:has(.leg-seletor) {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  padding-block: 0.25rem;
+}
+
+.brand:has(.leg-seletor) .brand-link {
+  min-block-size: 0;
+}
+
 .brand-leg {
   font-family: var(--font-mono);
   font-size: 0.65rem;
@@ -266,8 +277,8 @@ button {
   color: var(--ink-muted);
   background: var(--bg-card);
   border: 1px solid var(--line);
-  min-block-size: 32px;
-  max-inline-size: 9rem;
+  min-block-size: 28px;
+  max-inline-size: 100%;
 }
 
 .leg-faixa {
