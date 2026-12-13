@@ -31,6 +31,11 @@ jobs:
       - name: Processar e gerar JSONs do site
         run: python3 collector/build.py
 
+      - name: Cruzar com o TSE
+        # Só baixa quando há deputado novo ou resultado pendente; falha não segura os dados da Câmara.
+        continue-on-error: true
+        run: python3 collector/tse.py
+
       - name: Commitar dados atualizados
         run: |
           git config user.name  "github-actions[bot]"

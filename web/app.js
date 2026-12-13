@@ -1364,7 +1364,63 @@ function blocoPergunta(pergunta, resposta, ...detalhes) {
   return h("section", { class: "pergunta" }, h("h2", {}, pergunta), h("p", { class: "pergunta-resposta" }, resposta), ...detalhes);
 }
 
-function perguntasDoPerfil(d, verGastos) {
+const milhar = (n) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL", notation: "compact", maximumFractionDigits: 1 });
+const CARGO = { "DEPUTADO FEDERAL": "deputado federal", "DEPUTADO ESTADUAL": "deputado estadual", "DEPUTADO DISTRITAL": "deputado distrital", SENADOR: "senador", GOVERNADOR: "governador", "1º SUPLENTE": "1º suplente de senador", "2º SUPLENTE": "2º suplente de senador" };
+
+// Frases sem gênero; "ELEITO POR QP" e "ELEITO POR MÉDIA" são a mesma notícia para o leitor.
+function resultadoDaEleicao(t, ano) {
+  if (!t.cargo) return `Não aparece entre os candidatos de ${ano}.`;
+  const cargo = CARGO[t.cargo] || t.cargo.toLowerCase();
+  const r = t.resultado || "";
+  if (r.startsWith("#")) return `O TSE ainda não publicou o resultado para ${cargo}.`;
+  const venceu = r.startsWith("ELEITO");
+  if (/SUPLENTE|VICE/.test(t.cargo)) return `Concorreu como ${cargo} em uma chapa que ${venceu ? "venceu" : "não venceu"}.`;
+  if (venceu) return `Ganhou a eleição para ${cargo}.`;
+  return r === "SUPLENTE" ? `Não se elegeu ${cargo}: ficou na suplência.` : `Não se elegeu ${cargo}.`;
+}
+
+function barrasDeBens(pares) {
+  const maior = Math.max(...pares.map(([, v]) => v), 1);
+  return h("div", { class: "bens" }, pares.map(([ano, v]) =>
+    h("div", { class: "bens-linha" },
+      h("span", {}, String(ano)),
+      h("span", { class: "bens-trilho" }, h("span", { class: "bens-barra", style: `inline-size:${(100 * v) / maior}%` })),
+      h("strong", {}, v ? milhar(v) : "nenhum")
+    )
+  ));
+}
+
+function origemDaCampanha(receitas, ano) {
+  const total = Object.values(receitas).reduce((s, v) => s + v, 0);
+  if (!total) return null;
+  const nomes = { partido: "do partido", pessoas: "de pessoas", proprio: "do próprio bolso", outros: "de outras fontes" };
+  const partes = Object.entries(nomes)
+    .map(([k, nome]) => [Math.round((100 * (receitas[k] || 0)) / total), nome])
+    .filter(([p]) => p >= 1)
+    .sort((a, b) => b[0] - a[0])
+    .map(([p, nome]) => `${p}% ${nome}`);
+  return `A campanha de ${ano} recebeu ${milhar(total)}: ${partes.join(", ")}.`;
+}
+
+// Na legislatura que a eleição abriu o bloco conta a chegada; na anterior, o que veio depois.
+function blocoEleicao(t, tse) {
+  if (!t || (!t.cargo && t.bens_antes == null)) return null;
+  const chegada = tse.ano < anoInicio();
+  const bens = [[tse.anterior, t.bens_antes], [tse.ano, t.bens]].filter(([, v]) => v != null);
+  return h(
+    "section",
+    { class: "pergunta pergunta-larga" },
+    h("h2", {}, chegada ? "Como chegou lá?" : `E na eleição de ${tse.ano}?`),
+    h("p", { class: "pergunta-resposta" }, resultadoDaEleicao(t, tse.ano)),
+    t.votos > 0 && h("p", {}, `Recebeu ${fmtInt(t.votos)} votos.`),
+    t.receitas && h("p", {}, origemDaCampanha(t.receitas, tse.ano)),
+    bens.length > 0 && h("h3", {}, "Bens que declarou à Justiça Eleitoral"),
+    bens.length > 0 && barrasDeBens(bens),
+    h("p", { class: "pergunta-fonte" }, "Fonte: TSE. Os bens são informados pela própria pessoa, sem correção pela inflação; um aumento não indica irregularidade.")
+  );
+}
+
+function perguntasDoPerfil(d, verGastos, tse) {
   const m = d.m;
   const linha = (...t) => h("p", {}, ...t);
 
@@ -1403,7 +1459,7 @@ function perguntasDoPerfil(d, verGastos) {
     h("button", { type: "button", class: "btn-outline btn-sm", onclick: verGastos }, "Ver em que gastou")
   );
 
-  return h("div", { class: "perguntas" }, aparece, lado, trabalho, custo);
+  return h("div", { class: "perguntas" }, aparece, lado, trabalho, custo, tse && blocoEleicao(tse.deputados[d.id], tse));
 }
 
 // ============================================================================
@@ -1412,7 +1468,11 @@ function perguntasDoPerfil(d, verGastos) {
 async function paginaDeputado(id) {
   await carregarBase();
   if (!porId.has(Number(id))) return deputadoAusente(id);
-  const [d, vots] = await Promise.all([getJSON(`data/deputados/${id}.json`), getJSON("data/votacoes.json")]);
+  const [d, vots, tse] = await Promise.all([
+    getJSON(`data/deputados/${id}.json`),
+    getJSON("data/votacoes.json"),
+    getJSON("data/tse.json").catch(() => null), // sem o arquivo, o perfil fica sem o bloco
+  ]);
 
   const painel = h("div", { role: "tabpanel" });
   const barraAbas = h("div", { class: "tabs-bar", role: "tablist" });
@@ -1425,7 +1485,7 @@ async function paginaDeputado(id) {
       h(
         "div",
         {},
-        perguntasDoPerfil(d, () => ativarAba("gastos")),
+        perguntasDoPerfil(d, () => ativarAba("gastos"), tse),
         h("h2", { class: "pt-sub" }, "Últimos votos"),
         secaoVotosDe(dep, d.votos, vots, { resumo: true, verTodas: () => ativarAba("votos") }),
         h(

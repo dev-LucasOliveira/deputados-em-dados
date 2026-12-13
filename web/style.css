@@ -1609,6 +1609,46 @@ button {
   margin-block-start: 0.8rem;
 }
 
+.pergunta-larga {
+  grid-column: 1 / -1;
+}
+
+.pergunta h3 {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--ink);
+  margin: 1rem 0 0.4rem;
+}
+
+.bens {
+  max-inline-size: 32rem;
+}
+
+.bens-linha {
+  display: grid;
+  grid-template-columns: 3rem 1fr 6.5rem;
+  align-items: center;
+  gap: 0.6rem;
+  margin-block-end: 0.3rem;
+}
+
+.bens-trilho {
+  background: var(--line);
+  block-size: 0.75rem;
+}
+
+.bens-barra {
+  display: block;
+  block-size: 100%;
+  background: var(--ink-muted);
+}
+
+.pergunta .pergunta-fonte {
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+  margin-block-start: 0.8rem;
+}
+
 .todos-numeros {
   margin-block-start: 2rem;
 }
