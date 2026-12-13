@@ -5,6 +5,7 @@ from datetime import date
 from pathlib import Path
 
 import materias
+from exercicio import Janela, periodos
 from legislatura import LEG, INICIO as INICIO_LEG, FIM as FIM_LEG, YEARS
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -19,6 +20,9 @@ TIPO_GRUPO = {**{t: "legislativa" for t in LEGISLATIVA}, **{t: "fiscalizacao" fo
 PESO = {"PL", "PLP", "PEC"}  # "projetos de peso" para a métrica principal
 ALIAS_BANCADA = {"PODEMOS": "PODE", "REPUBLICAN": "REPUBLICANOS", "SOLIDARIED": "SOLIDARIEDADE", "CIDADAN": "CIDADANIA"}
 MIN_ALINHAMENTO_PARTIDO = 20  # com menos votações orientadas, um único voto vira "100%"
+MIN_EVENTOS = 10  # abaixo disso, participação e presença em % não dizem nada
+MIN_DIAS_POR_ANO = 90  # idem para o ritmo anual de projetos
+MIN_DIAS_POR_MES = 30  # idem para a cota média mensal
 VOTO_COD = {"Sim": "S", "Não": "N", "Abstenção": "A", "Obstrução": "O", "Artigo 17": "P"}
 
 
@@ -130,7 +134,7 @@ def main():
                 plen[e["id"]] = e["dataHoraInicio"][:10]
     plen_datas = sorted(plen.values())
     pres_plen = defaultdict(set)
-    pres_outros = Counter()
+    pres_outros = defaultdict(list)  # dep -> datas
     pres_datas = defaultdict(list)
     for y in YEARS:
         for p in load(f"eventosPresencaDeputados-{y}.json"):
@@ -142,7 +146,7 @@ def main():
             if p["idEvento"] in plen:
                 pres_plen[did].add(p["idEvento"])
             else:
-                pres_outros[did] += 1
+                pres_outros[did].append(d)
         gc.collect()
 
     # --- cota parlamentar ----------------------------------------------------------
@@ -212,27 +216,31 @@ def main():
     index, medidas = [], {}
     # "Exercício completo" é 1 ano; no começo da legislatura, metade do tempo decorrido.
     dias_minimos = min(365, (hoje - to_date(INICIO_LEG)).days // 2)
+    historicos = load("historicos.json")
+    # Até onde os dados vão: quem segue no cargo é contado até aqui.
+    ultima = max([v["data"][:10] for v in ordenadas] + [max(x) for x in pres_datas.values()] + [INICIO_LEG])
+    fora = 0  # votos em dia que o histórico não dá como exercício
     for did, d in deps.items():
-        datas = pres_datas.get(did, []) + [vot[v]["data"] for v in votos.get(did, {}) if v in vot]
-        if not [x for x in datas if x >= INICIO_LEG]:
-            ini = fim = None
-            dias = 0
-        else:
-            datas = [x for x in datas if x >= INICIO_LEG]
-            ini, fim = min(datas), max(datas)
-            dias = (to_date(fim) - to_date(ini)).days + 1
-        anos = dias / 365 if dias else 0
+        datas = [x for x in pres_datas.get(did, []) + [vot[v]["data"][:10] for v in votos.get(did, {}) if v in vot]
+                 if x >= INICIO_LEG]
+        exercicios, licencas = periodos(historicos[str(did)], LEG)
+        if not exercicios and not licencas and datas:  # histórico vazio: vale a atividade registrada
+            exercicios = [[min(datas), max(datas)]]
+        janela = Janela(exercicios, INICIO_LEG, ultima, set(datas))
+        ini, fim, dias = janela.inicio, janela.fim, janela.dias
+        anos = dias / 365
 
         # participação em votações nominais do plenário
         meus_votos = votos.get(did, {})
-        em_janela = [v["id"] for v in ordenadas if ini and ini <= v["data"] <= fim]
+        em_janela = [v["id"] for v in ordenadas if v["data"][:10] in janela]
         n_votou = sum(1 for v in em_janela if v in meus_votos)
-        part_votos = round(100 * n_votou / len(em_janela), 1) if em_janela else None
+        fora += len(meus_votos) - n_votou
+        part_votos = round(100 * n_votou / len(em_janela), 1) if len(em_janela) >= MIN_EVENTOS else None
 
         # presença em sessões deliberativas do plenário
-        sess_janela = [e for e, dt in plen.items() if ini and ini <= dt <= fim]
+        sess_janela = [e for e, dt in plen.items() if dt in janela]
         presentes = len(pres_plen[did] & set(sess_janela))
-        pres_plen_pct = round(100 * presentes / len(sess_janela), 1) if sess_janela else None
+        pres_plen_pct = round(100 * presentes / len(sess_janela), 1) if len(sess_janela) >= MIN_EVENTOS else None
 
         # alinhamento
         def alinhamento(orient_fn):
@@ -255,30 +263,34 @@ def main():
         peso = [p for p in lista if p["tipo"] in PESO]
         peso_princ = [p for p in peso if p["principal"]]
         leis = [p for p in lista if p["lei"] and p["tipo"] in LEGISLATIVA]
+        leis_princ = sum(1 for p in leis if p["principal"])
+        peso_em_exercicio = sum(1 for p in peso if any(i <= p["data"] <= f for i, f in janela.periodos))
         temas = Counter(t for p in lista if p["tipo"] in LEGISLATIVA for t in p["temas"])
 
         # cota
         total_cota = round(sum(cota_mes[did].values()), 2)
-        meses_ativos = max(1, round(dias / 30.4)) if dias else None
-        cota_mensal = round(total_cota / meses_ativos, 2) if meses_ativos else None
+        meses = janela.meses()
+        cota_em_exercicio = sum(v for ym, v in cota_mes[did].items() if ym in meses)
+        cota_mensal = round(cota_em_exercicio / max(1, round(dias / 30.4)), 2) if dias >= MIN_DIAS_POR_MES else None
 
         aviso = []
         if dias and dias < dias_minimos:
-            aviso.append("Pouco tempo de atividade registrada (provável suplente ou exercício parcial).")
+            aviso.append("Pouco tempo em exercício (licença, suplência ou mandato parcial).")
         if ini and ini > f"{INICIO_LEG[:4]}-03-15":
-            aviso.append(f"Primeira atividade registrada em {ini}: mandato iniciado após o começo da legislatura.")
+            aviso.append(f"Começou a exercer o mandato em {to_date(ini):%d/%m/%Y}, depois do início da legislatura.")
 
         m = {
             "inicio": ini, "fim": fim, "dias": dias,
             "votacoes_janela": len(em_janela), "votos": n_votou, "participacao_votos": part_votos,
             "sessoes_plenario": len(sess_janela), "presencas_plenario": presentes, "presenca_plenario": pres_plen_pct,
-            "presencas_comissoes_outros": pres_outros[did],
+            "presencas_comissoes_outros": sum(1 for x in pres_outros[did] if x in janela),
             "alinhamento_governo": al_gov, "n_alinhamento_governo": n_gov,
             "alinhamento_partido": al_par, "n_alinhamento_partido": n_par,
             "proposicoes_total": len(lista), "por_grupo": dict(por_grupo),
             "projetos_peso": len(peso), "projetos_peso_autor_principal": len(peso_princ),
-            "leis": len(leis),
-            "projetos_peso_por_ano": round(len(peso) / anos, 2) if anos else None,
+            "leis": len(leis), "leis_principal": leis_princ, "leis_coautor": len(leis) - leis_princ,
+            "projetos_peso_por_ano": round(peso_em_exercicio / anos, 2) if dias >= MIN_DIAS_POR_ANO else None,
+            "licencas": licencas,
             "cota_total": total_cota, "cota_mensal": cota_mensal,
             "avisos": aviso,
         }
@@ -305,10 +317,12 @@ def main():
         with open(OUT / "deputados" / f"{did}.json", "w", encoding="utf-8") as f:
             json.dump(detalhe, f, ensure_ascii=False, separators=(",", ":"))
 
+    print("votos fora do exercício registrado:", fora)
+
     # --- medianas (apenas quem tem exercício de ao menos dias_minimos) ---------------------------
     base = [m for m in medidas.values() if m["dias"] >= dias_minimos]
     campos = ["participacao_votos", "presenca_plenario", "alinhamento_governo", "alinhamento_partido",
-              "projetos_peso", "projetos_peso_por_ano", "leis", "proposicoes_total", "cota_total", "cota_mensal",
+              "projetos_peso", "projetos_peso_por_ano", "leis", "leis_principal", "leis_coautor", "proposicoes_total", "cota_total", "cota_mensal",
               "presencas_comissoes_outros"]
     medianas = {c: median([m[c] for m in base]) for c in campos}
     medianas["n_deputados_base"] = len(base)

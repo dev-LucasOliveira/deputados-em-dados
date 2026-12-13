@@ -53,13 +53,14 @@ const fichaProp = (id) => `https://www.camara.leg.br/proposicoesWeb/fichadetrami
 // ---------- Definições de Métricas e Rankings ----------
 const METRICAS = [
   { k: "projetos_peso", rot: "Projetos de peso apresentados", dica: "PL, PLP e PEC de autoria ou coautoria nesta legislatura.", fmt: fmtInt },
-  { k: "projetos_peso_por_ano", rot: "Projetos de peso por ano", dica: "Projetos normalizados pelo período de atividade do parlamentar.", fmt: fmtDec },
-  { k: "leis", rot: "Proposições que viraram lei", dica: "Autoria ou coautoria em proposições legislativas transformadas em norma jurídica.", fmt: fmtInt },
-  { k: "participacao_votos", rot: "Participação em votações nominais", dica: "% das votações nominais do Plenário em que registrou voto durante seu período ativo.", fmt: fmtPct, pct: true },
-  { k: "presenca_plenario", rot: "Presença em sessões do Plenário", dica: "% das sessões deliberativas com presença registrada durante o período ativo.", fmt: fmtPct, pct: true },
+  { k: "projetos_peso_por_ano", rot: "Projetos de peso por ano", dica: "Projetos apresentados por ano em exercício (licenças não contam).", fmt: fmtDec },
+  { k: "leis_principal", rot: "Leis como primeiro autor", dica: "Proposições legislativas que viraram norma jurídica e têm o parlamentar como primeiro signatário.", fmt: fmtInt },
+  { k: "leis_coautor", rot: "Leis que assinou junto", dica: "Outras leis em que o parlamentar assina como coautor, sem ser o primeiro signatário.", fmt: fmtInt },
+  { k: "participacao_votos", rot: "Participação em votações nominais", dica: "% das votações nominais do Plenário em que registrou voto enquanto estava em exercício (licenças não contam).", fmt: fmtPct, pct: true },
+  { k: "presenca_plenario", rot: "Presença em sessões do Plenário", dica: "% das sessões deliberativas com presença registrada enquanto estava em exercício (licenças não contam).", fmt: fmtPct, pct: true },
   { k: "alinhamento_governo", rot: "Alinhamento com o Governo", dica: "% de votos Sim/Não iguais à orientação da liderança do Governo (mede posição, não qualidade).", fmt: fmtPct, pct: true },
   { k: "alinhamento_partido", rot: "Alinhamento com o partido", dica: "% de votos iguais à orientação da própria bancada partidária ou federação. Só aparece com pelo menos 20 votações orientadas.", fmt: fmtPct, pct: true },
-  { k: "cota_mensal", rot: "Cota parlamentar média mensal", dica: "Despesa líquida mensal com a CEAP. O teto varia conforme o estado de origem.", fmt: fmtBRL },
+  { k: "cota_mensal", rot: "Cota parlamentar média mensal", dica: "Despesa líquida com a CEAP por mês em exercício. O teto varia conforme o estado de origem.", fmt: fmtBRL },
   { k: "cota_total", rot: "Cota parlamentar acumulada", dica: "Total líquido utilizado da cota parlamentar nesta legislatura.", fmt: fmtBRL },
   { k: "presencas_comissoes_outros", rot: "Presenças em comissões e eventos", dica: "Reuniões deliberativas de comissões, audiências públicas e outros eventos.", fmt: fmtInt },
 ];
@@ -67,12 +68,12 @@ const METRICAS = [
 const RANKINGS = {
   leis: {
     aba: "Leis aprovadas",
-    titulo: "Quem mais aprovou leis?",
-    sub: "Autoria ou coautoria de proposições legislativas que viraram norma jurídica.",
-    chave: "leis",
+    titulo: "Quem é primeiro autor de mais leis?",
+    sub: "Leis em que o parlamentar é o primeiro a assinar a proposta. As que só assinou junto aparecem à parte.",
+    chave: "leis_principal",
     desc: true,
-    val: (d) => fmtInt(d.m.leis),
-    unid: (d) => (d.m.leis === 1 ? "lei" : "leis"),
+    val: (d) => fmtInt(d.m.leis_principal),
+    unid: (d) => `como 1º autor · assinou junto outras ${fmtInt(d.m.leis_coautor)}`,
   },
   projetos: {
     aba: "Projetos apresentados",
@@ -86,11 +87,11 @@ const RANKINGS = {
   faltas: {
     aba: "Menor participação",
     titulo: "Quem menos participou de votações?",
-    sub: "Menor taxa de registro em votações nominais do Plenário (entre deputados com tempo mínimo de exercício).",
+    sub: "Menor taxa de registro em votações nominais do Plenário. Conta só o tempo em exercício, entre quem tem o tempo mínimo.",
     chave: "participacao_votos",
     desc: false,
     val: (d) => fmtPct(d.m.participacao_votos),
-    unid: () => "presença",
+    unid: () => "das votações",
   },
   gastos: {
     aba: "Gastos da cota",
@@ -289,6 +290,16 @@ function imgDeputado(d) {
   return img;
 }
 
+const textoLeis = (d) => `1º autor de ${fmtInt(d.m.leis_principal)}, assinou junto outras ${fmtInt(d.m.leis_coautor)}`;
+
+const textoLicenca = (l) =>
+  `${l.motivo.startsWith("por ") ? "Afastamento" : "Licença"} ${l.fim ? `de ${fmtData(l.inicio)} a ${fmtData(l.fim)}` : `desde ${fmtData(l.inicio)}`}, ${l.motivo}`;
+
+function avisoLicencas(d, prefixo = "") {
+  if (!d.m.licencas?.length) return null;
+  return h("p", { class: "notice-banner", role: "note" }, `${prefixo}${d.m.licencas.map(textoLicenca).join("; ")}. Esse tempo não conta como falta.`);
+}
+
 function cardDeputadoEditorial(d) {
   return h(
     "a",
@@ -306,8 +317,9 @@ function cardDeputadoEditorial(d) {
       { class: "dep-card-metrics" },
       h("div", {}, h("strong", {}, fmtPct0(d.m.presenca_plenario)), h("span", {}, "presença")),
       h("div", {}, h("strong", {}, fmtInt(d.m.projetos_peso)), h("span", {}, "projetos")),
-      h("div", {}, h("strong", {}, fmtInt(d.m.leis)), h("span", {}, d.m.leis === 1 ? "lei" : "leis"))
-    )
+      h("div", {}, h("strong", {}, fmtInt(d.m.leis_principal)), h("span", {}, "leis, 1º autor"))
+    ),
+    h("p", { class: "dep-card-party" }, `Assinou junto outras ${fmtInt(d.m.leis_coautor)} leis`)
   );
 }
 
@@ -1006,7 +1018,7 @@ async function paginaHome() {
         h(
           "p",
           { class: "dark-footnote" },
-          "Números são fatos com contexto, não notas. Licenças, missões e suplências podem influenciar cada indicador. ",
+          "Números são fatos com contexto, não notas. Períodos de licença não contam; missões oficiais e suplências ainda podem influenciar cada indicador. ",
           h("a", { href: "#/metodologia" }, "Ver metodologia")
         )
       ),
@@ -1250,8 +1262,9 @@ async function paginaDeputados(params) {
     if (ord !== "nome") {
       const asc = ord === "participacao_votos" && params.get("dir") === "asc";
       lista = lista.slice().sort((a, b) => {
-        const va = a.m[ord] ?? -Infinity;
-        const vb = b.m[ord] ?? -Infinity;
+        const va = a.m[ord] ?? null;
+        const vb = b.m[ord] ?? null;
+        if (va == null || vb == null) return (va == null) - (vb == null);
         return asc ? va - vb : vb - va;
       });
     }
@@ -1296,7 +1309,7 @@ async function paginaDeputados(params) {
       h("label", { class: "filter-field" }, h("span", {}, "Estado (UF)"), selUf),
       h("label", { class: "filter-field" }, h("span", {}, "Partido"), selPart),
       h("label", { class: "filter-field" }, h("span", {}, "Ordenar por"), selOrd),
-      h("label", { class: "filter-check" }, chkAtivos, `Apenas com ≥ ${rotuloMinimo()} de atividade`)
+      h("label", { class: "filter-check" }, chkAtivos, `Apenas com ≥ ${rotuloMinimo()} em exercício`)
     ),
     statusTxt,
     grade,
@@ -1325,12 +1338,14 @@ async function paginaDeputado(id) {
   if (!porId.has(Number(id))) return deputadoAusente(id);
   const [d, vots] = await Promise.all([getJSON(`data/deputados/${id}.json`), getJSON("data/votacoes.json")]);
 
-  const fraseResumo = [
-    `Registrou presença em ${fmtPct(d.m.presenca_plenario)} das sessões deliberativas`,
-    `participou de ${fmtPct(d.m.participacao_votos)} das votações nominais`,
-    `apresentou ${fmtInt(d.m.projetos_peso)} projetos de peso (${fmtInt(d.m.leis)} ${d.m.leis === 1 ? "virou lei" : "viraram lei"})`,
-    d.m.alinhamento_governo != null ? `e votou alinhado ao Governo em ${fmtPct(d.m.alinhamento_governo)} das vezes.` : ".",
-  ].join(", ");
+  const medidas = [
+    d.m.presenca_plenario != null && `registrou presença em ${fmtPct(d.m.presenca_plenario)} das sessões deliberativas`,
+    d.m.participacao_votos != null && `participou de ${fmtPct(d.m.participacao_votos)} das votações nominais`,
+    `apresentou ${fmtInt(d.m.projetos_peso)} projetos de peso`,
+    d.m.alinhamento_governo != null && `votou alinhado ao Governo em ${fmtPct(d.m.alinhamento_governo)} das vezes`,
+  ].filter(Boolean).join(", ");
+  const semDados = d.m.participacao_votos == null ? "Tempo em exercício curto demais para medir presença e participação. " : "";
+  const fraseResumo = `${semDados}${semDados ? "No período, " : "Em exercício, "}${medidas}. É primeiro autor de ${fmtInt(d.m.leis_principal)} ${d.m.leis_principal === 1 ? "lei" : "leis"} e assinou junto outras ${fmtInt(d.m.leis_coautor)}.`;
 
   const painel = h("div", { role: "tabpanel" });
   const barraAbas = h("div", { class: "tabs-bar", role: "tablist" });
@@ -1417,7 +1432,7 @@ async function paginaDeputado(id) {
           { style: "min-inline-size:0;" },
           h("p", { class: "mono-kicker" }, `${d.siglaPartido} · ${d.siglaUf}`),
           h("h1", { class: "serif-lg" }, d.nome),
-          h("p", { class: "quiz-meta", style: "margin:0.35rem 0 0;" }, `Atividade: ${fmtData(d.m.inicio)} a ${fmtData(d.m.fim)}`)
+          h("p", { class: "quiz-meta", style: "margin:0.35rem 0 0;" }, d.m.dias ? `Em exercício entre ${fmtData(d.m.inicio)} e ${fmtData(d.m.fim)} · ${fmtInt(d.m.dias)} dias` : "Sem período em exercício registrado")
         )
       ),
       h(
@@ -1432,6 +1447,7 @@ async function paginaDeputado(id) {
         )
       )
     ),
+    avisoLicencas(d),
     d.m.avisos.map((av) => h("p", { class: "notice-banner", role: "note" }, "Nota de contexto: ", av)),
     barraAbas,
     painel
@@ -1644,6 +1660,8 @@ function renderConfronto(a, b, vots) {
         h("div", {}, h("strong", { class: "serif-md", style: "display:block;" }, b.nome), h("span", { class: "quiz-meta" }, `${b.siglaPartido} · ${b.siglaUf}`), h("div", {}, h("a", { class: "link-green", href: `#/deputado/${b.id}` }, "Abrir perfil →")))
       )
     ),
+    avisoLicencas(a, `${a.nome}: `),
+    avisoLicencas(b, `${b.nome}: `),
     ...a.m.avisos.map((av) => h("p", { class: "notice-banner" }, `${a.nome}: ${av}`)),
     ...b.m.avisos.map((av) => h("p", { class: "notice-banner" }, `${b.nome}: ${av}`)),
 
@@ -1834,7 +1852,7 @@ async function paginaJogos(params) {
       id: "duelo",
       kicker: "Jogo 03 · Frente a frente",
       titulo: "Duelo de Trabalho",
-      desc: "Dois deputados reais frente a frente: adivinhe quem aprovou mais leis, teve maior presença ou menor gasto mensal.",
+      desc: "Dois deputados reais frente a frente: adivinhe quem é primeiro autor de mais leis, teve maior presença ou menor gasto mensal.",
       render: () => jogoDueloTrabalho(),
     },
     {
@@ -1902,7 +1920,7 @@ function jogoPainel10(params) {
   const mapaVotosAfinidade = new Map(afinidade.votos);
 
   const TEMAS_PAINEL = [
-    { id: "leis", tipo: "metrica", rot: "Leis aprovadas", titulo: "QUANTAS LEIS ELES APROVARAM NA LEGISLATURA?", sub: "Proposições legislativas (autoria ou coautoria) que viraram norma jurídica.", val: (d) => d.m.leis, fmt: (v) => `${fmtInt(v)} ${v === 1 ? "LEI" : "LEIS"}` },
+    { id: "leis", tipo: "metrica", rot: "Leis como 1º autor", titulo: "DE QUANTAS LEIS CADA UM É O PRIMEIRO AUTOR?", sub: "Propostas que viraram lei em que o deputado assina primeiro. Ao revelar, aparecem também as que só assinou junto.", val: (d) => d.m.leis_principal, fmt: (v, d) => `${fmtInt(v)} ${v === 1 ? "LEI" : "LEIS"} (+${fmtInt(d.m.leis_coautor)} JUNTO)` },
     { id: "cota_mensal", tipo: "metrica", rot: "Cota parlamentar / mês", titulo: "QUANTO ELES GASTAM POR MÊS DA COTA?", sub: "Média mensal líquida na Cota Parlamentar (teto varia conforme o estado).", val: (d) => d.m.cota_mensal, fmt: (v) => fmtBRL(v) },
     { id: "presenca", tipo: "metrica", rot: "Presença no Plenário", titulo: "QUAL A PRESENÇA DELES NAS SESSÕES?", sub: "% de sessões deliberativas do Plenário com presença registrada.", val: (d) => d.m.presenca_plenario, fmt: (v) => fmtPct(v) },
     { id: "projetos", tipo: "metrica", rot: "Projetos de peso", titulo: "QUANTOS PROJETOS DE PESO APRESENTARAM?", sub: `Soma de PL, PLP e PEC apresentados desde ${anoInicio()}.`, val: (d) => d.m.projetos_peso, fmt: (v) => `${fmtInt(v)} PROJ.` },
@@ -2458,12 +2476,12 @@ function jogoTriviaInfinita() {
       const specs = {
         7: { cat: "Dinheiro Público · Cota", k: "cota_mensal", maior: true, p: "Entre estes 4 deputados, quem teve o MAIOR gasto médio mensal na Cota Parlamentar?", fmt: (d) => `${fmtBRL(d.m.cota_mensal)}/mês` },
         8: { cat: "Economia · Cota", k: "cota_mensal", maior: false, p: "Entre estes 4 deputados, quem ECONOMIZOU mais (menor gasto mensal na Cota Parlamentar)?", fmt: (d) => `${fmtBRL(d.m.cota_mensal)}/mês` },
-        9: { cat: "Presença · Votações", k: "participacao_votos", maior: false, p: "Entre estes 4 deputados, quem FALTOU mais às votações nominais em Plenário?", fmt: (d) => `${fmtPct(d.m.participacao_votos)} de participação` },
+        9: { cat: "Participação · Votações", k: "participacao_votos", maior: false, p: "Entre estes 4 deputados, quem participou de MENOS votações nominais enquanto estava em exercício?", fmt: (d) => `${fmtPct(d.m.participacao_votos)} de participação` },
         10: { cat: "Presença · Sessões", k: "presenca_plenario", maior: false, p: "Qual destes 4 parlamentares teve a MENOR presença nas sessões deliberativas do Plenário?", fmt: (d) => `${fmtPct(d.m.presenca_plenario)} de presença` },
         11: { cat: "Trabalho · Comissões", k: "presencas_comissoes_outros", maior: false, p: "Quem destes 4 deputados participou de MENOS reuniões de comissões e audiências públicas?", fmt: (d) => `${fmtInt(d.m.presencas_comissoes_outros)} eventos` },
         12: { cat: "Produção · Ritmo Anual", k: "projetos_peso_por_ano", maior: true, p: "Qual destes 4 deputados apresentou MAIS projetos de peso por ano de mandato?", fmt: (d) => `${fmtDec(d.m.projetos_peso_por_ano)}/ano` },
-        13: { cat: "Entrega Real · Leis", k: "leis", maior: true, p: "Entre estes 4 deputados, quem transformou MAIS projetos em lei em vigor?", fmt: (d) => `${fmtInt(d.m.leis)} lei(s)` },
-        14: { cat: "Discurso vs. Entrega", k: "leis", maior: false, p: "Qual destes 4 deputados teve MENOS leis aprovadas nesta legislatura (mesmo apresentando vários projetos)?", fmt: (d) => `${fmtInt(d.m.leis)} lei(s) (${fmtInt(d.m.projetos_peso)} proj.)` },
+        13: { cat: "Entrega Real · Leis", k: "leis_principal", maior: true, p: "Entre estes 4 deputados, quem é primeiro autor de MAIS leis?", fmt: (d) => textoLeis(d) },
+        14: { cat: "Discurso vs. Entrega", k: "leis_principal", maior: false, p: "Qual destes 4 deputados é primeiro autor de MENOS leis nesta legislatura?", fmt: (d) => `${textoLeis(d)} (${fmtInt(d.m.projetos_peso)} proj.)` },
       }[fmt];
 
       const grupo = embaralhar(poolVirais.filter((d) => d.m[specs.k] != null)).slice(0, 4);
@@ -2545,16 +2563,16 @@ function jogoTriviaInfinita() {
           exp: `${verdade ? "Verdadeiro" : "Falso"}: o gasto líquido acumulado de ${alvo.nome} na legislatura é de ${fmtBRL(alvo.m.cota_total)} (média de ${fmtBRL(alvo.m.cota_mensal)}/mês).`,
         };
       }
-      const zeroLei = alvo.m.leis === 0;
+      const zeroLei = alvo.m.leis_principal === 0;
       const afirmaZero = Math.random() < 0.65;
       const verdade = afirmaZero ? zeroLei : !zeroLei;
       return {
         cat: "Verdadeiro ou Falso · Leis",
-        p: `Verdadeiro ou Falso: ${alvo.nome} (${alvo.siglaPartido}) ${afirmaZero ? "não teve NENHUMA proposição transformada em lei" : "já aprovou pelo menos 1 lei"} nesta legislatura.`,
+        p: `Verdadeiro ou Falso: ${alvo.nome} (${alvo.siglaPartido}) ${afirmaZero ? "não é primeiro autor de NENHUMA lei" : "é primeiro autor de pelo menos 1 lei"} nesta legislatura.`,
         op: ["Verdadeiro", "Falso"],
         c: verdade ? 0 : 1,
         dep: alvo,
-        exp: `${verdade ? "Verdadeiro" : "Falso"}: ${alvo.nome} apresentou ${fmtInt(alvo.m.projetos_peso)} projetos de peso e soma ${fmtInt(alvo.m.leis)} proposição(ões) transformada(s) em lei.`,
+        exp: `${verdade ? "Verdadeiro" : "Falso"}: ${alvo.nome} apresentou ${fmtInt(alvo.m.projetos_peso)} projetos de peso. Leis: ${textoLeis(alvo)}.`,
       };
     }
 
@@ -2619,7 +2637,7 @@ function jogoTriviaInfinita() {
 
     if (tipo === 1) {
       const criterios = [
-        { k: "leis", maior: true, txt: "teve MAIS proposições transformadas em lei", fmt: (d) => `${fmtInt(d.m.leis)} lei(s)` },
+        { k: "leis_principal", maior: true, txt: "é primeiro autor de MAIS leis", fmt: (d) => textoLeis(d) },
         { k: "presenca_plenario", maior: true, txt: "registrou a MAIOR presença no Plenário", fmt: (d) => fmtPct(d.m.presenca_plenario) },
         { k: "cota_mensal", maior: false, txt: "teve o MENOR gasto médio mensal na Cota Parlamentar", fmt: (d) => `${fmtBRL(d.m.cota_mensal)}/mês` },
         { k: "projetos_peso", maior: true, txt: "apresentou MAIS projetos de peso (PL, PLP, PEC)", fmt: (d) => `${fmtInt(d.m.projetos_peso)} projetos` },
@@ -2800,7 +2818,7 @@ function jogoTriviaInfinita() {
 // --- Jogo 1: Duelo de Trabalho ---
 function jogoDueloTrabalho() {
   const POOL_PERGUNTAS = [
-    { rot: "Quem teve mais proposições transformadas em LEI nesta legislatura?", k: "leis", maiorVence: true, fmt: (v) => `${fmtInt(v)} lei(s)` },
+    { rot: "Quem é primeiro autor de mais LEIS nesta legislatura?", k: "leis_principal", maiorVence: true, fmt: (v, d) => textoLeis(d) },
     { rot: "Quem registrou MAIOR presença em sessões deliberativas do Plenário?", k: "presenca_plenario", maiorVence: true, fmt: fmtPct },
     { rot: "Quem apresentou MAIS projetos de peso (PL, PLP e PEC)?", k: "projetos_peso", maiorVence: true, fmt: (v) => `${fmtInt(v)} projetos` },
     { rot: "Quem teve MENOR gasto médio mensal na cota parlamentar?", k: "cota_mensal", maiorVence: false, fmt: (v) => `${fmtBRL(v)}/mês` },
@@ -2824,7 +2842,7 @@ function jogoDueloTrabalho() {
     for (let tent = 0; tent < 40; tent++) {
       const a = pool[Math.floor(Math.random() * pool.length)];
       const b = pool[Math.floor(Math.random() * pool.length)];
-      if (a.id !== b.id && Math.abs(a.m[cfg.k] - b.m[cfg.k]) > (cfg.k === "leis" ? 1 : 5)) {
+      if (a.id !== b.id && Math.abs(a.m[cfg.k] - b.m[cfg.k]) > (cfg.k === "leis_principal" ? 0 : 5)) {
         return [a, b];
       }
     }
@@ -2853,7 +2871,7 @@ function jogoDueloTrabalho() {
     const btnB = criarBotaoDuelo(b);
 
     function criarBotaoDuelo(dep) {
-      const valSpan = h("span", { class: "mono-kicker", style: "margin:0; display:none; font-size:0.9rem;" }, cfg.fmt(dep.m[cfg.k]));
+      const valSpan = h("span", { class: "mono-kicker", style: "margin:0; display:none; font-size:0.9rem;" }, cfg.fmt(dep.m[cfg.k], dep));
       const btn = h(
         "button",
         {
@@ -3002,7 +3020,7 @@ function jogoEscolhaAsCegas() {
       { rot: "Presença no Plenário", fn: (d) => fmtPct(d.m.presenca_plenario) },
       { rot: "Participação em votos nominais", fn: (d) => fmtPct(d.m.participacao_votos) },
       { rot: "Projetos de peso (PL/PLP/PEC)", fn: (d) => fmtInt(d.m.projetos_peso) },
-      { rot: "Proposições viradas em lei", fn: (d) => fmtInt(d.m.leis) },
+      { rot: "Leis", fn: (d) => textoLeis(d) },
       { rot: "Votos com o Governo", fn: (d) => fmtPct(d.m.alinhamento_governo) },
       { rot: "Cota parlamentar mensal média", fn: (d) => fmtBRL(d.m.cota_mensal) },
       { rot: "Alinhamento com o partido", fn: (d) => fmtPct(d.m.alinhamento_partido) },
@@ -3110,7 +3128,7 @@ async function paginaMetodologia() {
       h(
         "p",
         {},
-        "O trabalho parlamentar tem naturezas distintas: há deputados focados em relatoria de grandes textos, outros em fiscalização do Executivo, articulação de bancada ou atuação regional. Por isso este site não atribui um “índice único de melhor político”. Em vez disso, apresenta cada indicador ao lado da mediana dos deputados com pelo menos 1 ano de atividade registrada."
+        "O trabalho parlamentar tem naturezas distintas: há deputados focados em relatoria de grandes textos, outros em fiscalização do Executivo, articulação de bancada ou atuação regional. Por isso este site não atribui um “índice único de melhor político”. Em vez disso, apresenta cada indicador ao lado da mediana dos deputados com pelo menos 1 ano em exercício."
       ),
       h("h2", {}, "2. Definição de cada métrica"),
       h("ul", {}, METRICAS.map((m) => h("li", {}, h("strong", {}, `${m.rot}: `), m.dica))),
@@ -3130,9 +3148,9 @@ async function paginaMetodologia() {
         "ul",
         {},
         h("li", {}, "Apenas votações nominais registram o voto individual de cada deputado; votações simbólicas não entram no cálculo."),
-        h("li", {}, "Ausência em votação nominal não distingue falta injustificada de licença médica ou missão oficial."),
+        h("li", {}, "Períodos de licença registrados no histórico da Câmara são descontados. Ausência pontual, justificada ou não (atestado, missão oficial), continua contando."),
         h("li", {}, "O limite mensal da Cota Parlamentar varia por Unidade da Federação em função do custo de passagens aéreas até Brasília."),
-        h("li", {}, "A situação “Transformado em Norma Jurídica” credita tanto o autor principal quanto coautores registrados na Câmara.")
+        h("li", {}, "Uma lei pode ter muitos autores. Separamos quem assina primeiro de quem assinou junto; o relator, que escreve o texto final, não aparece.")
       )
     )
   );

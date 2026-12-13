@@ -1,5 +1,5 @@
 """Baixa os arquivos brutos de dados abertos da Câmara (cache em data/raw)."""
-import sys, json, urllib.request, zipfile
+import sys, json, time, urllib.request, zipfile
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 
@@ -85,9 +85,38 @@ def fetch_deputados():
     dest.write_text(json.dumps({"dados": list(seen.values())}, ensure_ascii=False))
     return f"baixado deputados.json ({len(seen)})"
 
+def get_historico(did):
+    url = f"https://dadosabertos.camara.leg.br/api/v2/deputados/{did}/historico"
+    last = None
+    for attempt in range(5):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "quadro-politico/1.0", "Accept": "application/json"})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return did, json.load(r)["dados"]
+        except Exception as e:
+            last = e
+            time.sleep(2 * (attempt + 1))
+    print(f"ERRO historico {did}: {last}", flush=True)
+    return did, None
+
+def fetch_historicos():
+    """Entradas e saídas de exercício (licenças, suplências) de cada deputado."""
+    dest = RAW / "historicos.json"
+    if dest.exists():
+        return "ok(cache) historicos.json"
+    ids = [d["id"] for d in json.loads((RAW / "deputados.json").read_text())["dados"]]
+    with ThreadPoolExecutor(4) as ex:
+        hist = dict(ex.map(get_historico, ids))
+    falhas = sum(1 for h in hist.values() if h is None)
+    if falhas:  # sem histórico, licença voltaria a contar como falta
+        sys.exit(f"{falhas} histórico(s) falharam")
+    dest.write_text(json.dumps({"dados": hist}, ensure_ascii=False))
+    return f"baixado historicos.json ({len(hist)})"
+
 if __name__ == "__main__":
     RAW.mkdir(parents=True, exist_ok=True)
     print(fetch_deputados())
+    print(fetch_historicos())
     with ThreadPoolExecutor(4) as ex:
         erros = 0
         for msg in ex.map(get, files()):
