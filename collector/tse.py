@@ -84,13 +84,34 @@ def pendente(dados):
     return any((d.get("resultado") or "").startswith("#") for d in dados["deputados"].values())
 
 
+def renovar(ano):
+    """Apaga o cache do que muda depois da eleição, para baixar de novo."""
+    for nome in (f"votacao_candidato_munzona_{ano}", f"prestacao_de_contas_eleitorais_candidatos_{ano}"):
+        (TSE / f"{nome}.zip").unlink(missing_ok=True)
+
+
+def segue_pendente(atual):
+    """Confere só o registro de candidatura (poucos MB) antes de baixar os arquivos grandes."""
+    ids = [int(i) for i, d in atual["deputados"].items() if (d.get("resultado") or "").startswith("#")]
+    with ThreadPoolExecutor(8) as ex:
+        pessoas = dict(ex.map(pessoa, ids))
+    (TSE / f"consulta_cand_{ANO}.zip").unlink(missing_ok=True)
+    cands = candidaturas(ANO, pessoas)
+    return all(i in cands and cands[i]["DS_SIT_TOT_TURNO"].startswith("#") for i in ids)
+
+
 def main():
     ids = [d["id"] for d in json.loads((OUT / "deputados.json").read_text())]
     destino = OUT / "tse.json"
     if destino.exists():
         atual = json.loads(destino.read_text())
-        if atual["ano"] == ANO and not pendente(atual) and all(str(i) in atual["deputados"] for i in ids):
-            return print("tse.json já está completo")
+        if atual["ano"] == ANO and all(str(i) in atual["deputados"] for i in ids):
+            if not pendente(atual):
+                return print("tse.json já está completo")
+            TSE.mkdir(parents=True, exist_ok=True)
+            if segue_pendente(atual):
+                return print("resultados pendentes sem novidade no TSE")
+            renovar(ANO)
 
     TSE.mkdir(parents=True, exist_ok=True)
     with ThreadPoolExecutor(8) as ex:

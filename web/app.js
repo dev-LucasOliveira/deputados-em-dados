@@ -2814,7 +2814,9 @@ function jogoTriviaInfinita() {
       ];
       const crit = criterios[Math.floor(Math.random() * criterios.length)];
       const grupo = embaralhar(pool.filter((d) => d.m[crit.k] != null)).slice(0, 4);
-      const vencedor = grupo.slice().sort((a, b) => (crit.maior ? b.m[crit.k] - a.m[crit.k] : a.m[crit.k] - b.m[crit.k]))[0];
+      const [vencedor, segundo] = grupo.slice().sort((a, b) => (crit.maior ? b.m[crit.k] - a.m[crit.k] : a.m[crit.k] - b.m[crit.k]));
+      // Empate (comum em leis: muitos têm zero) não tem uma resposta certa.
+      if (vencedor.m[crit.k] === segundo.m[crit.k]) return gerarPerguntaDeputado();
       return {
         cat: "Deputados Reais",
         p: `Entre estes quatro deputados, quem ${crit.txt}?`,
@@ -3327,6 +3329,12 @@ async function paginaMetodologia() {
         "p",
         {},
         "O destino das emendas vem do Portal da Transparência do governo federal (portaldatransparencia.gov.br). Somamos o que já foi pago das emendas individuais dos orçamentos desta legislatura, a partir do segundo ano: o primeiro foi emendado pela legislatura anterior. A cidade é a de quem recebeu o dinheiro, que nem sempre é onde ele foi usado."
+      ),
+      h("h2", {}, "6. Eleição, campanha e bens"),
+      h(
+        "p",
+        {},
+        "Resultado, votos, receitas de campanha e bens declarados vêm dos arquivos abertos do Tribunal Superior Eleitoral (dadosabertos.tse.jus.br). Os bens são informados pela própria pessoa e comparados sem correção pela inflação; um aumento não indica irregularidade. Os dados podem mudar enquanto a Justiça Eleitoral julga candidaturas e contas."
       )
     )
   );
