@@ -23,7 +23,7 @@ const CAMINHOS = {
 };
 
 /** Onde a proposta está no caminho. Sem certeza, não marca nenhuma etapa. */
-export function andamento({ sigla, situacao, orgao, doSenado }) {
+export function andamento({ sigla, situacao, orgao, doSenado, apensada }) {
   let nomes = CAMINHOS[sigla] || [];
   // O que nasceu no Senado já passou por lá antes de chegar à Câmara.
   if (doSenado && sigla === "PEC") nomes = ["Senado", "Comissões", "Plenário da Câmara", "Promulgada"];
@@ -45,7 +45,8 @@ export function andamento({ sigla, situacao, orgao, doSenado }) {
   if (/arquiv|retirad|devolvid|recusad|perdeu a eficacia|prejudicialidade$|vetado totalmente/.test(s)) {
     return parado("Parou: não está mais andando.");
   }
-  if (s.includes("conjunto") || s.includes("apensa")) return parado("Anda junto com outra proposta parecida.");
+  // A Câmara às vezes não informa a situação, só a proposta principal.
+  if (s.includes("conjunto") || s.includes("apensa") || (!s && apensada)) return parado("Anda junto com outra proposta parecida.");
   if (s.includes("veto")) return parado("O presidente vetou e o Congresso ainda vai analisar o veto.");
   if (s.includes("sancao") || s.includes("envio ao executivo")) return em("Presidente", "Falta o presidente assinar (sanção) ou vetar.");
   if (s.includes("senado")) return em("Senado", "Saiu da Câmara e agora está com o Senado.");
@@ -57,7 +58,7 @@ export function andamento({ sigla, situacao, orgao, doSenado }) {
     return em(nomes.includes("Comissão mista") ? "Comissão mista" : "Comissões", "Está sendo analisada nas comissões.");
   }
   if (orgao === "MESA") return parado("Aguarda um passo burocrático na direção da Câmara.");
-  return parado("Veja a situação oficial abaixo.");
+  return parado(situacao ? "Veja a situação oficial abaixo." : "A Câmara não informa a situação atual.");
 }
 
 // Códigos de tramitação da Câmara que marcam a história de uma proposta.

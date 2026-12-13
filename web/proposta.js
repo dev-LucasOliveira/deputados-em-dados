@@ -228,6 +228,7 @@ export async function paginaProposta(id) {
       situacao,
       orgao: prop.statusProposicao?.siglaOrgao,
       doSenado: autores.some((a) => norm(a.nome).startsWith("senado federal")),
+      apensada: !!prop.uriPropPrincipal,
     });
     const principal = prop.uriPropPrincipal?.match(/\/(\d+)$/)?.[1];
 

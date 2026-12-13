@@ -3302,6 +3302,10 @@ function jogoEscolhaAsCegas() {
 // ============================================================================
 async function paginaMetodologia() {
   await carregarBase();
+  // Emendas e TSE só existem na legislatura atual; o teste, onde há pautas.
+  const atual = !(await legislaturas()).arquivada;
+  let n = 0;
+  const titulo = (texto) => h("h2", {}, `${++n}. ${texto}`);
   return h(
     "div",
     { class: "container section-pad" },
@@ -3315,26 +3319,28 @@ async function paginaMetodologia() {
         {},
         "Todos os registros exibidos no Quadro Político são coletados automaticamente dos pacotes oficiais da API de Dados Abertos da Câmara dos Deputados (dadosabertos.camara.leg.br) e dos arquivos públicos da Cota para o Exercício da Atividade Parlamentar (camara.leg.br/cotas), cobrindo a " + `${legislatura()}ª Legislatura (iniciada em fevereiro de ${anoInicio()}).`
       ),
-      h("h2", {}, "1. Fatos com contexto, nunca uma nota opaca"),
+      titulo("Fatos com contexto, nunca uma nota opaca"),
       h(
         "p",
         {},
         "O trabalho parlamentar tem naturezas distintas: há deputados focados em relatoria de grandes textos, outros em fiscalização do Executivo, articulação de bancada ou atuação regional. Por isso este site não atribui um “índice único de melhor político”. Em vez disso, apresenta cada indicador ao lado da mediana dos deputados com pelo menos 1 ano em exercício."
       ),
-      h("h2", {}, "2. Definição de cada métrica"),
+      titulo("Definição de cada métrica"),
       h("ul", {}, METRICAS.map((m) => h("li", {}, h("strong", {}, `${m.rot}: `), m.dica))),
-      h("h2", {}, "3. Teste de afinidade e bússola em dois eixos"),
-      h(
-        "p",
-        {},
-        "Selecionamos 25 votações nominais de texto principal em Plenário com ampla participação e dissenso real entre bancadas, distribuídas em três níveis de profundidade: Rápido (5 pautas), Médio (12 pautas) e Completo (25 pautas). Para cada parlamentar, a taxa de afinidade é a proporção de votos coincidentes (Sim com Sim, Não com Não) nas pautas em que tanto você quanto o deputado se posicionaram." + (temTeste() ? notaPautas() : ` Não há teste para a Legislatura ${legislatura()}.`)
-      ),
-      h(
-        "p",
-        {},
-        "Na Bússola Política, cada pauta é classificada em dois eixos clássicos — Econômico (papel do Estado e tributação vs. mercado e desoneração) e Institucional/Costumes (pautas progressistas e direitos vs. pautas conservadoras e rigor penal). Nenhuma resposta do usuário é enviada a servidores externos: todo o cálculo roda localmente no seu navegador."
-      ),
-      h("h2", {}, "4. Limitações conhecidas dos dados abertos"),
+      ...(temTeste() ? [
+        titulo("Teste de afinidade e bússola em dois eixos"),
+        h(
+          "p",
+          {},
+          "Selecionamos 25 votações nominais de texto principal em Plenário com ampla participação e dissenso real entre bancadas, distribuídas em três níveis de profundidade: Rápido (5 pautas), Médio (12 pautas) e Completo (25 pautas). Para cada parlamentar, a taxa de afinidade é a proporção de votos coincidentes (Sim com Sim, Não com Não) nas pautas em que tanto você quanto o deputado se posicionaram." + notaPautas()
+        ),
+        h(
+          "p",
+          {},
+          "Na Bússola Política, cada pauta é classificada em dois eixos clássicos — Econômico (papel do Estado e tributação vs. mercado e desoneração) e Institucional/Costumes (pautas progressistas e direitos vs. pautas conservadoras e rigor penal). Nenhuma resposta do usuário é enviada a servidores externos: todo o cálculo roda localmente no seu navegador."
+        )
+      ] : []),
+      titulo("Limitações conhecidas dos dados abertos"),
       h(
         "ul",
         {},
@@ -3343,18 +3349,20 @@ async function paginaMetodologia() {
         h("li", {}, "O limite mensal da Cota Parlamentar varia por Unidade da Federação em função do custo de passagens aéreas até Brasília."),
         h("li", {}, "Uma lei pode ter muitos autores. Separamos quem assina primeiro de quem assinou junto; o relator, que escreve o texto final, não aparece.")
       ),
-      h("h2", {}, "5. Emendas ao orçamento"),
-      h(
-        "p",
-        {},
-        "O destino das emendas vem do Portal da Transparência do governo federal (portaldatransparencia.gov.br). Somamos o que já foi pago das emendas individuais dos orçamentos desta legislatura, a partir do segundo ano: o primeiro foi emendado pela legislatura anterior. A cidade é a de quem recebeu o dinheiro, que nem sempre é onde ele foi usado. Quando um deputado assume emendas de um ex-parlamentar, elas entram no total dele, e o perfil mostra quanto é."
-      ),
-      h("h2", {}, "6. Eleição, campanha e bens"),
-      h(
-        "p",
-        {},
-        "Resultado, votos, receitas de campanha e bens declarados vêm dos arquivos abertos do Tribunal Superior Eleitoral (dadosabertos.tse.jus.br). Os bens são informados pela própria pessoa e comparados sem correção pela inflação; um aumento não indica irregularidade. Os dados podem mudar enquanto a Justiça Eleitoral julga candidaturas e contas."
-      )
+      ...(atual ? [
+        titulo("Emendas ao orçamento"),
+        h(
+          "p",
+          {},
+          "O destino das emendas vem do Portal da Transparência do governo federal (portaldatransparencia.gov.br). Somamos o que já foi pago das emendas individuais dos orçamentos desta legislatura, a partir do segundo ano: o primeiro foi emendado pela legislatura anterior. A cidade é a de quem recebeu o dinheiro, que nem sempre é onde ele foi usado. Quando um deputado assume emendas de um ex-parlamentar, elas entram no total dele, e o perfil mostra quanto é."
+        ),
+        titulo("Eleição, campanha e bens"),
+        h(
+          "p",
+          {},
+          "Resultado, votos, receitas de campanha e bens declarados vêm dos arquivos abertos do Tribunal Superior Eleitoral (dadosabertos.tse.jus.br). Os bens são informados pela própria pessoa e comparados sem correção pela inflação; um aumento não indica irregularidade. Os dados podem mudar enquanto a Justiça Eleitoral julga candidaturas e contas."
+        ),
+      ] : [])
     )
   );
 }
