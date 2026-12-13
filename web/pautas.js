@@ -556,10 +556,10 @@ function daColeta(g, m) {
 /** Ementas salvas pela coleta; sem o arquivo, tudo vem da API. */
 const lerMaterias = () => fetch("data/materias.json").then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
 
-/** Texto em que a busca procura: título simples, ementa e número da proposta. */
+/** Texto em que a busca procura: título simples, ementa, número e termos de indexação da Câmara. */
 function textoBusca(g, materias) {
   const a = daColeta(g, materias[g.idBase]);
-  if (a) return norm(`${tituloSimples(a.prop?.ementa).titulo} ${a.prop?.ementa || ""} ${chaveMateria(a.ref)}`);
+  if (a) return norm(`${tituloSimples(a.prop?.ementa).titulo} ${a.prop?.ementa || ""} ${chaveMateria(a.ref)} ${materias[g.idBase][5] || ""}`);
   // Votação posterior à coleta: só dá para procurar pelo número citado.
   const ref = g.votos.map((v) => citacao(v.descricao)).find(Boolean);
   return ref ? norm(chaveMateria(ref)) : "";

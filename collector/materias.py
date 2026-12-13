@@ -2,7 +2,8 @@
 
 Lê web/data/votacoes.json e consulta a API, sem precisar dos arquivos brutos.
 Segue a mesma regra de `assuntosDe` em web/pautas.js.
-Formato: {idBase: [sigla, numero, ano, idProposicao, ementa] ou null}.
+Formato: {idBase: [sigla, numero, ano, idProposicao, ementa, termos] ou null}.
+`termos` são as palavras de indexação da própria Câmara, usadas só na busca.
 """
 import json, re, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -77,6 +78,18 @@ def resolver(base, votos):
     return [sigla, numero, ano, prop and prop["id"], ((prop or {}).get("ementa") or "")[:500]]
 
 
+def termos(prop_id, antiga):
+    """Termos de indexação. Reaproveita os já salvos; vazio é consultado de novo."""
+    salvos = antiga[5] if antiga and len(antiga) > 5 and antiga[3] == prop_id else ""
+    if salvos or not prop_id:
+        return salvos
+    try:
+        return " ".join((get(f"proposicoes/{prop_id}").get("keywords") or "").split())
+    except Exception as e:  # sem os termos a proposta continua na busca pela ementa
+        print("sem termos", prop_id, e)
+        return ""
+
+
 def gerar():
     votos = {}
     for v in json.loads((OUT / "votacoes.json").read_text(encoding="utf-8")):
@@ -92,7 +105,8 @@ def gerar():
 
     def um(idb):
         try:
-            return idb, resolver(bases.get(idb), votos[idb])
+            m = resolver(bases.get(idb), votos[idb])
+            return idb, m and [*m, termos(m[3], anterior.get(idb))]
         except Exception as e:  # a API falhou: mantém o que já estava salvo
             print("falhou", idb, e)
             return idb, anterior.get(idb, False)
