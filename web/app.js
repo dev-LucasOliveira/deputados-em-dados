@@ -2,9 +2,11 @@
 // Quadro Político — Aplicativo Editorial Completo (Câmara · Legislatura 57)
 // ============================================================================
 
-import { paginaPautas } from "./pautas.js";
+import { paginaPautas, secaoVotosDe } from "./pautas.js";
+import { paginaProposta } from "./proposta.js";
 
 const $app = document.getElementById("app");
+const abaAberta = new Map(); // id do deputado -> aba, para o "voltar" cair no mesmo lugar
 const cache = new Map();
 
 function getJSON(url) {
@@ -1307,11 +1309,16 @@ async function paginaDeputado(id) {
   const painel = h("div", { role: "tabpanel" });
   const barraAbas = h("div", { class: "tabs-bar", role: "tablist" });
 
+  const dep = { id: Number(d.id), nome: d.nome };
+  let abaVotos;
+
   const secoes = {
     resumo: () =>
       h(
         "div",
         {},
+        h("h2", { class: "pt-sub" }, "Últimos votos"),
+        secaoVotosDe(dep, d.votos, vots, { resumo: true, verTodas: () => ativarAba("votos") }),
         h(
           "div",
           { class: "kpi-grid" },
@@ -1345,18 +1352,20 @@ async function paginaDeputado(id) {
         )
       ),
     proposicoes: () => renderAbaProposicoes(d),
-    votos: () => renderAbaVotos(d, vots),
+    // Guardada: trocar de aba não perde os filtros nem o que já foi carregado.
+    votos: () => (abaVotos ||= secaoVotosDe(dep, d.votos, vots)),
     gastos: () => renderAbaGastos(d),
   };
 
   const abas = [
     ["resumo", "Visão geral"],
+    ["votos", "Como votou"],
     ["proposicoes", `Proposições (${d.proposicoes.length})`],
-    ["votos", `Votações nominais (${d.votos.length})`],
     ["gastos", "Cota parlamentar"],
   ];
 
   function ativarAba(k) {
+    abaAberta.set(id, k);
     for (const b of barraAbas.children) b.setAttribute("aria-selected", String(b.dataset.k === k));
     painel.replaceChildren(secoes[k]());
   }
@@ -1364,7 +1373,7 @@ async function paginaDeputado(id) {
   for (const [k, rot] of abas) {
     barraAbas.append(h("button", { type: "button", role: "tab", class: "tab-btn", "data-k": k, onclick: () => ativarAba(k) }, rot));
   }
-  ativarAba("resumo");
+  ativarAba(abaAberta.get(id) || "resumo");
 
   return h(
     "div",
@@ -1480,77 +1489,6 @@ function tituloVotacao(v) {
 }
 function linkVotacao(v) {
   return v.idProp ? fichaProp(v.idProp) : `https://dadosabertos.camara.leg.br/api/v2/votacoes/${v.id}`;
-}
-
-function renderAbaVotos(d, vots) {
-  const inpBusca = h("input", { type: "search", placeholder: "Ex.: PEC 45, tributária, arcabouço…" });
-  const selVoto = h(
-    "select",
-    {},
-    h("option", { value: "" }, "Todos os votos"),
-    Object.entries(VOTO_ROT).map(([k, r]) => h("option", { value: k }, r))
-  );
-  const area = h("div", {});
-  let lim = 35;
-
-  function atualizar(resetar = true) {
-    if (resetar) lim = 35;
-    const q = norm(inpBusca.value.trim());
-    const res = d.votos
-      .map(([i, c]) => [vots[i], c])
-      .filter(([v, c]) => v && (!selVoto.value || c === selVoto.value) && (!q || norm(tituloVotacao(v)).includes(q)))
-      .reverse();
-
-    const visiveis = res.slice(0, lim);
-    area.replaceChildren(
-      h("p", { class: "mono-kicker" }, `${res.length} votação(ões) nominais (exibindo ${visiveis.length})`),
-      criarTabela({
-        legenda: "Histórico de votos nominais registrados no Plenário",
-        colunas: [{ rot: "Data", num: true }, { rot: "Matéria / Deliberação" }, { rot: "Voto" }, { rot: "Orientação Governo" }],
-        linhas: visiveis.map(([v, c]) => [
-          fmtData(v.data),
-          h("a", { class: "table-link", href: linkVotacao(v), target: "_blank", rel: "noopener" }, tituloVotacao(v).slice(0, 230)),
-          h("span", { class: `voto-${c}` }, VOTO_ROT[c] || c),
-          v.gov || "—",
-        ]),
-      }),
-      ...(visiveis.length < res.length
-        ? [
-            h(
-              "div",
-              { class: "load-more-wrap" },
-              h(
-                "button",
-                {
-                  type: "button",
-                  class: "btn-outline",
-                  onclick: () => {
-                    lim += 50;
-                    atualizar(false);
-                  },
-                },
-                `Mostrar mais votações (${res.length - visiveis.length} restantes)`
-              )
-            ),
-          ]
-        : [])
-    );
-  }
-
-  [inpBusca, selVoto].forEach((el) => el.addEventListener("input", () => atualizar(true)));
-  atualizar(true);
-
-  return h(
-    "div",
-    {},
-    h(
-      "div",
-      { class: "filter-bar", style: "margin-block-start:0;" },
-      h("label", { class: "filter-field" }, h("span", {}, "Filtrar pauta"), inpBusca),
-      h("label", { class: "filter-field" }, h("span", {}, "Posição registrada"), selVoto)
-    ),
-    area
-  );
 }
 
 function renderAbaGastos(d) {
@@ -3210,6 +3148,7 @@ async function rotear() {
   const mapaNav = {
     home: "home",
     pautas: "pautas",
+    proposta: "pautas",
     deputados: "deputados",
     deputado: "deputados",
     comparar: "comparar",
@@ -3227,6 +3166,7 @@ async function rotear() {
   try {
     let view;
     if (partes[0] === "pautas") view = await paginaPautas();
+    else if (partes[0] === "proposta" && partes[1]) view = await paginaProposta(partes[1]);
     else if (partes[0] === "deputados") view = await paginaDeputados(params);
     else if (partes[0] === "deputado" && partes[1]) view = await paginaDeputado(partes[1]);
     else if (partes[0] === "comparar") view = await paginaComparar(params);

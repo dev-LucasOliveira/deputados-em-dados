@@ -5,7 +5,7 @@ import {
 
 const CAMARA_API = "https://dadosabertos.camara.leg.br/api/v2";
 
-function h(tag, attrs = {}, ...kids) {
+export function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
     if (v == null || v === false) continue;
@@ -94,13 +94,13 @@ async function fetchCamara(path, { retries = 3, ttl = 20_000 } = {}) {
   }
 }
 
-const get = (path, ttl = 600_000) => fetchCamara(path, { ttl }).then((r) => r.dados);
+export const get = (path, ttl = 600_000) => fetchCamara(path, { ttl }).then((r) => r.dados);
 
 // A data "de hoje" é a de Brasília, não a UTC.
 const diaIso = (offset = 0) =>
   new Date(Date.now() + offset * 86_400_000).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
 
-function diaLegivel(iso) {
+export function diaLegivel(iso) {
   const dia = iso.slice(0, 10);
   const data = new Date(`${dia}T12:00:00`);
   const semana = data.toLocaleDateString("pt-BR", { weekday: "long" }).replace("-feira", "");
@@ -116,10 +116,12 @@ const situacaoEvento = (ev) => norm(ev.situacao);
 const aoVivo = (ev) => situacaoEvento(ev).includes("andamento");
 const terminou = (ev) => /encerrad|cancelad/.test(situacaoEvento(ev));
 
-const linkOficial = (id) =>
+export const linkOficial = (id) =>
   h("a", { href: `https://www.camara.leg.br/propostas-legislativas/${id}`, target: "_blank", rel: "noopener", class: "pt-link" }, "Texto oficial ↗");
 
-const aviso = (texto, tentar) =>
+const linkProposta = (id, texto) => h("a", { href: `#/proposta/${id}` }, texto);
+
+export const aviso = (texto, tentar) =>
   h(
     "div",
     { class: "pt-vazio" },
@@ -129,7 +131,7 @@ const aviso = (texto, tentar) =>
 
 // ---------- Meu deputado ----------
 const CHAVE_DEP = "qp.meuDeputado";
-const lerDep = () => {
+export const lerDep = () => {
   try {
     return JSON.parse(localStorage.getItem(CHAVE_DEP));
   } catch {
@@ -138,9 +140,9 @@ const lerDep = () => {
 };
 
 let listaDeputados;
-const carregarDeputados = () => (listaDeputados ||= fetch("data/deputados.json").then((r) => r.json()));
+export const carregarDeputados = () => (listaDeputados ||= fetch("data/deputados.json").then((r) => r.json()));
 
-function seletorDeputado(aoMudar) {
+export function seletorDeputado(aoMudar) {
   const caixa = h("div", { class: "pt-meudep" });
 
   function desenhar() {
@@ -152,19 +154,33 @@ function seletorDeputado(aoMudar) {
       );
       return;
     }
-    const lista = h("datalist", { id: "pt-deps" });
-    const input = h("input", { id: "pt-dep", type: "search", list: "pt-deps", placeholder: "Nome do deputado", autocomplete: "off" });
-    caixa.replaceChildren(h("label", { for: "pt-dep" }, "Ver como votou o seu deputado"), input, lista);
-    carregarDeputados()
-      .then((deps) => {
-        const rotulo = (d) => `${d.nome} (${d.siglaPartido}/${d.siglaUf})`;
-        lista.replaceChildren(...deps.map((d) => h("option", { value: rotulo(d) })));
-        input.addEventListener("change", () => {
-          const d = deps.find((x) => rotulo(x) === input.value);
-          if (d) salvar({ id: d.id, nome: d.nome });
-        });
-      })
-      .catch(() => caixa.replaceChildren());
+    // Lista própria: o <datalist> do navegador quase não aparece em vários aparelhos.
+    const lista = h("ul", { class: "pt-sugestoes", "aria-live": "polite" });
+    const input = h("input", { type: "search", placeholder: "Digite o nome ou o estado", "aria-label": "Nome do seu deputado", autocomplete: "off" });
+    caixa.replaceChildren(h("span", null, "Ver como votou o seu deputado"), input, lista);
+    input.addEventListener("input", async () => {
+      const termos = norm(input.value).split(/\s+/).filter(Boolean);
+      if (norm(input.value).trim().length < 2) return lista.replaceChildren();
+      let deps;
+      try {
+        deps = await carregarDeputados();
+      } catch {
+        listaDeputados = null;
+        return lista.replaceChildren(h("li", null, "Não foi possível carregar os nomes."));
+      }
+      const achados = deps
+        .filter((d) => {
+          const texto = norm(`${d.nome} ${d.siglaPartido} ${d.siglaUf}`);
+          return termos.every((t) => texto.includes(t));
+        })
+        .slice(0, 6);
+      lista.replaceChildren(
+        ...(achados.length
+          ? achados.map((d) =>
+              h("li", null, h("button", { type: "button", onclick: () => salvar({ id: d.id, nome: d.nome }) }, `${d.nome} (${d.siglaPartido}/${d.siglaUf})`)))
+          : [h("li", null, "Nenhum deputado com esse nome.")])
+      );
+    });
   }
 
   function salvar(dep) {
@@ -203,7 +219,7 @@ function cartaoPauta({ prop, status }) {
     "article",
     { class: "pt-card" },
     h("span", { class: "pt-selo espera" }, status.rotulo),
-    h("h3", { class: "pt-titulo" }, titulo || codigo),
+    h("h3", { class: "pt-titulo" }, linkProposta(prop.id, titulo || codigo)),
     altera ? h("p", { class: "pt-texto" }, `Altera: ${altera}`) : null,
     h("p", { class: "pt-rodape" }, h("span", null, codigo), linkOficial(prop.id))
   );
@@ -328,7 +344,7 @@ function agrupar(votacoes) {
   return [...grupos.values()];
 }
 
-function placar(votos) {
+export function placar(votos) {
   const n = { sim: 0, nao: 0, outros: 0 };
   for (const v of votos) {
     const t = norm(v.tipoVoto);
@@ -344,11 +360,11 @@ function placar(votos) {
       h("span", { class: "sim", style: `width:${(100 * n.sim) / total}%` }),
       h("span", { class: "nao", style: `width:${(100 * n.nao) / total}%` })
     ),
-    h("p", null, h("strong", null, `${n.sim} a favor`), " · ", h("strong", null, `${n.nao} contra`), n.outros ? ` · ${n.outros} outros` : "")
+    h("p", null, h("strong", null, `${n.sim} a favor`), " · ", h("strong", null, `${n.nao} contra`), n.outros ? ` · ${n.outros} ${n.outros > 1 ? "outros" : "outro"}` : "")
   );
 }
 
-function listaVotos(votos) {
+export function listaVotos(votos) {
   const grade = h("div", { class: "pauta-votos-grid" });
   const busca = h("input", { type: "search", class: "pauta-votos-search", placeholder: "Nome, partido ou estado", "aria-label": "Filtrar votos" });
   function desenhar() {
@@ -376,7 +392,7 @@ function listaVotos(votos) {
   return h("div", { class: "pauta-votos-box" }, busca, grade);
 }
 
-function linhaMeuVoto(votos) {
+export function linhaMeuVoto(votos) {
   const dep = lerDep();
   if (!dep || !votos?.length) return null;
   const meu = votos.find((v) => v.deputado_?.id === dep.id);
@@ -398,7 +414,7 @@ function cartaoDecisao(a) {
     "article",
     { class: "pt-card" },
     h("span", { class: `pt-selo ${info.tom}` }, info.rotulo || "Em discussão"),
-    h("h3", { class: "pt-titulo" }, titulo || codigo),
+    h("h3", { class: "pt-titulo" }, a.prop ? linkProposta(a.prop.id, titulo || codigo) : titulo || codigo),
     altera ? h("p", { class: "pt-texto" }, `Altera: ${altera}`) : null,
     nominal ? placar(a.lista) : null,
     nominal ? linhaMeuVoto(a.lista) : null,
@@ -421,7 +437,214 @@ function cartaoDecisao(a) {
   );
 }
 
-function secaoDecididos() {
+// ---------- Histórico de um deputado ----------
+const NOME_VOTO = { S: "Sim", N: "Não", A: "Abstenção", O: "Obstrução", P: "Artigo 17" };
+const POR_PAGINA = 10;
+const idBaseDe = (id) => String(id).split("-")[0];
+
+const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+const classeVoto = (voto) => (voto === "Sim" ? "sim" : voto === "Não" ? "nao" : "outro");
+
+/** Uma linha da lista: o voto em coluna fixa, para comparar de relance. */
+function linhaVoto(a) {
+  const { principal } = a;
+  const { titulo } = tituloSimples(a.prop?.ementa);
+  const codigo = chaveMateria(a.ref);
+  const detalhes = [
+    codigo,
+    principal.info.frase,
+    principal.placar ? `${principal.placar[0]} × ${principal.placar[1]}` : null,
+    principal.gov ? `Governo orientou ${principal.gov}` : null,
+  ].filter(Boolean);
+  return h(
+    a.prop ? "a" : "div",
+    { class: "pt-linha", href: a.prop ? `#/proposta/${a.prop.id}` : null },
+    h("span", { class: `pauta-voto-pill ${classeVoto(principal.meu)}` }, principal.meu || "Sem voto"),
+    h("span", { class: "pt-linha-titulo" }, titulo || codigo),
+    h("span", { class: "pt-linha-data" }, `${a.data.slice(8, 10)}/${a.data.slice(5, 7)}`),
+    h("span", { class: "pt-linha-meta" }, detalhes.join(" · "))
+  );
+}
+
+/**
+ * Junta o histórico coletado (`votacoes.json` + votos do deputado) com as
+ * votações ao vivo posteriores a ele. Um grupo por proposta, do mais recente
+ * para o mais antigo, só onde o deputado votou ao menos uma vez.
+ */
+async function gruposDoDeputado(dep, meusVotos, votacoes) {
+  const meus = new Map(meusVotos.map(([i, cod]) => [votacoes[i].id, NOME_VOTO[cod]]));
+  const grupos = new Map();
+  const juntar = (v) => {
+    const idBase = idBaseDe(v.id);
+    if (!grupos.has(idBase)) grupos.set(idBase, { idBase, votos: [] });
+    const nums = (v.descricao || "").match(/Sim:\s*(\d+);\s*n[ãa]o:\s*(\d+)/i);
+    grupos.get(idBase).votos.push({ placar: nums && [nums[1], nums[2]], ...v, info: classificar(v.descricao, v.aprovacao) });
+  };
+  for (const v of votacoes) juntar({ ...v, meu: meus.get(v.id) });
+
+  let semAoVivo = false;
+  try {
+    const conhecidas = new Set(votacoes.map((v) => v.id));
+    const corte = votacoes.reduce((m, v) => (v.data > m ? v.data : m), "");
+    const recentes = ((await get("/votacoes?itens=100&ordem=DESC&ordenarPor=dataHoraRegistro", 60_000)) || []).filter(
+      // Só as que trazem placar no texto: votação simbólica não tem voto individual.
+      (v) => v.siglaOrgao === "PLEN" && !conhecidas.has(v.id) && v.dataHoraRegistro.slice(0, 10) >= corte && /Sim:\s*\d/i.test(v.descricao || "")
+    );
+    await Promise.all(
+      recentes.map(async (v) => {
+        const lista = await get(`/votacoes/${encodeURIComponent(v.id)}/votos`).catch(() => {
+          semAoVivo = true;
+          return null;
+        });
+        if (!lista?.length) return; // sem registro individual
+        const conta = (voto) => lista.filter((x) => norm(x.tipoVoto) === voto).length;
+        juntar({
+          ...v,
+          data: v.dataHoraRegistro,
+          meu: lista.find((x) => x.deputado_?.id === dep.id)?.tipoVoto,
+          placar: [conta("sim"), conta("nao")],
+        });
+      })
+    );
+  } catch {
+    semAoVivo = true;
+  }
+
+  const lista = [...grupos.values()].filter((g) => g.votos.some((v) => v.meu));
+  for (const g of lista) {
+    g.data = g.votos.reduce((m, v) => (v.data > m ? v.data : m), "");
+    g.principal = [...g.votos].sort((x, y) => y.info.peso - x.info.peso || y.data.localeCompare(x.data))[0];
+  }
+  lista.sort((a, b) => b.data.slice(0, 10).localeCompare(a.data.slice(0, 10)) || b.principal.info.peso - a.principal.info.peso);
+  return { lista, semAoVivo };
+}
+
+/** De qual projeto trata cada grupo. Consulta as propostas em uma só chamada. */
+async function assuntosDe(grupos) {
+  const bases = (await get(`/proposicoes?id=${grupos.map((g) => g.idBase).join(",")}&itens=100`)) || [];
+  const porId = new Map(bases.map((p) => [String(p.id), p]));
+  return Promise.all(
+    grupos.map(async (g) => {
+      const base = porId.get(g.idBase);
+      let ref = g.votos.map((v) => citacao(v.descricao)).find(Boolean);
+      if (!ref && base && TIPOS_MATERIA.includes(base.siglaTipo)) {
+        ref = { sigla: base.siglaTipo, numero: base.numero, ano: base.ano };
+      }
+      ref ||= citacao(base?.ementa);
+      if (!ref) return null;
+      const siglas = ref.sigla === "PDL" ? ["PDL", "PDC"] : [ref.sigla];
+      let prop = base && siglas.includes(base.siglaTipo) && base.numero === ref.numero && base.ano === ref.ano ? base : null;
+      for (const sigla of siglas) {
+        if (prop) break;
+        prop = (await get(`/proposicoes?siglaTipo=${sigla}&numero=${ref.numero}&ano=${ref.ano}`))?.[0];
+      }
+      return { ...g, ref, prop };
+    })
+  );
+}
+
+/**
+ * Votos de um deputado, uma linha por proposta, separados por mês.
+ * Com `resumo`, mostra só as 3 últimas e um botão para ver todas.
+ */
+export function secaoVotosDe(dep, meusVotos, votacoes, { resumo = false, verTodas } = {}) {
+  const porPagina = resumo ? 3 : 20;
+  const lista = h("div", { class: "pt-linhas" });
+  const estado = h("div", { "aria-live": "polite" });
+  const alerta = h("p", { class: "pt-nota", hidden: true }, "A Câmara não respondeu agora: as votações mais novas podem estar faltando.");
+  const mais = h("button", { type: "button", class: "btn-outline btn-sm pt-mais", hidden: true }, "Ver decisões anteriores");
+
+  let voto = ""; // "", "sim", "nao" ou "outro"
+  const botoes = [["", "Todos"], ["sim", "Sim"], ["nao", "Não"], ["outro", "Outros"]].map(([valor, rotulo]) =>
+    h("button", { type: "button", class: "pt-chip", "aria-pressed": String(valor === voto), onclick: (e) => {
+      voto = valor;
+      for (const b of botoes) b.setAttribute("aria-pressed", String(b === e.currentTarget));
+      reiniciar();
+    } }, rotulo));
+  const ano = h("select", { class: "pt-ano", "aria-label": "Ano" }, h("option", { value: "" }, "Todos os anos"));
+  ano.addEventListener("change", () => reiniciar());
+
+  let grupos;
+  let filtrados;
+  let proximo;
+  let mostradas; // "PL 1/2026": a mesma proposta pode vir de mais de um grupo
+  let mes;
+  let rodada = 0; // descarta respostas de um filtro que já mudou
+
+  function reiniciar() {
+    rodada++;
+    lista.replaceChildren();
+    filtrados = null;
+    carregar();
+  }
+
+  async function carregar() {
+    const minha = rodada;
+    mais.disabled = true;
+    mais.hidden = !lista.childElementCount;
+    estado.replaceChildren(h("p", { class: "pt-carregando" }, "Carregando as votações…"));
+    try {
+      if (!grupos) {
+        const r = await gruposDoDeputado(dep, meusVotos, votacoes);
+        if (grupos) return; // outra chamada terminou antes
+        grupos = r.lista;
+        alerta.hidden = !r.semAoVivo;
+        const anos = [...new Set(grupos.map((g) => g.data.slice(0, 4)))];
+        ano.append(...anos.map((a) => h("option", { value: a }, a)));
+        return reiniciar();
+      }
+      if (!filtrados) {
+        filtrados = grupos.filter((g) => (!voto || classeVoto(g.principal.meu) === voto) && (!ano.value || g.data.startsWith(ano.value)));
+        proximo = 0;
+        mostradas = new Set();
+        mes = "";
+      }
+      let faltam = porPagina;
+      while (faltam > 0 && proximo < filtrados.length) {
+        const lote = filtrados.slice(proximo, proximo + faltam);
+        const assuntos = await assuntosDe(lote);
+        if (minha !== rodada) return;
+        proximo += lote.length; // só avança se a consulta deu certo
+        for (const a of assuntos) {
+          if (!a || mostradas.has(chaveMateria(a.ref))) continue;
+          mostradas.add(chaveMateria(a.ref));
+          const doItem = a.data.slice(0, 7);
+          if (!resumo && doItem !== mes) {
+            mes = doItem;
+            lista.append(h("h3", { class: "pt-mes" }, `${MESES[Number(doItem.slice(5)) - 1]} ${doItem.slice(0, 4)}`));
+          }
+          lista.append(linhaVoto(a));
+          faltam--;
+        }
+      }
+      const fim = proximo >= filtrados.length;
+      estado.replaceChildren(...(!mostradas.size && fim ? [aviso("Nenhuma votação encontrada.")] : []));
+      mais.hidden = resumo || fim;
+    } catch {
+      if (minha !== rodada) return;
+      estado.replaceChildren(aviso("A Câmara não respondeu.", carregar));
+      mais.hidden = true;
+    }
+    mais.disabled = false;
+  }
+
+  mais.addEventListener("click", carregar);
+  carregar();
+  return h(
+    "div",
+    { class: "pt-votos" },
+    resumo ? null : h("div", { class: "pt-filtros" }, ...botoes, ano),
+    resumo ? null : h("p", { class: "pt-nota" }, "Uma linha por proposta, desde 2023. Só entram votações sobre projetos em que o voto de cada deputado fica registrado; votações internas ficam de fora."),
+    alerta,
+    lista,
+    estado,
+    mais,
+    resumo ? h("button", { type: "button", class: "btn-outline btn-sm pt-mais", onclick: verTodas }, "Ver todas") : null
+  );
+}
+
+/** Últimas decisões do Plenário. */
+export function secaoDecididos() {
   const lista = h("div", { class: "pt-lista" });
   const mais = h("button", { type: "button", class: "btn-outline btn-sm pt-mais", hidden: true }, "Ver decisões anteriores");
   const assuntos = new Map(); // "PL 1/2026" -> assunto
@@ -494,7 +717,7 @@ function secaoDecididos() {
 
   mais.addEventListener("click", carregarLote);
   carregar();
-  return { el: h("div", null, lista, mais), redesenhar: () => assuntos.size && desenhar() };
+  return { el: h("div", { class: "pt-decididos" }, lista, mais), redesenhar: () => assuntos.size && desenhar() };
 }
 
 // ---------- Página ----------
@@ -575,10 +798,10 @@ export async function paginaPautas() {
     { class: "container section-pad pt" },
     h("h1", null, "O que a Câmara está decidindo"),
     resumo,
-    seletorDeputado(decididos.redesenhar),
     h("h2", null, "Vai ser votado"),
     proximas,
     h("h2", null, "Acabou de ser decidido"),
+    seletorDeputado(decididos.redesenhar),
     decididos.el,
     h("h2", null, "Nas comissões"),
     h("p", { class: "pt-nota" }, "Grupos menores de deputados que analisam os projetos antes do Plenário."),

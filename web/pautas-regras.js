@@ -13,7 +13,9 @@ function encurtar(s, max) {
 
 /** Título a partir da ementa oficial: só troca fórmulas de abertura, não reinterpreta o conteúdo. */
 export function tituloSimples(ementa, max = 150) {
+  // Quando a ementa foi reescrita, vale só a versão nova.
   const texto = (ementa || "")
+    .replace(/^[\s\S]*NOVA EMENTA:/i, "")
     .replace(/\s+/g, " ")
     .replace(/,? e dá outras providências\.?/i, "")
     .trim()
