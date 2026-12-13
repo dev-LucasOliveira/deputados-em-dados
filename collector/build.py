@@ -18,7 +18,7 @@ FISCALIZACAO = {"RIC", "PFC", "REL"}
 TIPO_GRUPO = {**{t: "legislativa" for t in LEGISLATIVA}, **{t: "fiscalizacao" for t in FISCALIZACAO},
               "INC": "indicacao", "REQ": "requerimento", "PRL": "parecer"}
 PESO = {"PL", "PLP", "PEC"}  # "projetos de peso" para a métrica principal
-ALIAS_BANCADA = {"PODEMOS": "PODE", "REPUBLICAN": "REPUBLICANOS", "SOLIDARIED": "SOLIDARIEDADE", "CIDADAN": "CIDADANIA"}
+ALIAS_BANCADA = {"PODEMOS": "PODE", "REPUBLICAN": "REPUBLICANOS", "SOLIDARIED": "SOLIDARIEDADE", "CIDADAN": "CIDADANIA", "PR": "PL", "PATRI": "PATRIOTA"}
 MIN_ALINHAMENTO_PARTIDO = 20  # com menos votações orientadas, um único voto vira "100%"
 MIN_EVENTOS = 10  # abaixo disso, participação e presença em % não dizem nada
 MIN_DIAS_POR_ANO = 90  # idem para o ritmo anual de projetos
@@ -100,7 +100,7 @@ def main():
             if o["idVotacao"] not in vot or o["orientacao"] not in ("Sim", "Não"):
                 continue
             b = o["siglaBancada"].upper()
-            if b == "GOVERNO":
+            if b in ("GOVERNO", "GOV."):  # "GOV." em 2019
                 orient_gov[o["idVotacao"]] = o["orientacao"]
             elif b.startswith("FDR "):
                 # Federação ("Fdr PT-PCdoB-PV") orienta por todos; a do próprio partido tem prioridade.
@@ -111,6 +111,7 @@ def main():
 
     # --- votos ---------------------------------------------------------------------
     votos = defaultdict(dict)  # dep -> {idVotacao: cod}
+    partido_no_voto = defaultdict(dict)  # quem troca de partido segue a orientação do partido da época
     for y in YEARS:
         for r in load(f"votacoesVotos-{y}.json"):
             vid = r["idVotacao"]
@@ -119,6 +120,8 @@ def main():
             did = int(r["deputado_"]["id"])
             if did in deps and r["voto"] in VOTO_COD:
                 votos[did][vid] = VOTO_COD[r["voto"]]
+                sigla = (r["deputado_"].get("siglaPartido") or "").upper()
+                partido_no_voto[did][vid] = ALIAS_BANCADA.get(sigla, sigla)
         gc.collect()
     vot_ids_com_voto = {vid for m in votos.values() for vid in m}
     vot = {k: v for k, v in vot.items() if k in vot_ids_com_voto}
@@ -252,8 +255,7 @@ def main():
                     ig += (cod == "S") == (o == "Sim")
             return (round(100 * ig / tot, 1) if tot else None), tot
         al_gov, n_gov = alinhamento(lambda vid: orient_gov.get(vid))
-        partido = (d.get("siglaPartido") or "").upper()
-        al_par, n_par = alinhamento(lambda vid: orient_party.get(vid, {}).get(partido))
+        al_par, n_par = alinhamento(lambda vid: orient_party.get(vid, {}).get(partido_no_voto[did].get(vid)))
         if n_par < MIN_ALINHAMENTO_PARTIDO:
             al_par = None
 

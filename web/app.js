@@ -59,7 +59,7 @@ const METRICAS = [
   { k: "participacao_votos", rot: "Participação em votações nominais", dica: "% das votações nominais do Plenário em que registrou voto enquanto estava em exercício (licenças não contam).", fmt: fmtPct, pct: true },
   { k: "presenca_plenario", rot: "Presença em sessões do Plenário", dica: "% das sessões deliberativas com presença registrada enquanto estava em exercício (licenças não contam).", fmt: fmtPct, pct: true },
   { k: "alinhamento_governo", rot: "Alinhamento com o Governo", dica: "% de votos Sim/Não iguais à orientação da liderança do Governo (mede posição, não qualidade).", fmt: fmtPct, pct: true },
-  { k: "alinhamento_partido", rot: "Alinhamento com o partido", dica: "% de votos iguais à orientação da própria bancada partidária ou federação. Só aparece com pelo menos 20 votações orientadas.", fmt: fmtPct, pct: true },
+  { k: "alinhamento_partido", rot: "Alinhamento com o partido", dica: "% de votos iguais à orientação do partido ou federação em que estava no dia de cada votação. Só aparece com pelo menos 20 votações orientadas.", fmt: fmtPct, pct: true },
   { k: "cota_mensal", rot: "Cota parlamentar média mensal", dica: "Despesa líquida com a CEAP por mês em exercício. O teto varia conforme o estado de origem.", fmt: fmtBRL },
   { k: "cota_total", rot: "Cota parlamentar acumulada", dica: "Total líquido utilizado da cota parlamentar nesta legislatura.", fmt: fmtBRL },
   { k: "presencas_comissoes_outros", rot: "Presenças em comissões e eventos", dica: "Reuniões deliberativas de comissões, audiências públicas e outros eventos.", fmt: fmtInt },
@@ -260,6 +260,8 @@ const periodo = () => `${anoInicio()}–${anoInicio() + 4}`;
 // "n dias de exercício" numa legislatura madura; proporcionalmente menos no começo dela.
 const minDias = (n) => Math.round((n * (meta.dias_minimos ?? 365)) / 365);
 const rotuloMinimo = () => (minDias(365) >= 365 ? "1 ano" : `${minDias(365)} dias`);
+// Legislatura guardada de antes do teste (56ª para trás) não tem afinidade.json.
+const temTeste = () => afinidade.pautas.length > 0;
 // O teste de afinidade usa votações da 57ª; depois dela, só quem estava lá tem voto.
 const notaPautas = () => (legislatura() === 57 ? "" : " As pautas são da 57ª Legislatura (2023–2027): a comparação vale só para quem já era deputado.");
 
@@ -269,8 +271,12 @@ async function carregarBase() {
       getJSON("data/deputados.json"),
       getJSON("data/medianas.json"),
       getJSON("data/meta.json"),
-      getJSON("data/afinidade.json"),
+      getJSON("data/afinidade.json").catch(async (e) => {
+        if (!(await legislaturas()).arquivada) throw e;
+        return { pautas: [], niveis: {}, votos: [] };
+      }),
     ]);
+    if (!temTeste()) for (const a of document.querySelectorAll('[data-nav="afinidade"]')) a.remove();
     ativos = indice.filter((d) => d.m.dias >= minDias(365));
     for (const el of document.querySelectorAll(".brand-leg")) el.textContent = `CÂMARA · LEG. ${legislatura()}`;
     porId = new Map(indice.map((d) => [d.id, d]));
@@ -941,7 +947,7 @@ async function paginaHome() {
       h("span", {}, "Ou explore:"),
       h("a", { class: "link-green", href: "#destaque" }, "Rankings →"),
       h("a", { class: "link-green", href: "#/comparar" }, "Comparar dois deputados →"),
-      h("a", { class: "link-green", href: "#/afinidade" }, "Teste de afinidade →"),
+      temTeste() && h("a", { class: "link-green", href: "#/afinidade" }, "Teste de afinidade →"),
       h("a", { class: "link-green", href: "#/jogos" }, "Desafios políticos →")
     )
   );
@@ -957,7 +963,7 @@ async function paginaHome() {
       ...[
         [fmtInt(indice.length), "deputados analisados na legislatura"],
         [fmtInt(meta.votacoes ?? 1147), "votações nominais de Plenário"],
-        ["25", "pautas-chave no teste de afinidade"],
+        ...(temTeste() ? [["25", "pautas-chave no teste de afinidade"]] : []),
         ["100%", "dados públicos oficiais da Câmara"],
       ].map(([val, rot]) => h("div", { class: "stat-cell" }, h("strong", {}, val), h("span", {}, rot)))
     )
@@ -1087,8 +1093,8 @@ async function paginaHome() {
   );
 
   // --- 5. FAIXA VERDE-SÁLVIA: "TESTE DE AFINIDADE — Quem votou mais parecido com você?" ---
-  const quizHome = criarQuizWidget({ nivelInicial: "rapido", compacto: true });
-  const secAfinidade = h(
+  const quizHome = temTeste() && criarQuizWidget({ nivelInicial: "rapido", compacto: true });
+  const secAfinidade = quizHome && h(
     "section",
     { class: "sage-band", id: "teste-rapido" },
     h(
@@ -1938,6 +1944,14 @@ function renderTabelaDivergencias(a, b, divergencias) {
 // ============================================================================
 async function paginaAfinidade(params) {
   await carregarBase();
+  if (!temTeste()) {
+    return h(
+      "section",
+      { class: "container section-pad" },
+      h("h1", { class: "serif-lg" }, "Teste de afinidade"),
+      h("p", { class: "lead-copy" }, `Não há teste para a Legislatura ${legislatura()}.`)
+    );
+  }
   const nivelParam = params.get("nivel");
   let nivel = ["rapido", "medio", "completo"].includes(nivelParam) ? nivelParam : "medio";
 
@@ -2040,7 +2054,7 @@ async function paginaJogos(params) {
       desc: "Compare três currículos reais de mandato sem foto, nome nem partido. Escolha o que você prefere e revele quem é.",
       render: () => jogoEscolhaAsCegas(),
     },
-  ];
+  ].filter((j) => j.id !== "plenario" || temTeste()); // usa as pautas do teste
 
   const modoInicial = jogos.some((j) => j.id === params.get("modo")) ? params.get("modo") : "trivia";
 
@@ -2068,7 +2082,7 @@ async function paginaJogos(params) {
     { class: "container section-pad" },
     h("p", { class: "mono-kicker" }, "Desafios cívicos & gerador de conteúdo"),
     h("h1", { class: "serif-lg" }, "Conheça os políticos pelo que fizeram"),
-    h("p", { class: "lead-copy" }, "Cinco mini-jogos construídos 100% sobre os registros oficiais da Câmara — feitos tanto para testar seus conhecimentos quanto para gravar vídeos, quizzes em grupo e debates."),
+    h("p", { class: "lead-copy" }, `${jogos.length === 5 ? "Cinco" : "Quatro"} mini-jogos construídos 100% sobre os registros oficiais da Câmara — feitos tanto para testar seus conhecimentos quanto para gravar vídeos, quizzes em grupo e debates.`),
     nav,
     palco
   );
@@ -2493,6 +2507,9 @@ function jogoTriviaInfinita() {
   }
 
   function tentarFormatoPolemico(fmt) {
+    // "Base" e "Governo Lula" (5 e 6) só valem para a 57ª.
+    if ((fmt === 5 || fmt === 6) && legislatura() !== 57) return null;
+
     // 0: Voto que contrariou a própria bancada (furou a bolha)
     if (fmt === 0 && votosInesperados.length >= 2) {
       const caso = votosInesperados[Math.floor(Math.random() * votosInesperados.length)];
@@ -2789,7 +2806,8 @@ function jogoTriviaInfinita() {
   }
 
   function gerarPerguntaDeputado() {
-    const tipo = Math.floor(Math.random() * 4);
+    let tipo = Math.floor(Math.random() * 4);
+    if (tipo === 2 && !temTeste()) tipo = 0;
     const pool = poolVirais;
 
     if (tipo === 0) {
@@ -3309,7 +3327,7 @@ async function paginaMetodologia() {
       h(
         "p",
         {},
-        "Selecionamos 25 votações nominais de texto principal em Plenário com ampla participação e dissenso real entre bancadas, distribuídas em três níveis de profundidade: Rápido (5 pautas), Médio (12 pautas) e Completo (25 pautas). Para cada parlamentar, a taxa de afinidade é a proporção de votos coincidentes (Sim com Sim, Não com Não) nas pautas em que tanto você quanto o deputado se posicionaram." + notaPautas()
+        "Selecionamos 25 votações nominais de texto principal em Plenário com ampla participação e dissenso real entre bancadas, distribuídas em três níveis de profundidade: Rápido (5 pautas), Médio (12 pautas) e Completo (25 pautas). Para cada parlamentar, a taxa de afinidade é a proporção de votos coincidentes (Sim com Sim, Não com Não) nas pautas em que tanto você quanto o deputado se posicionaram." + (temTeste() ? notaPautas() : ` Não há teste para a Legislatura ${legislatura()}.`)
       ),
       h(
         "p",
