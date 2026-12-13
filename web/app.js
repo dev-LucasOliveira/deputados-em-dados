@@ -1445,6 +1445,7 @@ function blocoEmendas(e, emendas) {
     h("h2", {}, "Para onde mandou dinheiro?"),
     h("p", { class: "pergunta-resposta" }, `${milhar(e.total)} em emendas pagas${primeiro === ultimo ? ` em ${primeiro}` : `, de ${primeiro} a ${ultimo}`}.`),
     h("p", {}, "Emenda é a parte do orçamento federal que cada deputado escolhe onde aplicar."),
+    e.herdado > 0 && h("p", {}, `${e.herdado >= e.total ? "Todo esse valor é" : `Desse total, ${milhar(e.herdado)} são`} de emendas que eram de um ex-parlamentar e passaram para o nome de quem assumiu.`),
     e.cidades.length > 0 && h("h3", {}, e.n_cidades > e.cidades.length ? `Cidades que mais receberam, entre ${fmtInt(e.n_cidades)}` : "Cidades que receberam"),
     e.cidades.length > 0 && h("ul", {}, e.cidades.map(([cidade, uf, v]) => h("li", {}, `${nomeDeCidade(cidade)} (${uf}): ${milhar(v)}`))),
     e.cidades.length > 0 && h("p", {}, "Conta a cidade de quem recebeu: prefeituras, órgãos, entidades e empresas."),
@@ -3328,7 +3329,7 @@ async function paginaMetodologia() {
       h(
         "p",
         {},
-        "O destino das emendas vem do Portal da Transparência do governo federal (portaldatransparencia.gov.br). Somamos o que já foi pago das emendas individuais dos orçamentos desta legislatura, a partir do segundo ano: o primeiro foi emendado pela legislatura anterior. A cidade é a de quem recebeu o dinheiro, que nem sempre é onde ele foi usado."
+        "O destino das emendas vem do Portal da Transparência do governo federal (portaldatransparencia.gov.br). Somamos o que já foi pago das emendas individuais dos orçamentos desta legislatura, a partir do segundo ano: o primeiro foi emendado pela legislatura anterior. A cidade é a de quem recebeu o dinheiro, que nem sempre é onde ele foi usado. Quando um deputado assume emendas de um ex-parlamentar, elas entram no total dele, e o perfil mostra quanto é."
       ),
       h("h2", {}, "6. Eleição, campanha e bens"),
       h(

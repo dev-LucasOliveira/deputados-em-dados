@@ -21,7 +21,7 @@ APELIDOS = {220659: "DAYANY BITTENCOURT", 220660: "YURY DO PAREDAO", 227991: "DR
 
 def ler():
     """{autor: somas} das emendas individuais, e o mês mais recente com pagamento."""
-    autores = defaultdict(lambda: {"total": 0, "especial": 0, "sem_destino": 0, "cidades": Counter(), "anos": set(), "codigos": set()})
+    autores = defaultdict(lambda: {"total": 0, "herdado": 0, "especial": 0, "sem_destino": 0, "cidades": Counter(), "anos": set(), "codigos": set()})
     ate = ""
     with zipfile.ZipFile(RAW / "emendas.zip").open("EmendasParlamentares_PorFavorecido.csv") as f:
         for r in csv.DictReader(io.TextIOWrapper(f, "latin-1"), delimiter=";"):
@@ -29,9 +29,12 @@ def ler():
             if ano not in ANOS or not tipo.startswith("Emenda Individual"):
                 continue
             # "FULANO (EX-PARLAMENTAR BELTRANO, ...)": quem assumiu a emenda é Fulano.
-            a = autores[norm(r["Nome do Autor da Emenda"].split(" (")[0])]
+            nome, _, obs = r["Nome do Autor da Emenda"].partition(" (")
+            a = autores[norm(nome)]
             v = valor(r["Valor Recebido"])
             a["total"] += v
+            if obs.startswith("EX-PARLAMENTAR"):
+                a["herdado"] += v
             a["anos"].add(int(ano))
             a["codigos"].add(r["Código do Autor da Emenda"])
             if "Especiais" in tipo:
@@ -44,43 +47,72 @@ def ler():
     return autores, ate
 
 
+def cruzar(autores, deps):
+    """{id: [autores]}. O Portal usa o nome parlamentar numas emendas e o civil nas herdadas."""
+    with ThreadPoolExecutor(8) as ex:
+        civis = {dep_id: civil for dep_id, (_, civil, _) in ex.map(pessoa, [d["id"] for d in deps])}
+    # Nome parlamentar e apelido têm preferência: cada autor vai para um deputado só.
+    candidatos = [(d["id"], norm(d["nome"])) for d in deps]
+    candidatos += [(d["id"], APELIDOS[d["id"]]) for d in deps if d["id"] in APELIDOS]
+    candidatos += list(civis.items())
+    nomes, usados = defaultdict(list), set()
+    for dep_id, nome in candidatos:
+        if nome in autores and nome not in usados:
+            nomes[dep_id].append(nome)
+            usados.add(nome)
+    # Nas herdadas o nome civil também vem abreviado ("MARCIVANIA FLEXA"). Só vale se apontar para um deputado.
+    for nome, a in autores.items():
+        if nome in usados or not a["herdado"]:
+            continue
+        donos = [dep_id for dep_id, civil in civis.items() if abrevia(nome, civil)]
+        if len(donos) == 1:
+            nomes[donos[0]].append(nome)
+        else:
+            print(f"conferir (emenda herdada sem dono): {nome}")
+    return nomes
+
+
+def abrevia(curto, civil):
+    """Mesmo primeiro nome e todas as outras palavras dentro do nome civil."""
+    c, n = curto.split(), civil.split()
+    return len(c) > 1 and c[:1] == n[:1] and set(c) <= set(n)
+
+
+def somar(partes):
+    soma = {k: sum(p[k] for p in partes) for k in ("total", "herdado", "especial", "sem_destino")}
+    soma["cidades"] = sum((p["cidades"] for p in partes), Counter())
+    return soma
+
+
 def main():
     print(get(("emendas.zip", URL)), flush=True)
     if not (RAW / "emendas.zip").exists():
         sys.exit("sem emendas.zip: emendas.json não foi alterado")
     autores, ate = ler()
     deps = json.loads((OUT / "deputados.json").read_text())
-    achados = {d["id"]: norm(d["nome"]) for d in deps if norm(d["nome"]) in autores}
-    achados |= {i: n for i, n in APELIDOS.items() if n in autores and any(d["id"] == i for d in deps)}
-    # Quem não bate pelo nome parlamentar pode constar pelo nome civil.
-    with ThreadPoolExecutor(8) as ex:
-        for dep_id, (_, civil, _) in ex.map(pessoa, [d["id"] for d in deps if d["id"] not in achados]):
-            if civil in autores and civil not in achados.values():
-                achados[dep_id] = civil
-    if autores and len(achados) < len(deps) / 2:
-        sys.exit(f"só {len(achados)} deputados cruzados: o formato do arquivo mudou?")
+    nomes = cruzar(autores, deps)
+    if autores and len(nomes) < len(deps) / 2:
+        sys.exit(f"só {len(nomes)} deputados cruzados: o formato do arquivo mudou?")
 
     saida = {}
-    for dep_id, nome in achados.items():
-        a = autores[nome]
+    for dep_id, usados in nomes.items():
+        a = somar([autores[n] for n in usados])
         if a["total"] <= 0:
             continue
         saida[str(dep_id)] = {
             "total": round(a["total"]),
+            "herdado": round(a["herdado"]),
             "especial": round(a["especial"]),
             "sem_destino": round(a["sem_destino"]),
             "n_cidades": len(a["cidades"]),
             "cidades": [[c, uf, round(v)] for (c, uf), v in a["cidades"].most_common(5)],
         }
 
-    anos = sorted({ano for n in achados.values() for ano in autores[n]["anos"]})
+    anos = sorted({ano for usados in nomes.values() for n in usados for ano in autores[n]["anos"]})
     (OUT / "emendas.json").write_text(json.dumps(
         {"anos": anos, "ate": f"{ate[4:]}/{ate[:4]}", "gerado_em": HOJE.isoformat(), "deputados": saida},
         ensure_ascii=False, separators=(",", ":")))
     print(f"emendas.json: {len(saida)} de {len(deps)} deputados, {anos}, até {ate}")
-    for dep_id, nome in achados.items():
-        if len(autores[nome]["codigos"]) > 1:
-            print(f"conferir (mais de um código de autor): {nome} {autores[nome]['codigos']}")
 
 
 if __name__ == "__main__":
