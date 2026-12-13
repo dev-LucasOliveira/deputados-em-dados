@@ -1,5 +1,5 @@
 """Processa os dados brutos e gera os JSON consumidos pelo site (data/web)."""
-import csv, io, json, re, zipfile, statistics, gc
+import csv, io, json, re, shutil, zipfile, statistics, gc
 from collections import defaultdict, Counter
 from datetime import date
 from pathlib import Path
@@ -50,8 +50,27 @@ def median(xs):
     return round(statistics.median(xs), 2) if xs else None
 
 
+def arquivar(out=OUT, leg=LEG):
+    """Na virada, guarda em data/{n}/ a legislatura que sai, antes de ela ser sobrescrita."""
+    meta = out / "meta.json"
+    if not meta.exists():
+        return
+    antiga = json.loads(meta.read_text(encoding="utf-8"))["legislatura"]
+    destino = out / str(antiga)
+    if antiga == leg or destino.exists():
+        return
+    tmp = out / f"{antiga}.tmp"  # só vira arquivo depois de copiado por inteiro
+    shutil.rmtree(tmp, ignore_errors=True)
+    # Na raiz, pasta com número é outra legislatura já guardada.
+    shutil.copytree(out, tmp, ignore=lambda pasta, nomes: [
+        n for n in nomes if Path(pasta) == out and (n.isdigit() or n.endswith(".tmp"))])
+    tmp.rename(destino)
+    print("legislatura arquivada:", antiga)
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
+    arquivar()
     (OUT / "deputados").mkdir(exist_ok=True)
 
     deps = {d["id"]: d for d in load("deputados.json")}
@@ -522,6 +541,7 @@ def main():
     dump("meta.json", {"gerado_em": hoje.isoformat(), "legislatura": LEG, "anos": YEARS,
                        "inicio": INICIO_LEG, "dias_minimos": dias_minimos,
                        "votacoes": len(votacoes_out),
+                       "anteriores": sorted(int(p.name) for p in OUT.iterdir() if p.is_dir() and p.name.isdigit()),
                        "fontes": "dadosabertos.camara.leg.br; camara.leg.br/cotas"})
     for antigo in (OUT / "deputados").glob("*.json"):  # quem saiu na virada
         if int(antigo.stem) not in deps:

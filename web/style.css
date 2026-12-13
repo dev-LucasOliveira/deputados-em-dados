@@ -254,6 +254,35 @@ button {
   }
 }
 
+.brand-link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--target-size);
+}
+
+.leg-seletor {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  color: var(--ink-muted);
+  background: var(--bg-card);
+  border: 1px solid var(--line);
+  min-block-size: 32px;
+  max-inline-size: 9rem;
+}
+
+.leg-faixa {
+  margin: 0;
+  padding: 0.6rem 1rem;
+  text-align: center;
+  font-size: 0.85rem;
+  background: var(--bg-card);
+  border-block-end: 1px solid var(--line);
+}
+
+.leg-faixa a {
+  text-decoration: underline;
+}
+
 .menu-toggle {
   display: inline-flex;
   align-items: center;

@@ -2,6 +2,7 @@ import {
   TIPOS_MATERIA, chaveMateria, citacao, classificar, isDeliberativo, isPlenario,
   norm, proximoPasso, statusPauta, tituloSimples,
 } from "./pautas-regras.js";
+import { caminho, enderecoDe, legislaturas } from "./legislatura.js";
 
 const CAMARA_API = "https://dadosabertos.camara.leg.br/api/v2";
 
@@ -140,7 +141,7 @@ export const lerDep = () => {
 };
 
 let listaDeputados;
-export const carregarDeputados = () => (listaDeputados ||= fetch("data/deputados.json").then((r) => r.json()));
+export const carregarDeputados = () => (listaDeputados ||= caminho("data/deputados.json").then((u) => fetch(u)).then((r) => r.json()));
 
 export function seletorDeputado(aoMudar) {
   const caixa = h("div", { class: "pt-meudep" });
@@ -483,7 +484,9 @@ async function gruposDoDeputado(dep, meusVotos, votacoes) {
   for (const v of votacoes) juntar({ ...v, meu: meus.get(v.id) });
 
   let semAoVivo = false;
-  try {
+  // Legislatura encerrada: as votações de agora são de outros deputados.
+  const { arquivada } = await legislaturas();
+  if (!arquivada) try {
     const conhecidas = new Set(votacoes.map((v) => v.id));
     const corte = votacoes.reduce((m, v) => (v.data > m ? v.data : m), "");
     const recentes = ((await get("/votacoes?itens=100&ordem=DESC&ordenarPor=dataHoraRegistro", 60_000)) || []).filter(
@@ -554,7 +557,7 @@ function daColeta(g, m) {
 }
 
 /** Ementas salvas pela coleta; sem o arquivo, tudo vem da API. */
-const lerMaterias = () => fetch("data/materias.json").then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+const lerMaterias = () => caminho("data/materias.json").then((u) => fetch(u)).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
 
 /** Texto em que a busca procura: título simples, ementa, número e termos de indexação da Câmara. */
 function textoBusca(g, materias) {
@@ -758,6 +761,16 @@ export function secaoDecididos() {
 
 // ---------- Página ----------
 export async function paginaPautas() {
+  const { atual, arquivada } = await legislaturas();
+  if (arquivada) {
+    return h(
+      "section",
+      { class: "container section-pad pt" },
+      h("h1", null, "O que a Câmara está decidindo"),
+      h("p", { class: "pt-resumo" }, "A agenda e as decisões de agora são da legislatura atual."),
+      h("a", { class: "btn-dark btn-sm", href: enderecoDe(atual, atual, "#/pautas") }, "Ver as pautas atuais")
+    );
+  }
   const resumo = h("p", { class: "pt-resumo" }, "Consultando a agenda da Câmara…");
   const proximas = h("div", null, h("p", { class: "pt-carregando" }, "Carregando…"));
   const comissoes = h("div", { class: "pt-lista" });

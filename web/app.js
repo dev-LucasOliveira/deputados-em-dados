@@ -4,6 +4,7 @@
 
 import { paginaPautas, secaoVotosDe } from "./pautas.js";
 import { paginaProposta } from "./proposta.js";
+import { caminho, enderecoDe, legislaturas, periodoDe } from "./legislatura.js";
 
 const $app = document.getElementById("app");
 const abaAberta = new Map(); // id do deputado -> aba, para o "voltar" cair no mesmo lugar
@@ -13,7 +14,7 @@ function getJSON(url) {
   if (!cache.has(url)) {
     cache.set(
       url,
-      fetch(url).then((r) => {
+      caminho(url).then((real) => fetch(real)).then((r) => {
         if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
         return r.json();
       })
@@ -1303,11 +1304,25 @@ async function paginaDeputados(params) {
   );
 }
 
+// Link de quem não está na legislatura em tela (não se reelegeu, ou é novo).
+async function deputadoAusente(id) {
+  const { atual, anteriores, arquivada } = await legislaturas();
+  const outras = [atual, ...anteriores].filter((n) => n !== (arquivada || atual));
+  return h(
+    "div",
+    { class: "container section-pad" },
+    h("h1", { class: "serif-lg" }, "Deputado não encontrado"),
+    h("p", { class: "lead-copy" }, `Não há registro deste deputado na Legislatura ${legislatura()}.`),
+    outras.map((n) => h("p", {}, h("a", { class: "btn-outline btn-sm", href: enderecoDe(n, atual, `#/deputado/${id}`) }, `Procurar na Legislatura ${n} (${periodoDe(n)})`)))
+  );
+}
+
 // ============================================================================
 // PÁGINA 3: PERFIL DO DEPUTADO (#/deputado/:id)
 // ============================================================================
 async function paginaDeputado(id) {
   await carregarBase();
+  if (!porId.has(Number(id))) return deputadoAusente(id);
   const [d, vots] = await Promise.all([getJSON(`data/deputados/${id}.json`), getJSON("data/votacoes.json")]);
 
   const fraseResumo = [
