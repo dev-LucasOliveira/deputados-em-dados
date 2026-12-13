@@ -520,11 +520,14 @@ async function gruposDoDeputado(dep, meusVotos, votacoes) {
 }
 
 /** De qual projeto trata cada grupo. Consulta as propostas em uma só chamada. */
-async function assuntosDe(grupos) {
-  const bases = (await get(`/proposicoes?id=${grupos.map((g) => g.idBase).join(",")}&itens=100`)) || [];
+async function assuntosDe(grupos, materias = {}) {
+  // O que a coleta já resolveu não vai à API; o resto é consultado na hora.
+  const faltam = grupos.filter((g) => !(g.idBase in materias));
+  const bases = (faltam.length && (await get(`/proposicoes?id=${faltam.map((g) => g.idBase).join(",")}&itens=100`))) || [];
   const porId = new Map(bases.map((p) => [String(p.id), p]));
   return Promise.all(
     grupos.map(async (g) => {
+      if (g.idBase in materias) return daColeta(g, materias[g.idBase]);
       const base = porId.get(g.idBase);
       let ref = g.votos.map((v) => citacao(v.descricao)).find(Boolean);
       if (!ref && base && TIPOS_MATERIA.includes(base.siglaTipo)) {
@@ -541,6 +544,25 @@ async function assuntosDe(grupos) {
       return { ...g, ref, prop };
     })
   );
+}
+
+/** Entrada de `materias.json` no formato de `assuntosDe`. */
+function daColeta(g, m) {
+  if (!m) return null;
+  const [sigla, numero, ano, id, ementa] = m;
+  return { ...g, ref: { sigla, numero, ano }, prop: id ? { id, ementa } : null };
+}
+
+/** Ementas salvas pela coleta; sem o arquivo, tudo vem da API. */
+const lerMaterias = () => fetch("data/materias.json").then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+
+/** Texto em que a busca procura: título simples, ementa e número da proposta. */
+function textoBusca(g, materias) {
+  const a = daColeta(g, materias[g.idBase]);
+  if (a) return norm(`${tituloSimples(a.prop?.ementa).titulo} ${a.prop?.ementa || ""} ${chaveMateria(a.ref)}`);
+  // Votação posterior à coleta: só dá para procurar pelo número citado.
+  const ref = g.votos.map((v) => citacao(v.descricao)).find(Boolean);
+  return ref ? norm(chaveMateria(ref)) : "";
 }
 
 /**
@@ -563,8 +585,15 @@ export function secaoVotosDe(dep, meusVotos, votacoes, { resumo = false, verToda
     } }, rotulo));
   const ano = h("select", { class: "pt-ano", "aria-label": "Ano" }, h("option", { value: "" }, "Todos os anos"));
   ano.addEventListener("change", () => reiniciar());
+  const busca = h("input", { type: "search", class: "pt-busca", placeholder: "Buscar por assunto ou número", "aria-label": "Buscar votações por assunto ou número" });
+  let espera;
+  busca.addEventListener("input", () => {
+    clearTimeout(espera);
+    espera = setTimeout(reiniciar, 250);
+  });
 
   let grupos;
+  let materias;
   let filtrados;
   let proximo;
   let mostradas; // "PL 1/2026": a mesma proposta pode vir de mais de um grupo
@@ -585,16 +614,22 @@ export function secaoVotosDe(dep, meusVotos, votacoes, { resumo = false, verToda
     estado.replaceChildren(h("p", { class: "pt-carregando" }, "Carregando as votações…"));
     try {
       if (!grupos) {
-        const r = await gruposDoDeputado(dep, meusVotos, votacoes);
+        const [r, salvas] = await Promise.all([gruposDoDeputado(dep, meusVotos, votacoes), lerMaterias()]);
         if (grupos) return; // outra chamada terminou antes
         grupos = r.lista;
+        materias = salvas;
         alerta.hidden = !r.semAoVivo;
         const anos = [...new Set(grupos.map((g) => g.data.slice(0, 4)))];
         ano.append(...anos.map((a) => h("option", { value: a }, a)));
         return reiniciar();
       }
       if (!filtrados) {
-        filtrados = grupos.filter((g) => (!voto || classeVoto(g.principal.meu) === voto) && (!ano.value || g.data.startsWith(ano.value)));
+        const termos = norm(busca.value).split(/\s+/).filter(Boolean);
+        filtrados = grupos.filter((g) => {
+          if ((voto && classeVoto(g.principal.meu) !== voto) || (ano.value && !g.data.startsWith(ano.value))) return false;
+          const texto = termos.length ? textoBusca(g, materias) : "";
+          return termos.every((t) => texto.includes(t));
+        });
         proximo = 0;
         mostradas = new Set();
         mes = "";
@@ -602,7 +637,7 @@ export function secaoVotosDe(dep, meusVotos, votacoes, { resumo = false, verToda
       let faltam = porPagina;
       while (faltam > 0 && proximo < filtrados.length) {
         const lote = filtrados.slice(proximo, proximo + faltam);
-        const assuntos = await assuntosDe(lote);
+        const assuntos = await assuntosDe(lote, materias);
         if (minha !== rodada) return;
         proximo += lote.length; // só avança se a consulta deu certo
         for (const a of assuntos) {
@@ -633,6 +668,7 @@ export function secaoVotosDe(dep, meusVotos, votacoes, { resumo = false, verToda
   return h(
     "div",
     { class: "pt-votos" },
+    resumo ? null : busca,
     resumo ? null : h("div", { class: "pt-filtros" }, ...botoes, ano),
     resumo ? null : h("p", { class: "pt-nota" }, "Uma linha por proposta, desde 2023. Só entram votações sobre projetos em que o voto de cada deputado fica registrado; votações internas ficam de fora."),
     alerta,

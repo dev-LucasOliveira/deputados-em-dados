@@ -4,6 +4,8 @@ from collections import defaultdict, Counter
 from datetime import date
 from pathlib import Path
 
+import materias
+
 ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / "data" / "raw"
 OUT = ROOT / "web" / "data"
@@ -504,6 +506,7 @@ def main():
     dump("votacoes.json", votacoes_out)
     dump("meta.json", {"gerado_em": hoje.isoformat(), "legislatura": 57, "anos": YEARS,
                        "fontes": "dadosabertos.camara.leg.br; camara.leg.br/cotas"})
+    materias.gerar()
     print("ok:", len(index), "deputados;", "medianas:", medianas)
 
 

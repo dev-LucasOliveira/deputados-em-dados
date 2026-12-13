@@ -17,6 +17,7 @@ Requer apenas Python 3 (biblioteca padrão):
 ```bash
 python3 collector/fetch.py   # baixa pacotes oficiais da Câmara em data/raw (~1 GB)
 python3 collector/build.py   # processa métricas e gera os JSON estáticos em web/data/
+python3 collector/materias.py # opcional: só refaz as ementas das votações (o build.py já chama)
 cd web && python3 -m http.server 8765
 ```
 
