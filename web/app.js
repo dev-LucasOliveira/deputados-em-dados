@@ -1434,7 +1434,30 @@ function blocoEleicao(t, tse) {
   );
 }
 
-function perguntasDoPerfil(d, verGastos, tse) {
+// Emenda só vale na legislatura que a apresentou: arquivo de outra não aparece.
+function blocoEmendas(e, emendas) {
+  if (!e || emendas.anos[0] <= anoInicio()) return null;
+  const parte = (v) => Math.round((100 * v) / e.total);
+  const [primeiro, ultimo] = [emendas.anos[0], emendas.anos[emendas.anos.length - 1]];
+  return h(
+    "section",
+    { class: "pergunta pergunta-larga" },
+    h("h2", {}, "Para onde mandou dinheiro?"),
+    h("p", { class: "pergunta-resposta" }, `${milhar(e.total)} em emendas pagas${primeiro === ultimo ? ` em ${primeiro}` : `, de ${primeiro} a ${ultimo}`}.`),
+    h("p", {}, "Emenda é a parte do orçamento federal que cada deputado escolhe onde aplicar."),
+    e.cidades.length > 0 && h("h3", {}, e.n_cidades > e.cidades.length ? `Cidades que mais receberam, entre ${fmtInt(e.n_cidades)}` : "Cidades que receberam"),
+    e.cidades.length > 0 && h("ul", {}, e.cidades.map(([cidade, uf, v]) => h("li", {}, `${nomeDeCidade(cidade)} (${uf}): ${milhar(v)}`))),
+    e.cidades.length > 0 && h("p", {}, "Conta a cidade de quem recebeu: prefeituras, órgãos, entidades e empresas."),
+    parte(e.especial) >= 1 && h("p", {}, `${parte(e.especial)}% foi por “emenda Pix”: cai direto no caixa da prefeitura ou do estado, sem obra ou serviço definido na emenda.`),
+    parte(e.sem_destino) >= 1 && h("p", {}, `De ${parte(e.sem_destino)}% não dá para saber o destino: a base só registra o repasse pelo Banco do Brasil.`),
+    h("p", { class: "pergunta-fonte" }, `Fonte: Portal da Transparência, pagamentos até ${emendas.ate}. Só emendas individuais; as de comissão e de bancada não são de uma pessoa só.`)
+  );
+}
+
+// O Portal grava as cidades em maiúsculas.
+const nomeDeCidade = (c) => c.toLocaleLowerCase("pt-BR").replace(/(^|[\s'-])(\p{L})/gu, (_, a, b) => a + b.toLocaleUpperCase("pt-BR")).replace(/ (D[aeo]s?|E) /g, (t) => t.toLowerCase()).replace(/ D'/g, " d'");
+
+function perguntasDoPerfil(d, verGastos, tse, emendas) {
   const m = d.m;
   const linha = (...t) => h("p", {}, ...t);
 
@@ -1473,7 +1496,7 @@ function perguntasDoPerfil(d, verGastos, tse) {
     h("button", { type: "button", class: "btn-outline btn-sm", onclick: verGastos }, "Ver em que gastou")
   );
 
-  return h("div", { class: "perguntas" }, aparece, lado, trabalho, custo, tse && blocoEleicao(tse.deputados[d.id], tse));
+  return h("div", { class: "perguntas" }, aparece, lado, trabalho, custo, emendas && blocoEmendas(emendas.deputados[d.id], emendas), tse && blocoEleicao(tse.deputados[d.id], tse));
 }
 
 // ============================================================================
@@ -1482,10 +1505,11 @@ function perguntasDoPerfil(d, verGastos, tse) {
 async function paginaDeputado(id) {
   await carregarBase();
   if (!porId.has(Number(id))) return deputadoAusente(id);
-  const [d, vots, tse] = await Promise.all([
+  const [d, vots, tse, emendas] = await Promise.all([
     getJSON(`data/deputados/${id}.json`),
     getJSON("data/votacoes.json"),
     getJSON("data/tse.json").catch(() => null), // sem o arquivo, o perfil fica sem o bloco
+    getJSON("data/emendas.json").catch(() => null),
   ]);
 
   const painel = h("div", { role: "tabpanel" });
@@ -1499,7 +1523,7 @@ async function paginaDeputado(id) {
       h(
         "div",
         {},
-        perguntasDoPerfil(d, () => ativarAba("gastos"), tse),
+        perguntasDoPerfil(d, () => ativarAba("gastos"), tse, emendas),
         h("h2", { class: "pt-sub" }, "Últimos votos"),
         secaoVotosDe(dep, d.votos, vots, { resumo: true, verTodas: () => ativarAba("votos") }),
         h(
@@ -3297,6 +3321,12 @@ async function paginaMetodologia() {
         h("li", {}, "Períodos de licença registrados no histórico da Câmara são descontados. Ausência pontual, justificada ou não (atestado, missão oficial), continua contando."),
         h("li", {}, "O limite mensal da Cota Parlamentar varia por Unidade da Federação em função do custo de passagens aéreas até Brasília."),
         h("li", {}, "Uma lei pode ter muitos autores. Separamos quem assina primeiro de quem assinou junto; o relator, que escreve o texto final, não aparece.")
+      ),
+      h("h2", {}, "5. Emendas ao orçamento"),
+      h(
+        "p",
+        {},
+        "O destino das emendas vem do Portal da Transparência do governo federal (portaldatransparencia.gov.br). Somamos o que já foi pago das emendas individuais dos orçamentos desta legislatura, a partir do segundo ano: o primeiro foi emendado pela legislatura anterior. A cidade é a de quem recebeu o dinheiro, que nem sempre é onde ele foi usado."
       )
     )
   );

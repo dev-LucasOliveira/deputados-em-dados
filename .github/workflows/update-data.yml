@@ -36,6 +36,11 @@ jobs:
         continue-on-error: true
         run: python3 collector/tse.py
 
+      - name: Buscar o destino das emendas
+        # Portal da Transparência fora do ar não segura os dados da Câmara.
+        continue-on-error: true
+        run: python3 collector/emendas.py
+
       - name: Commitar dados atualizados
         run: |
           git config user.name  "github-actions[bot]"
