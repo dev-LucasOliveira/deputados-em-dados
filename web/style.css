@@ -1638,6 +1638,12 @@ button {
   margin-block: 0.9rem;
 }
 
+.aviso-licencas summary { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-block-size: var(--target-size); cursor: pointer; }
+.aviso-licencas summary::-webkit-details-marker { display: none; }
+.aviso-licencas summary::after { content: "+"; font-size: 1.1rem; }
+.aviso-licencas[open] summary::after { content: "−"; }
+.aviso-licencas ul { margin: 0.5rem 0 0; padding-inline-start: 1.1rem; }
+
 /* KPIs em 2 colunas compactas no celular em vez de 10 blocos gigantes em 1 coluna */
 .kpi-grid {
   display: grid;

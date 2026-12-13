@@ -296,8 +296,16 @@ const textoLicenca = (l) =>
   `${l.motivo.startsWith("por ") ? "Afastamento" : "Licença"} ${l.fim ? `de ${fmtData(l.inicio)} a ${fmtData(l.fim)}` : `desde ${fmtData(l.inicio)}`}, ${l.motivo}`;
 
 function avisoLicencas(d, prefixo = "") {
-  if (!d.m.licencas?.length) return null;
-  return h("p", { class: "notice-banner", role: "note" }, `${prefixo}${d.m.licencas.map(textoLicenca).join("; ")}. Esse tempo não conta como falta.`);
+  const lista = d.m.licencas;
+  if (!lista?.length) return null;
+  const nota = "Esse tempo não conta como falta.";
+  if (lista.length === 1) return h("p", { class: "notice-banner", role: "note" }, `${prefixo}${textoLicenca(lista[0])}. ${nota}`);
+  return h(
+    "details",
+    { class: "notice-banner aviso-licencas" },
+    h("summary", {}, `${prefixo}${lista.length} licenças (não contam como falta)`),
+    h("ul", {}, lista.map((l) => h("li", {}, textoLicenca(l))))
+  );
 }
 
 function cardDeputadoEditorial(d) {
