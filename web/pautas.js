@@ -670,7 +670,7 @@ export function secaoVotosDe(dep, meusVotos, votacoes, { resumo = false, verToda
     { class: "pt-votos" },
     resumo ? null : busca,
     resumo ? null : h("div", { class: "pt-filtros" }, ...botoes, ano),
-    resumo ? null : h("p", { class: "pt-nota" }, "Uma linha por proposta, desde 2023. Só entram votações sobre projetos em que o voto de cada deputado fica registrado; votações internas ficam de fora."),
+    resumo ? null : h("p", { class: "pt-nota" }, "Uma linha por proposta, nesta legislatura. Só entram votações sobre projetos em que o voto de cada deputado fica registrado; votações internas ficam de fora."),
     alerta,
     lista,
     estado,

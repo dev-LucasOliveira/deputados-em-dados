@@ -1,5 +1,5 @@
 // ============================================================================
-// Quadro Político — Aplicativo Editorial Completo (Câmara · Legislatura 57)
+// Quadro Político — Aplicativo Editorial Completo (Câmara dos Deputados)
 // ============================================================================
 
 import { paginaPautas, secaoVotosDe } from "./pautas.js";
@@ -59,7 +59,7 @@ const METRICAS = [
   { k: "alinhamento_governo", rot: "Alinhamento com o Governo", dica: "% de votos Sim/Não iguais à orientação da liderança do Governo (mede posição, não qualidade).", fmt: fmtPct, pct: true },
   { k: "alinhamento_partido", rot: "Alinhamento com o partido", dica: "% de votos iguais à orientação da própria bancada partidária.", fmt: fmtPct, pct: true },
   { k: "cota_mensal", rot: "Cota parlamentar média mensal", dica: "Despesa líquida mensal com a CEAP. O teto varia conforme o estado de origem.", fmt: fmtBRL },
-  { k: "cota_total", rot: "Cota parlamentar acumulada", dica: "Total líquido utilizado da cota parlamentar desde fev/2023.", fmt: fmtBRL },
+  { k: "cota_total", rot: "Cota parlamentar acumulada", dica: "Total líquido utilizado da cota parlamentar nesta legislatura.", fmt: fmtBRL },
   { k: "presencas_comissoes_outros", rot: "Presenças em comissões e eventos", dica: "Reuniões deliberativas de comissões, audiências públicas e outros eventos.", fmt: fmtInt },
 ];
 
@@ -85,7 +85,7 @@ const RANKINGS = {
   faltas: {
     aba: "Menor participação",
     titulo: "Quem menos participou de votações?",
-    sub: "Menor taxa de registro em votações nominais do Plenário (entre deputados com ao menos 1 ano ativo).",
+    sub: "Menor taxa de registro em votações nominais do Plenário (entre deputados com tempo mínimo de exercício).",
     chave: "participacao_votos",
     desc: false,
     val: (d) => fmtPct(d.m.participacao_votos),
@@ -251,6 +251,16 @@ const DEPUTADOS_DESTAQUE = new Set([
 // ---------- Estado Base ----------
 let indice, ativos, medianas, meta, afinidade, porId;
 
+// Rótulos e cortes vêm de meta.json, para o site atravessar a troca de legislatura sozinho.
+const legislatura = () => meta.legislatura;
+const anoInicio = () => 2023 + 4 * (meta.legislatura - 57);
+const periodo = () => `${anoInicio()}–${anoInicio() + 4}`;
+// "n dias de exercício" numa legislatura madura; proporcionalmente menos no começo dela.
+const minDias = (n) => Math.round((n * (meta.dias_minimos ?? 365)) / 365);
+const rotuloMinimo = () => (minDias(365) >= 365 ? "1 ano" : `${minDias(365)} dias`);
+// O teste de afinidade usa votações da 57ª; depois dela, só quem estava lá tem voto.
+const notaPautas = () => (legislatura() === 57 ? "" : " As pautas são da 57ª Legislatura (2023–2027): a comparação vale só para quem já era deputado.");
+
 async function carregarBase() {
   if (!indice) {
     [indice, medianas, meta, afinidade] = await Promise.all([
@@ -259,11 +269,12 @@ async function carregarBase() {
       getJSON("data/meta.json"),
       getJSON("data/afinidade.json"),
     ]);
-    ativos = indice.filter((d) => d.m.dias >= 365);
+    ativos = indice.filter((d) => d.m.dias >= minDias(365));
+    for (const el of document.querySelectorAll(".brand-leg")) el.textContent = `CÂMARA · LEG. ${legislatura()}`;
     porId = new Map(indice.map((d) => [d.id, d]));
     const elMeta = document.getElementById("rodape-meta");
     if (elMeta) {
-      elMeta.textContent = `Legislatura ${meta.legislatura} (2023–2027) · ${indice.length} parlamentares com exercício · atualizado em ${fmtData(meta.gerado_em)}.`;
+      elMeta.textContent = `Legislatura ${legislatura()} (${periodo()}) · ${indice.length} parlamentares com exercício · atualizado em ${fmtData(meta.gerado_em)}.`;
     }
   }
 }
@@ -678,7 +689,7 @@ function renderResultadoCompletoAfinidade(res, respostas, nivel, reiniciar) {
         h(
           "p",
           { style: "color:var(--ink-soft); margin:0.4rem 0 0;" },
-          `Calculado contra todos os ${indice.length} deputados da Legislatura 57 nas pautas que você respondeu.`
+          `Calculado contra todos os ${indice.length} deputados da Legislatura ${legislatura()} nas pautas que você respondeu.${notaPautas()}`
         )
       ),
       h(
@@ -885,7 +896,7 @@ async function paginaHome() {
   const secHero = h(
     "section",
     { class: "container hero-section" },
-    h("p", { class: "mono-kicker" }, "Câmara dos Deputados · Legislatura 57 · 2023–2027"),
+    h("p", { class: "mono-kicker" }, `Câmara dos Deputados · Legislatura ${legislatura()} · ${periodo()}`),
     h("h1", { class: "serif-xl" }, "Conheça o que", h("br"), "seu deputado", h("br"), h("em", {}, "de fato"), " fez."),
     h("p", { class: "lead-copy" }, "Projetos, votações, presença e gastos, direto dos registros oficiais.", h("br"), "Sem opinião, sem ruído de rede social."),
     formBusca,
@@ -910,7 +921,7 @@ async function paginaHome() {
       h("div", { class: "container", style: "display:contents;" }),
       ...[
         [fmtInt(indice.length), "deputados analisados na legislatura"],
-        ["1.147", "votações nominais de Plenário"],
+        [fmtInt(meta.votacoes ?? 1147), "votações nominais de Plenário"],
         ["25", "pautas-chave no teste de afinidade"],
         ["100%", "dados públicos oficiais da Câmara"],
       ].map(([val, rot]) => h("div", { class: "stat-cell" }, h("strong", {}, val), h("span", {}, rot)))
@@ -1229,7 +1240,7 @@ async function paginaDeputados(params) {
 
     let lista = indice.filter(
       (d) =>
-        (!so1ano || d.m.dias >= 365) &&
+        (!so1ano || d.m.dias >= minDias(365)) &&
         (!q || norm(d.nome).includes(q)) &&
         (!uf || d.siglaUf === uf) &&
         (!pt || d.siglaPartido === pt)
@@ -1274,7 +1285,7 @@ async function paginaDeputados(params) {
   return h(
     "div",
     { class: "container section-pad" },
-    h("p", { class: "mono-kicker" }, "Diretório completo · Legislatura 57"),
+    h("p", { class: "mono-kicker" }, `Diretório completo · Legislatura ${legislatura()}`),
     h("h1", { class: "serif-lg" }, "Deputados federais"),
     h("p", { class: "lead-copy" }, "Filtre por estado ou partido e ordene por qualquer indicador objetivo de produção, presença ou uso da cota parlamentar."),
     h(
@@ -1284,7 +1295,7 @@ async function paginaDeputados(params) {
       h("label", { class: "filter-field" }, h("span", {}, "Estado (UF)"), selUf),
       h("label", { class: "filter-field" }, h("span", {}, "Partido"), selPart),
       h("label", { class: "filter-field" }, h("span", {}, "Ordenar por"), selOrd),
-      h("label", { class: "filter-check" }, chkAtivos, "Apenas com ≥ 1 ano de atividade")
+      h("label", { class: "filter-check" }, chkAtivos, `Apenas com ≥ ${rotuloMinimo()} de atividade`)
     ),
     statusTxt,
     grade,
@@ -1879,10 +1890,10 @@ function jogoPainel10(params) {
     { id: "leis", tipo: "metrica", rot: "Leis aprovadas", titulo: "QUANTAS LEIS ELES APROVARAM NA LEGISLATURA?", sub: "Proposições legislativas (autoria ou coautoria) que viraram norma jurídica.", val: (d) => d.m.leis, fmt: (v) => `${fmtInt(v)} ${v === 1 ? "LEI" : "LEIS"}` },
     { id: "cota_mensal", tipo: "metrica", rot: "Cota parlamentar / mês", titulo: "QUANTO ELES GASTAM POR MÊS DA COTA?", sub: "Média mensal líquida na Cota Parlamentar (teto varia conforme o estado).", val: (d) => d.m.cota_mensal, fmt: (v) => fmtBRL(v) },
     { id: "presenca", tipo: "metrica", rot: "Presença no Plenário", titulo: "QUAL A PRESENÇA DELES NAS SESSÕES?", sub: "% de sessões deliberativas do Plenário com presença registrada.", val: (d) => d.m.presenca_plenario, fmt: (v) => fmtPct(v) },
-    { id: "projetos", tipo: "metrica", rot: "Projetos de peso", titulo: "QUANTOS PROJETOS DE PESO APRESENTARAM?", sub: "Soma de PL, PLP e PEC apresentados desde 2023.", val: (d) => d.m.projetos_peso, fmt: (v) => `${fmtInt(v)} PROJ.` },
+    { id: "projetos", tipo: "metrica", rot: "Projetos de peso", titulo: "QUANTOS PROJETOS DE PESO APRESENTARAM?", sub: `Soma de PL, PLP e PEC apresentados desde ${anoInicio()}.`, val: (d) => d.m.projetos_peso, fmt: (v) => `${fmtInt(v)} PROJ.` },
     { id: "votos", tipo: "metrica", rot: "Participação em votações", titulo: "EM QUANTOS % DAS VOTAÇÕES ELES VOTARAM?", sub: "Taxa de registro em votações nominais do Plenário.", val: (d) => d.m.participacao_votos, fmt: (v) => fmtPct(v) },
     { id: "governo", tipo: "metrica", rot: "Alinhamento com o Governo", titulo: "QUANTO ELES VOTAM COM O GOVERNO?", sub: "% de votos Sim/Não coincidentes com a orientação do Governo.", val: (d) => d.m.alinhamento_governo, fmt: (v) => fmtPct(v) },
-    { id: "cota_total", tipo: "metrica", rot: "Cota total na legislatura", titulo: "QUANTO JÁ GASTARAM DA COTA DESDE 2023?", sub: "Soma líquida acumulada na Cota Parlamentar na 57ª Legislatura.", val: (d) => d.m.cota_total, fmt: (v) => fmtBRL(v) },
+    { id: "cota_total", tipo: "metrica", rot: "Cota total na legislatura", titulo: `QUANTO JÁ GASTARAM DA COTA DESDE ${anoInicio()}?`, sub: `Soma líquida acumulada na Cota Parlamentar na ${legislatura()}ª Legislatura.`, val: (d) => d.m.cota_total, fmt: (v) => fmtBRL(v) },
     { id: "comissoes", tipo: "metrica", rot: "Presenças em comissões", titulo: "QUANTAS PRESENÇAS EM COMISSÕES E EVENTOS?", sub: "Reuniões de comissões, audiências públicas e eventos oficiais.", val: (d) => d.m.presencas_comissoes_outros, fmt: (v) => `${fmtInt(v)}` },
     ...afinidade.pautas.map((p, idxPauta) => ({
       id: `pauta_${idxPauta}`,
@@ -1893,7 +1904,8 @@ function jogoPainel10(params) {
       sub: `${p.cod} · ${p.resumo}`,
       val: (d) => {
         const seq = mapaVotosAfinidade.get(d.id);
-        const c = seq ? seq[idxPauta] : ".";
+        if (!seq) return null;
+        const c = seq[idxPauta];
         return c === "S" ? 2 : c === "N" ? 0 : 1;
       },
       fmt: (_v, d) => {
@@ -1952,7 +1964,7 @@ function jogoPainel10(params) {
         ? TEMAS_PAINEL[Math.floor(rng() * TEMAS_PAINEL.length)]
         : TEMAS_PAINEL.find((t) => t.id === temaId) || TEMAS_PAINEL[0];
 
-    let base = ativos.filter((d) => d.m.dias >= 700 && tema.val(d) != null);
+    let base = ativos.filter((d) => d.m.dias >= minDias(700) && tema.val(d) != null);
     if (filtroUf) {
       const pUf = base.filter((d) => d.siglaUf === filtroUf);
       if (pUf.length >= 10) base = pUf;
@@ -2195,7 +2207,7 @@ function jogoTriviaInfinita() {
     return arr.map((x) => ({ x, r: Math.random() })).sort((a, b) => a.r - b.r).map((o) => o.x);
   }
 
-  const todosAtivos = ativos.filter((d) => d.m.dias >= 700);
+  const todosAtivos = ativos.filter((d) => d.m.dias >= minDias(700));
   const virais = todosAtivos.filter((d) => TOP_VIRAIS.has(d.id));
   const famosos = todosAtivos.filter((d) => DEPUTADOS_DESTAQUE.has(d.id));
   const poolVirais = virais.length >= 15 ? virais : todosAtivos;
@@ -2791,7 +2803,7 @@ function jogoDueloTrabalho() {
   const raiz = h("div", {});
 
   function sortearPar(cfg) {
-    const elegiveis = ativos.filter((d) => d.m[cfg.k] != null && d.m.dias >= 700);
+    const elegiveis = ativos.filter((d) => d.m[cfg.k] != null && d.m.dias >= minDias(700));
     const virais = elegiveis.filter((d) => TOP_VIRAIS.has(d.id));
     const pool = virais.length >= 10 ? virais : elegiveis;
     for (let tent = 0; tent < 40; tent++) {
@@ -2960,7 +2972,7 @@ function jogoEscolhaAsCegas() {
   const raiz = h("div", {});
 
   function novaRodada() {
-    const elegiveis = ativos.filter((d) => d.m.dias >= 900 && d.m.alinhamento_governo != null);
+    const elegiveis = ativos.filter((d) => d.m.dias >= minDias(900) && d.m.alinhamento_governo != null);
     const virais = elegiveis.filter((d) => TOP_VIRAIS.has(d.id));
     const pool = virais.length >= 6 ? virais : elegiveis;
     const candidatos = pool
@@ -3077,7 +3089,7 @@ async function paginaMetodologia() {
       h(
         "p",
         {},
-        "Todos os registros exibidos no Quadro Político são coletados automaticamente dos pacotes oficiais da API de Dados Abertos da Câmara dos Deputados (dadosabertos.camara.leg.br) e dos arquivos públicos da Cota para o Exercício da Atividade Parlamentar (camara.leg.br/cotas), cobrindo a 57ª Legislatura (iniciada em fevereiro de 2023)."
+        "Todos os registros exibidos no Quadro Político são coletados automaticamente dos pacotes oficiais da API de Dados Abertos da Câmara dos Deputados (dadosabertos.camara.leg.br) e dos arquivos públicos da Cota para o Exercício da Atividade Parlamentar (camara.leg.br/cotas), cobrindo a " + `${legislatura()}ª Legislatura (iniciada em fevereiro de ${anoInicio()}).`
       ),
       h("h2", {}, "1. Fatos com contexto, nunca uma nota opaca"),
       h(
@@ -3091,7 +3103,7 @@ async function paginaMetodologia() {
       h(
         "p",
         {},
-        "Selecionamos 25 votações nominais de texto principal em Plenário com ampla participação e dissenso real entre bancadas, distribuídas em três níveis de profundidade: Rápido (5 pautas), Médio (12 pautas) e Completo (25 pautas). Para cada parlamentar, a taxa de afinidade é a proporção de votos coincidentes (Sim com Sim, Não com Não) nas pautas em que tanto você quanto o deputado se posicionaram."
+        "Selecionamos 25 votações nominais de texto principal em Plenário com ampla participação e dissenso real entre bancadas, distribuídas em três níveis de profundidade: Rápido (5 pautas), Médio (12 pautas) e Completo (25 pautas). Para cada parlamentar, a taxa de afinidade é a proporção de votos coincidentes (Sim com Sim, Não com Não) nas pautas em que tanto você quanto o deputado se posicionaram." + notaPautas()
       ),
       h(
         "p",

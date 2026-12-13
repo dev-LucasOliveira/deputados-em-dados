@@ -5,12 +5,11 @@ from datetime import date
 from pathlib import Path
 
 import materias
+from legislatura import LEG, INICIO as INICIO_LEG, FIM as FIM_LEG, YEARS
 
 ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / "data" / "raw"
 OUT = ROOT / "web" / "data"
-YEARS = [2023, 2024, 2025, 2026]
-INICIO_LEG = "2023-02-01"
 
 # --- classificação de proposições -------------------------------------------------
 LEGISLATIVA = {"PL", "PLP", "PEC", "PDL", "PDC", "PRC", "PLN", "PLV"}
@@ -31,6 +30,8 @@ def mascara_cpf(texto):
 
 
 def load(name):
+    if not (RAW / name).exists():  # ano novo ainda sem arquivo (fetch.py garante o resto)
+        return []
     with open(RAW / name, encoding="utf-8") as f:
         return json.load(f)["dados"]
 
@@ -59,7 +60,7 @@ def main():
     vot = {}  # idVotacao -> dict
     for y in YEARS:
         for v in load(f"votacoes-{y}.json"):
-            if v.get("siglaOrgao") != "PLEN":
+            if v.get("siglaOrgao") != "PLEN" or not INICIO_LEG <= v["data"][:10] <= FIM_LEG:
                 continue
             apr = v.get("ultimaApresentacaoProposicao") or {}
             vot[v["id"]] = {
@@ -101,7 +102,7 @@ def main():
     plen = {}  # idEvento -> data
     for y in YEARS:
         for e in load(f"eventos-{y}.json"):
-            if (e.get("descricaoTipo") or "").startswith("Sessão Deliberativa"):
+            if (e.get("descricaoTipo") or "").startswith("Sessão Deliberativa") and INICIO_LEG <= e["dataHoraInicio"][:10] <= FIM_LEG:
                 plen[e["id"]] = e["dataHoraInicio"][:10]
     plen_datas = sorted(plen.values())
     pres_plen = defaultdict(set)
@@ -110,7 +111,7 @@ def main():
     for y in YEARS:
         for p in load(f"eventosPresencaDeputados-{y}.json"):
             did = p["idDeputado"]
-            if did not in deps:
+            if did not in deps or not INICIO_LEG <= p["dataHoraInicio"][:10] <= FIM_LEG:
                 continue
             d = p["dataHoraInicio"][:10]
             pres_datas[did].append(d)
@@ -125,6 +126,8 @@ def main():
     cota_mes = defaultdict(lambda: defaultdict(float))
     cota_forn = defaultdict(lambda: defaultdict(float))
     for y in YEARS:
+        if not (RAW / f"cota-{y}.csv.zip").exists():
+            continue
         with zipfile.ZipFile(RAW / f"cota-{y}.csv.zip") as z:
             nm = z.namelist()[0]
             rd = csv.DictReader(io.TextIOWrapper(z.open(nm), encoding="utf-8-sig"), delimiter=";")
@@ -133,7 +136,7 @@ def main():
                     did = int(r["ideCadastro"])
                 except ValueError:
                     continue
-                if did not in deps or r["codLegislatura"] != "57":
+                if did not in deps or r["codLegislatura"] != str(LEG):
                     continue
                 try:
                     v = float(r["vlrLiquido"] or 0)
@@ -165,7 +168,7 @@ def main():
     for y in YEARS:
         for p in load(f"proposicoes-{y}.json"):
             nome_prop[p["id"]] = f'{p["siglaTipo"]} {p["numero"]}/{p["ano"]}'
-            if p["id"] not in autoria or p["dataApresentacao"][:10] < INICIO_LEG:
+            if p["id"] not in autoria or not INICIO_LEG <= p["dataApresentacao"][:10] <= FIM_LEG:
                 continue
             st = p.get("ultimoStatus") or {}
             sit = st.get("descricaoSituacao") or st.get("descricaoTramitacao") or ""
@@ -183,6 +186,8 @@ def main():
     # --- janela de atividade e métricas --------------------------------------------
     hoje = date.today()
     index, medidas = [], {}
+    # "Exercício completo" é 1 ano; no começo da legislatura, metade do tempo decorrido.
+    dias_minimos = min(365, (hoje - to_date(INICIO_LEG)).days // 2)
     for did, d in deps.items():
         datas = pres_datas.get(did, []) + [vot[v]["data"] for v in votos.get(did, {}) if v in vot]
         if not [x for x in datas if x >= INICIO_LEG]:
@@ -232,9 +237,9 @@ def main():
         cota_mensal = round(total_cota / meses_ativos, 2) if meses_ativos else None
 
         aviso = []
-        if dias and dias < 365:
-            aviso.append("Menos de 1 ano de atividade registrada (provável suplente ou exercício parcial).")
-        if ini and ini > "2023-03-15":
+        if dias and dias < dias_minimos:
+            aviso.append("Pouco tempo de atividade registrada (provável suplente ou exercício parcial).")
+        if ini and ini > f"{INICIO_LEG[:4]}-03-15":
             aviso.append(f"Primeira atividade registrada em {ini}: mandato iniciado após o começo da legislatura.")
 
         m = {
@@ -274,8 +279,8 @@ def main():
         with open(OUT / "deputados" / f"{did}.json", "w", encoding="utf-8") as f:
             json.dump(detalhe, f, ensure_ascii=False, separators=(",", ":"))
 
-    # --- medianas (apenas quem tem >= 1 ano de atividade) ---------------------------
-    base = [m for m in medidas.values() if m["dias"] >= 365]
+    # --- medianas (apenas quem tem exercício de ao menos dias_minimos) ---------------------------
+    base = [m for m in medidas.values() if m["dias"] >= dias_minimos]
     campos = ["participacao_votos", "presenca_plenario", "alinhamento_governo", "alinhamento_partido",
               "projetos_peso", "projetos_peso_por_ano", "leis", "proposicoes_total", "cota_total", "cota_mensal",
               "presencas_comissoes_outros"]
@@ -478,34 +483,42 @@ def main():
          "arg_sim": "Protege startups, lojistas, criadores e consumidores brasileiros contra o abuso de monopólio de poucas plataformas globais.",
          "arg_nao": "Opositores argumentam que regras preventivas rígidas podem travar a inovação tecnológica, encarecer serviços digitais gratuitos e afastar investimentos das empresas de tecnologia."},
     ]
-    for p in PAUTAS:
-        v = vot[p["idVotacao"]]  # pelo ID: a posição na lista muda
-        p["idx"] = vidx[v["id"]]
-        root_pid = int(v["id"].split("-")[0]) if v["id"].split("-")[0].isdigit() else None
-        p["idProp"] = v["idProposicao"] or root_pid
-        p["data"] = v["data"]
-        p["gov"] = orient_gov.get(v["id"])
-        s = sum(1 for d_id in deps if votos[d_id].get(v["id"]) == "S")
-        n = sum(1 for d_id in deps if votos[d_id].get(v["id"]) == "N")
-        p["placar"] = [s, n]
-
-    matriz_deps = []
-    for d in sorted(index, key=lambda x: x["nome"]):
-        did = d["id"]
-        mv = votos.get(did, {})
-        seq = "".join(mv.get(p["idVotacao"], ".") for p in PAUTAS)
-        matriz_deps.append([did, seq])
-
     def dump(name, obj):
         with open(OUT / name, "w", encoding="utf-8") as f:
             json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
 
-    dump("afinidade.json", {"pautas": PAUTAS, "niveis": {"rapido": 5, "medio": 12, "completo": len(PAUTAS)}, "votos": matriz_deps})
+    # As pautas do teste são votações da 57ª: nas seguintes, o afinidade.json salvo
+    # continua valendo (o site compara só com quem segue no mandato).
+    if LEG == 57:
+        for p in PAUTAS:
+            v = vot[p["idVotacao"]]  # pelo ID: a posição na lista muda
+            p["idx"] = vidx[v["id"]]
+            root_pid = int(v["id"].split("-")[0]) if v["id"].split("-")[0].isdigit() else None
+            p["idProp"] = v["idProposicao"] or root_pid
+            p["data"] = v["data"]
+            p["gov"] = orient_gov.get(v["id"])
+            s = sum(1 for d_id in deps if votos[d_id].get(v["id"]) == "S")
+            n = sum(1 for d_id in deps if votos[d_id].get(v["id"]) == "N")
+            p["placar"] = [s, n]
+
+        matriz_deps = []
+        for d in sorted(index, key=lambda x: x["nome"]):
+            did = d["id"]
+            mv = votos.get(did, {})
+            seq = "".join(mv.get(p["idVotacao"], ".") for p in PAUTAS)
+            matriz_deps.append([did, seq])
+        dump("afinidade.json", {"pautas": PAUTAS, "niveis": {"rapido": 5, "medio": 12, "completo": len(PAUTAS)}, "votos": matriz_deps})
+
     dump("deputados.json", sorted(index, key=lambda x: x["nome"]))
     dump("medianas.json", medianas)
     dump("votacoes.json", votacoes_out)
-    dump("meta.json", {"gerado_em": hoje.isoformat(), "legislatura": 57, "anos": YEARS,
+    dump("meta.json", {"gerado_em": hoje.isoformat(), "legislatura": LEG, "anos": YEARS,
+                       "inicio": INICIO_LEG, "dias_minimos": dias_minimos,
+                       "votacoes": len(votacoes_out),
                        "fontes": "dadosabertos.camara.leg.br; camara.leg.br/cotas"})
+    for antigo in (OUT / "deputados").glob("*.json"):  # quem saiu na virada
+        if int(antigo.stem) not in deps:
+            antigo.unlink()
     materias.gerar()
     print("ok:", len(index), "deputados;", "medianas:", medianas)
 

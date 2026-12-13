@@ -3,9 +3,10 @@ import sys, json, urllib.request, zipfile
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 
+from legislatura import LEG, YEARS, HOJE
+
 RAW = Path(__file__).resolve().parent.parent / "data" / "raw"
 B = "https://dadosabertos.camara.leg.br/arquivos"
-YEARS = [2023, 2024, 2025, 2026]  # legislatura 57 (2023-2027)
 
 def files():
     out = []
@@ -38,19 +39,23 @@ def get(item):
             return f"baixado {name}"
         except Exception as e:
             last = e
+            # Na virada do ano a Câmara ainda não publicou os arquivos novos.
+            if getattr(e, "code", None) == 404 and f"-{HOJE.year}." in name:
+                tmp.unlink(missing_ok=True)
+                return f"ainda não publicado {name}"
     tmp.unlink(missing_ok=True)
     return f"ERRO {name}: {last}"
 
 def fetch_deputados():
-    """Lista paginada dos deputados da legislatura 57, sobrescrevendo pelo status mais recente."""
+    """Lista paginada dos deputados da legislatura, sobrescrevendo pelo status mais recente."""
     dest = RAW / "deputados.json"
     if dest.exists():
         return "ok(cache) deputados.json"
     seen = {}
-    # 1) Histórico completo da legislatura 57 (sobrescreve registros repetidos pelo mais recente)
+    # 1) Histórico completo da legislatura (sobrescreve registros repetidos pelo mais recente)
     page = 1
     while True:
-        url = f"https://dadosabertos.camara.leg.br/api/v2/deputados?idLegislatura=57&itens=100&pagina={page}&ordem=ASC&ordenarPor=id&formato=json"
+        url = f"https://dadosabertos.camara.leg.br/api/v2/deputados?idLegislatura={LEG}&itens=100&pagina={page}&ordem=ASC&ordenarPor=id&formato=json"
         req = urllib.request.Request(url, headers={"User-Agent": "quadro-politico/1.0"})
         with urllib.request.urlopen(req, timeout=60) as r:
             dados = json.load(r)["dados"]
@@ -71,7 +76,9 @@ def fetch_deputados():
         if not dados:
             break
         for d in dados:
-            seen[d["id"]] = d
+            # Entre fevereiro e maio da virada, quem está em exercício já é da legislatura seguinte.
+            if d["idLegislatura"] == LEG:
+                seen[d["id"]] = d
         if len(dados) < 100:
             break
         page += 1
@@ -82,5 +89,9 @@ if __name__ == "__main__":
     RAW.mkdir(parents=True, exist_ok=True)
     print(fetch_deputados())
     with ThreadPoolExecutor(4) as ex:
+        erros = 0
         for msg in ex.map(get, files()):
+            erros += msg.startswith("ERRO")
             print(msg, flush=True)
+    if erros:  # não publicar dados pela metade
+        sys.exit(f"{erros} arquivo(s) falharam")
