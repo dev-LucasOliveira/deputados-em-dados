@@ -1330,6 +1330,74 @@ async function deputadoAusente(id) {
   );
 }
 
+// ---------- Resumo do perfil em perguntas ----------
+// "Perto do comum" = até `folga` de distância da mediana da Câmara.
+function faixa(valor, comum, folga) {
+  if (valor == null || comum == null) return null;
+  return valor > comum + folga ? "Acima do comum" : valor < comum - folga ? "Abaixo do comum" : "Perto do comum";
+}
+
+const de100 = (n) => `${Math.round(n)} de cada 100`;
+
+function ladoDoGoverno(a) {
+  if (a >= 80) return "Quase sempre com o governo.";
+  if (a >= 60) return "Mais com o governo do que contra.";
+  if (a > 40) return "Dividido: ora com o governo, ora contra.";
+  if (a > 20) return "Mais contra o governo do que a favor.";
+  return "Quase sempre contra o governo.";
+}
+
+function comecoDaEmenta(ementa) {
+  const t = (ementa || "").replace(/^[\s\S]*NOVA EMENTA:/i, "").replace(/\s+/g, " ").trim();
+  return t.length <= 110 ? t : `${t.slice(0, 110).replace(/\s+\S*$/, "")}…`;
+}
+
+function blocoPergunta(pergunta, resposta, ...detalhes) {
+  return h("section", { class: "pergunta" }, h("h2", {}, pergunta), h("p", { class: "pergunta-resposta" }, resposta), ...detalhes);
+}
+
+function perguntasDoPerfil(d, verGastos) {
+  const m = d.m;
+  const linha = (...t) => h("p", {}, ...t);
+
+  const comparecimento = faixa(m.participacao_votos, medianas.participacao_votos, 5);
+  const aparece = blocoPergunta(
+    "Aparece para votar?",
+    m.participacao_votos == null ? "Ficou pouco tempo em exercício para medir." : `Votou em ${de100(m.participacao_votos)} votações.`,
+    comparecimento && linha(`${comparecimento}, que é ${Math.round(medianas.participacao_votos)}.`),
+    m.presenca_plenario != null && linha(`Registrou presença em ${de100(m.presenca_plenario)} sessões do Plenário (o comum: ${Math.round(medianas.presenca_plenario)}).`)
+  );
+
+  const lado = blocoPergunta(
+    "De que lado vota?",
+    m.alinhamento_governo == null ? "Há poucos votos para dizer." : ladoDoGoverno(m.alinhamento_governo),
+    m.alinhamento_governo != null && linha(`Votou como o governo orientou em ${de100(m.alinhamento_governo)} vezes.`),
+    m.alinhamento_partido != null && m.alinhamento_partido < 80 && linha(`Diverge do próprio partido mais que o comum: seguiu a orientação em ${de100(m.alinhamento_partido)} vezes.`)
+  );
+
+  const temas = d.temas.slice(0, 3).map(([t]) => t);
+  const leis = d.proposicoes.filter((p) => p.lei && p.principal).slice(0, 2);
+  const trabalho = blocoPergunta(
+    "Pelo que trabalha?",
+    temas.length ? `Temas mais frequentes: ${temas.join("; ")}.` : "Sem temas registrados nos projetos.",
+    linha(`Assinou ${fmtInt(m.projetos_peso)} projetos de lei ou de mudança na Constituição, como autor ou coautor (o comum: ${fmtInt(medianas.projetos_peso)}).`),
+    linha(`É primeiro autor de ${fmtInt(m.leis_principal)} ${m.leis_principal === 1 ? "lei" : "leis"} e assinou junto outras ${fmtInt(m.leis_coautor)}.`),
+    leis.length > 0 &&
+      h("ul", {}, leis.map((p) => h("li", {}, h("a", { class: "table-link", href: p.url || fichaProp(p.id), target: "_blank", rel: "noopener" }, `${p.tipo} ${p.numero}/${p.ano}`), `: ${comecoDaEmenta(p.ementa)}`)))
+  );
+
+  const gasto = faixa(m.cota_mensal, medianas.cota_mensal, medianas.cota_mensal * 0.15);
+  const custo = blocoPergunta(
+    "Quanto gasta?",
+    m.cota_mensal == null ? "Ficou pouco tempo em exercício para calcular a média." : `${fmtBRL(m.cota_mensal)} por mês de cota parlamentar.`,
+    gasto && linha(`${gasto}, que é ${fmtBRL(medianas.cota_mensal)}. O limite muda de um estado para outro.`),
+    linha("A cota paga despesas do mandato. Salário e equipe não entram nessa conta."),
+    h("button", { type: "button", class: "btn-outline btn-sm", onclick: verGastos }, "Ver em que gastou")
+  );
+
+  return h("div", { class: "perguntas" }, aparece, lado, trabalho, custo);
+}
+
 // ============================================================================
 // PÁGINA 3: PERFIL DO DEPUTADO (#/deputado/:id)
 // ============================================================================
@@ -1337,15 +1405,6 @@ async function paginaDeputado(id) {
   await carregarBase();
   if (!porId.has(Number(id))) return deputadoAusente(id);
   const [d, vots] = await Promise.all([getJSON(`data/deputados/${id}.json`), getJSON("data/votacoes.json")]);
-
-  const medidas = [
-    d.m.presenca_plenario != null && `registrou presença em ${fmtPct(d.m.presenca_plenario)} das sessões deliberativas`,
-    d.m.participacao_votos != null && `participou de ${fmtPct(d.m.participacao_votos)} das votações nominais`,
-    `apresentou ${fmtInt(d.m.projetos_peso)} projetos de peso`,
-    d.m.alinhamento_governo != null && `votou alinhado ao Governo em ${fmtPct(d.m.alinhamento_governo)} das vezes`,
-  ].filter(Boolean).join(", ");
-  const semDados = d.m.participacao_votos == null ? "Tempo em exercício curto demais para medir presença e participação. " : "";
-  const fraseResumo = `${semDados}${semDados ? "No período, " : "Em exercício, "}${medidas}. É primeiro autor de ${fmtInt(d.m.leis_principal)} ${d.m.leis_principal === 1 ? "lei" : "leis"} e assinou junto outras ${fmtInt(d.m.leis_coautor)}.`;
 
   const painel = h("div", { role: "tabpanel" });
   const barraAbas = h("div", { class: "tabs-bar", role: "tablist" });
@@ -1358,9 +1417,14 @@ async function paginaDeputado(id) {
       h(
         "div",
         {},
+        perguntasDoPerfil(d, () => ativarAba("gastos")),
         h("h2", { class: "pt-sub" }, "Últimos votos"),
         secaoVotosDe(dep, d.votos, vots, { resumo: true, verTodas: () => ativarAba("votos") }),
         h(
+          "details",
+          { class: "todos-numeros" },
+          h("summary", {}, "Ver todos os números"),
+          h(
           "div",
           { class: "kpi-grid" },
           METRICAS.map((m) =>
@@ -1390,6 +1454,7 @@ async function paginaDeputado(id) {
                 linhas: d.temas.map(([t, n]) => [t, fmtInt(n)]),
               })
             : h("div", {})
+        )
         )
       ),
     proposicoes: () => renderAbaProposicoes(d),
@@ -1438,7 +1503,6 @@ async function paginaDeputado(id) {
       h(
         "div",
         {},
-        h("p", { class: "profile-summary-sentence" }, fraseResumo),
         h(
           "div",
           { style: "display:flex; flex-wrap:wrap; gap:0.65rem;" },
