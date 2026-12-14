@@ -834,6 +834,15 @@ button {
   white-space: nowrap;
 }
 
+/* No celular o número e a explicação não cabem ao lado do nome: vão para a linha de baixo. */
+@media (max-width: 639px) {
+  .rank-val {
+    grid-column: 2 / -1;
+    text-align: start;
+    white-space: normal;
+  }
+}
+
 .rank-val strong {
   font-family: var(--font-serif);
   font-weight: 400;
