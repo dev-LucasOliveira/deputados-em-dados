@@ -123,6 +123,7 @@ const RANKING_COTA_REAIS = {
 
 // Comparações usam o % do limite do estado; sem ele, o valor em reais.
 const chaveCota = () => (medianas.cota_teto_pct != null ? "cota_teto_pct" : "cota_mensal");
+const fraseCota = (qual) => (chaveCota() === "cota_teto_pct" ? `usou a ${qual} parte do limite da cota do seu estado` : `teve a ${qual} média mensal de gasto da cota`);
 const textoCota = (m) => (m.cota_teto_pct != null ? `${fmtPct(m.cota_teto_pct)} do limite (${fmtBRL(m.cota_mensal)}/mês)` : `${fmtBRL(m.cota_mensal)}/mês`);
 
 const GRUPOS = {
@@ -2092,14 +2093,14 @@ async function paginaJogos(params) {
       id: "duelo",
       kicker: "Jogo 03 · Frente a frente",
       titulo: "Duelo de Trabalho",
-      desc: "Dois deputados reais frente a frente: adivinhe quem é primeiro autor de mais leis, teve maior presença ou menor gasto mensal.",
+      desc: "Dois deputados reais frente a frente: adivinhe quem é primeiro autor de mais leis, teve maior presença ou usou menos da cota.",
       render: () => jogoDueloTrabalho(),
     },
     {
       id: "plenario",
       kicker: "Jogo 04 · Pulsação da Câmara",
       titulo: "Como o Plenário votou?",
-      desc: "Veja uma pauta importante da legislatura e tente acertar se foi aprovada com folga, dividida ou rejeitada.",
+      desc: "Veja uma pauta importante da legislatura e tente acertar qual foi a parcela de votos Sim.",
       render: () => jogoComoPlenarioVotou(),
     },
     {
@@ -2161,7 +2162,7 @@ function jogoPainel10(params) {
 
   const TEMAS_PAINEL = [
     { id: "leis", tipo: "metrica", rot: "Leis como 1º autor", titulo: "DE QUANTAS LEIS CADA UM É O PRIMEIRO AUTOR?", sub: "Propostas que viraram lei em que o deputado assina primeiro. Ao revelar, aparecem também as que só assinou junto.", val: (d) => d.m.leis_principal, fmt: (v, d) => `${fmtInt(v)} ${v === 1 ? "LEI" : "LEIS"} (+${fmtInt(d.m.leis_coautor)} JUNTO)` },
-    { id: "cota_mensal", tipo: "metrica", rot: "Uso da cota", titulo: "QUANTO DO LIMITE DA COTA ELES USAM?", sub: "Parte usada do limite do estado de cada um, nos dias em exercício.", val: (d) => d.m[chaveCota()], fmt: (v) => (chaveCota() === "cota_teto_pct" ? fmtPct(v) : fmtBRL(v)) },
+    { id: "cota_mensal", tipo: "metrica", rot: "Uso da cota", titulo: chaveCota() === "cota_teto_pct" ? "QUANTO DO LIMITE DA COTA ELES USAM?" : "QUANTO GASTAM DA COTA POR MÊS?", sub: chaveCota() === "cota_teto_pct" ? "Parte usada do limite do estado de cada um, nos dias em exercício." : "Média mensal da Cota Parlamentar, nos meses em exercício.", val: (d) => d.m[chaveCota()], fmt: (v) => (chaveCota() === "cota_teto_pct" ? fmtPct(v) : fmtBRL(v)) },
     { id: "presenca", tipo: "metrica", rot: "Presença no Plenário", titulo: "QUAL A PRESENÇA DELES NAS SESSÕES?", sub: "% de sessões deliberativas do Plenário com presença registrada.", val: (d) => d.m.presenca_plenario, fmt: (v) => fmtPct(v) },
     { id: "projetos", tipo: "metrica", rot: "Projetos de peso", titulo: "QUANTOS PROJETOS DE PESO APRESENTARAM?", sub: `Soma de PL, PLP e PEC apresentados desde ${anoInicio()}.`, val: (d) => d.m.projetos_peso, fmt: (v) => `${fmtInt(v)} PROJ.` },
     { id: "votos", tipo: "metrica", rot: "Participação em votações", titulo: "EM QUANTOS % DAS VOTAÇÕES ELES VOTARAM?", sub: "Taxa de registro em votações nominais do Plenário.", val: (d) => d.m.participacao_votos, fmt: (v) => fmtPct(v) },
@@ -2230,27 +2231,28 @@ function jogoPainel10(params) {
         : TEMAS_PAINEL.find((t) => t.id === temaId) || TEMAS_PAINEL[0];
 
     let base = ativos.filter((d) => d.m.dias >= minDias(700) && tema.val(d) != null);
-    if (filtroUf) {
-      const pUf = base.filter((d) => d.siglaUf === filtroUf);
-      if (pUf.length >= 10) base = pUf;
-    }
-    if (filtroPart) {
-      const pPt = base.filter((d) => d.siglaPartido === filtroPart);
-      if (pPt.length >= 10) base = pPt;
-    }
+    if (filtroUf) base = base.filter((d) => d.siglaUf === filtroUf);
+    if (filtroPart) base = base.filter((d) => d.siglaPartido === filtroPart);
 
     const embaralhados = base
       .map((d) => ({ d, r: rng() }))
       .sort((a, b) => a.r - b.r)
       .slice(0, 10)
       .map((x) => x.d);
+    const n = embaralhados.length;
+    if (!n) {
+      palco.classList.remove("is-studio");
+      modoEstudio = false;
+      palco.replaceChildren(h("p", { style: "margin:0; text-align:center;" }, "Nenhum deputado com este filtro. Escolha outro estado, partido ou pergunta."));
+      return;
+    }
 
     let maxVal = -Infinity;
     if (tema.tipo === "metrica") {
       maxVal = Math.max(...embaralhados.map((d) => tema.val(d)));
     }
 
-    const revelados = new Array(10).fill(false);
+    const revelados = new Array(n).fill(false);
     let proximoIdx = 0;
     const btnProx = h("button", { type: "button", class: "btn-accent-bright" });
     const btnCopia = h("button", { type: "button", class: "btn-dark-ghost" }, "Copiar link desta rodada");
@@ -2291,7 +2293,7 @@ function jogoPainel10(params) {
 
     function atualizarToolbar() {
       const faltam = revelados.filter((x) => !x).length;
-      btnProx.textContent = faltam ? `Revelar próximo (${10 - faltam + 1}/10)` : "Todos os 10 revelados ✓";
+      btnProx.textContent = faltam ? `Revelar próximo (${n - faltam + 1}/${n})` : `Todos os ${n} revelados ✓`;
       btnProx.disabled = faltam === 0;
       btnEstudio.textContent = modoEstudio ? "✕ Sair do Modo Estúdio" : "Modo Estúdio (Tela Limpa)";
     }
@@ -2303,12 +2305,12 @@ function jogoPainel10(params) {
       item.cardBtn.classList.add("is-revealed");
       if (item.isTop) item.cardBtn.classList.add("is-winner");
       item.ansEl.textContent = item.ansTxt;
-      while (proximoIdx < 10 && revelados[proximoIdx]) proximoIdx++;
+      while (proximoIdx < n && revelados[proximoIdx]) proximoIdx++;
       atualizarToolbar();
     }
 
     btnProx.onclick = () => {
-      if (proximoIdx < 10) revelarCard(proximoIdx);
+      if (proximoIdx < n) revelarCard(proximoIdx);
     };
 
     const btnTudo = h(
@@ -2378,7 +2380,8 @@ function jogoPainel10(params) {
         { class: "board10-header" },
         h("p", { class: "mono-kicker on-dark", style: "margin-bottom:0.35rem;" }, `Quadro Político · Desafio #${seed}`),
         h("h3", { class: "board10-question" }, tema.titulo),
-        h("p", { style: "margin:0; font-size:0.84rem; color:#9BA2A8;" }, tema.sub)
+        h("p", { style: "margin:0; font-size:0.84rem; color:#9BA2A8;" }, tema.sub),
+        n < 10 && h("p", { style: "margin:0.35rem 0 0; font-size:0.84rem; color:#9BA2A8;" }, `Só ${n} ${n === 1 ? "deputado" : "deputados"} com este filtro.`)
       ),
       grid,
       h("div", { class: "board10-toolbar" }, btnProx, btnTudo, btnReset, btnNova, btnEstudio, btnCopia)
@@ -2550,11 +2553,11 @@ function jogoTriviaInfinita() {
         const acaoTxt = caso.votoDep === "S" ? "VOTOU SIM (A FAVOR)" : "VOTOU NÃO (CONTRA)";
         const maioriaTxt = caso.maioral === "S" ? "Sim" : "Não";
         return {
-          cat: "Polêmica · Furou a bolha",
-          p: `Em "${caso.pauta.titulo}" (${caso.pauta.cod}), qual destes 4 foi na contramão e ${acaoTxt}?`,
+          cat: "Diferente do próprio partido",
+          p: `Em "${caso.pauta.titulo}" (${caso.pauta.cod}), qual destes 4 ${acaoTxt}, diferente da maioria do próprio partido?`,
           op: formatar4Nomes(grupo),
           c: grupo.indexOf(caso.dep),
-          exp: `${caso.dep.nome} (${caso.dep.siglaPartido}) ${acaoTxt}, contrariando ${caso.pctMaioria}% do próprio partido (que votou ${maioriaTxt}).`,
+          exp: `${caso.dep.nome} (${caso.dep.siglaPartido}) ${acaoTxt}, enquanto ${caso.pctMaioria}% do próprio partido votou ${maioriaTxt}.`,
         };
       }
     }
@@ -2602,11 +2605,11 @@ function jogoTriviaInfinita() {
           const alvo = iguais[Math.floor(Math.random() * iguais.length)];
           const opPautas = embaralhar([alvo.p, ...embaralhar(difs).slice(0, 3)]);
           return {
-            cat: "Aliança Improvável",
+            cat: "Mesmo voto",
             p: `Em qual destas 4 pautas ${esq.nome} (${esq.siglaPartido}) e ${dir.nome} (${dir.siglaPartido}) votaram DO MESMO LADO?`,
             op: opPautas.map((p) => `${p.titulo} (${p.cod})`),
             c: opPautas.indexOf(alvo.p),
-            exp: `Surpresa: ambos votaram ${alvo.voto} em "${alvo.p.titulo}" (${alvo.p.cod}). Nas outras três votações, eles ficaram em lados opostos.`,
+            exp: `Ambos votaram ${alvo.voto} em "${alvo.p.titulo}" (${alvo.p.cod}). Nas outras três votações, eles ficaram em lados opostos.`,
           };
         }
       }
@@ -2630,8 +2633,8 @@ function jogoTriviaInfinita() {
           const alvo = difs[Math.floor(Math.random() * difs.length)];
           const opPautas = embaralhar([alvo.p, ...embaralhar(igs).slice(0, 3)]);
           return {
-            cat: "Fogo Amigo · Divergência",
-            p: `${a.nome} (${a.siglaPartido}) e ${b.nome} (${b.siglaPartido}) costumam votar juntos, mas DIVERGIRAM em qual destas pautas?`,
+            cat: "Votos diferentes",
+            p: `${a.nome} (${a.siglaPartido}) e ${b.nome} (${b.siglaPartido}) votaram DIFERENTE em qual destas pautas?`,
             op: opPautas.map((p) => `${p.titulo} (${p.cod})`),
             c: opPautas.indexOf(alvo.p),
             exp: `Em "${alvo.p.titulo}", ${a.nome} votou ${alvo.vA} e ${b.nome} votou ${alvo.vB}. Nas outras três, votaram igual.`,
@@ -2660,11 +2663,11 @@ function jogoTriviaInfinita() {
     // 5: Oposição votando junto com o Governo Lula
     if (fmt === 5) {
       const grupo = embaralhar(todosAtivos.filter((d) => DIREITA_PART.has(d.siglaPartido) && d.m.alinhamento_governo != null)).slice(0, 4);
-      if (grupo.length === 4) {
-        const maisGov = grupo.slice().sort((a, b) => b.m.alinhamento_governo - a.m.alinhamento_governo)[0];
+      const [maisGov, segundo] = grupo.slice().sort((a, b) => b.m.alinhamento_governo - a.m.alinhamento_governo);
+      if (grupo.length === 4 && fmtPct(maisGov.m.alinhamento_governo) !== fmtPct(segundo.m.alinhamento_governo)) {
         return {
-          cat: "Contraste · Governo vs. Oposição",
-          p: `Entre estes 4 deputados de partidos fora da base, qual votou MAIS vezes junto com a orientação do Governo Lula?`,
+          cat: "Votos com o Governo",
+          p: `Entre estes 4 deputados, qual votou MAIS vezes junto com a orientação do Governo Lula?`,
           op: formatar4Nomes(grupo),
           c: grupo.indexOf(maisGov),
           exp: `${maisGov.nome} (${maisGov.siglaPartido}) votou com o Governo em ${fmtPct(maisGov.m.alinhamento_governo)} das vezes. Comparativo: ${grupo.map((x) => `${x.nome}: ${fmtPct(x.m.alinhamento_governo)}`).join(" · ")}.`,
@@ -2675,11 +2678,11 @@ function jogoTriviaInfinita() {
     // 6: Base/Esquerda divergindo do Governo Lula
     if (fmt === 6) {
       const grupo = embaralhar(todosAtivos.filter((d) => ESQUERDA_PART.has(d.siglaPartido) && d.m.alinhamento_governo != null)).slice(0, 4);
-      if (grupo.length === 4) {
-        const menosGov = grupo.slice().sort((a, b) => a.m.alinhamento_governo - b.m.alinhamento_governo)[0];
+      const [menosGov, segundo] = grupo.slice().sort((a, b) => a.m.alinhamento_governo - b.m.alinhamento_governo);
+      if (grupo.length === 4 && fmtPct(menosGov.m.alinhamento_governo) !== fmtPct(segundo.m.alinhamento_governo)) {
         return {
-          cat: "Contraste · Base vs. Governo",
-          p: `Entre estes 4 nomes da esquerda/centro-esquerda, qual mais DIVERGIU das orientações do Governo no Plenário?`,
+          cat: "Votos diferentes do Governo",
+          p: `Entre estes 4 deputados, qual mais DIVERGIU das orientações do Governo no Plenário?`,
           op: formatar4Nomes(grupo),
           c: grupo.indexOf(menosGov),
           exp: `${menosGov.nome} (${menosGov.siglaPartido}) seguiu o Governo em ${fmtPct(menosGov.m.alinhamento_governo)} das vezes — menor taxa do grupo (${grupo.map((x) => `${x.nome}: ${fmtPct(x.m.alinhamento_governo)}`).join(" · ")}).`,
@@ -2690,18 +2693,19 @@ function jogoTriviaInfinita() {
     // 7..14 (sem o 11): Métricas gerais comparadas entre 4 deputados sorteados (Maior gasto, Menor gasto, Mais faltas votação, Mais faltas sessão, Mais projetos/ano, Mais leis, Zero leis)
     if (fmt === 7 || fmt === 8 || fmt === 9 || fmt === 10 || fmt === 12 || fmt === 13 || fmt === 14) {
       const specs = {
-        7: { cat: "Dinheiro Público · Cota", k: chaveCota(), maior: true, p: "Entre estes 4 deputados, quem usou a MAIOR parte do limite da cota do seu estado?", fmt: (d) => textoCota(d.m) },
-        8: { cat: "Economia · Cota", k: chaveCota(), maior: false, p: "Entre estes 4 deputados, quem usou a MENOR parte do limite da cota do seu estado?", fmt: (d) => textoCota(d.m) },
+        7: { cat: "Cota", k: chaveCota(), maior: true, p: `Entre estes 4 deputados, quem ${fraseCota("MAIOR")}?`, fmt: (d) => textoCota(d.m) },
+        8: { cat: "Cota", k: chaveCota(), maior: false, p: `Entre estes 4 deputados, quem ${fraseCota("MENOR")}?`, fmt: (d) => textoCota(d.m) },
         9: { cat: "Participação · Votações", k: "participacao_votos", maior: false, p: "Entre estes 4 deputados, quem participou de MENOS votações nominais enquanto estava em exercício?", fmt: (d) => `${fmtPct(d.m.participacao_votos)} de participação` },
         10: { cat: "Presença · Sessões", k: "presenca_plenario", maior: false, p: "Qual destes 4 parlamentares teve a MENOR presença nas sessões deliberativas do Plenário?", fmt: (d) => `${fmtPct(d.m.presenca_plenario)} de presença` },
         12: { cat: "Produção · Ritmo Anual", k: "projetos_peso_por_ano", maior: true, p: "Qual destes 4 deputados apresentou MAIS projetos de peso por ano de mandato?", fmt: (d) => `${fmtDec(d.m.projetos_peso_por_ano)}/ano` },
-        13: { cat: "Entrega Real · Leis", k: "leis_principal", maior: true, p: "Entre estes 4 deputados, quem é primeiro autor de MAIS leis?", fmt: (d) => textoLeis(d) },
-        14: { cat: "Discurso vs. Entrega", k: "leis_principal", maior: false, p: "Qual destes 4 deputados é primeiro autor de MENOS leis nesta legislatura?", fmt: (d) => `${textoLeis(d)} (${fmtInt(d.m.projetos_peso)} proj.)` },
+        13: { cat: "Leis", k: "leis_principal", maior: true, p: "Entre estes 4 deputados, quem é primeiro autor de MAIS leis?", fmt: (d) => textoLeis(d) },
+        14: { cat: "Leis", k: "leis_principal", maior: false, p: "Qual destes 4 deputados é primeiro autor de MENOS leis nesta legislatura?", fmt: (d) => `${textoLeis(d)} (${fmtInt(d.m.projetos_peso)} proj.)` },
       }[fmt];
 
       const grupo = embaralhar(todosAtivos.filter((d) => d.m[specs.k] != null)).slice(0, 4);
       const ord = grupo.slice().sort((a, b) => (specs.maior ? b.m[specs.k] - a.m[specs.k] : a.m[specs.k] - b.m[specs.k]));
-      if (ord[0].m[specs.k] !== ord[1].m[specs.k]) {
+      // Compara com o arredondamento da tela: 80,02% e 80,04% aparecem iguais.
+      if (fmtDec(ord[0].m[specs.k]) !== fmtDec(ord[1].m[specs.k])) {
         return {
           cat: specs.cat,
           p: specs.p,
@@ -2843,11 +2847,11 @@ function jogoTriviaInfinita() {
       const ops = embaralhar([alvo.siglaPartido, ...outrosPartidos]);
       return {
         cat: "Deputados Reais",
-        p: `A qual partido político pertence o(a) deputado(a) ${alvo.nome} (${alvo.siglaUf})?`,
+        p: `Qual é o partido de ${alvo.nome} (${alvo.siglaUf}) nos registros da Câmara?`,
         op: ops,
         c: ops.indexOf(alvo.siglaPartido),
         dep: alvo,
-        exp: `${alvo.nome} exerce mandato pelo ${alvo.siglaPartido} (${alvo.siglaUf}), com ${fmtPct(alvo.m.presenca_plenario)} de presença em Plenário e ${fmtInt(alvo.m.projetos_peso)} projetos de peso.`,
+        exp: `Nos registros da Câmara, ${alvo.nome} aparece no ${alvo.siglaPartido} (${alvo.siglaUf}), com ${fmtPct(alvo.m.presenca_plenario)} de presença em Plenário e ${fmtInt(alvo.m.projetos_peso)} projetos de peso.`,
       };
     }
 
@@ -2855,14 +2859,14 @@ function jogoTriviaInfinita() {
       const criterios = [
         { k: "leis_principal", maior: true, txt: "é primeiro autor de MAIS leis", fmt: (d) => textoLeis(d) },
         { k: "presenca_plenario", maior: true, txt: "registrou a MAIOR presença no Plenário", fmt: (d) => fmtPct(d.m.presenca_plenario) },
-        { k: chaveCota(), maior: false, txt: "usou a MENOR parte do limite da cota do seu estado", fmt: (d) => textoCota(d.m) },
+        { k: chaveCota(), maior: false, txt: fraseCota("MENOR"), fmt: (d) => textoCota(d.m) },
         { k: "projetos_peso", maior: true, txt: "apresentou MAIS projetos de peso (PL, PLP, PEC)", fmt: (d) => `${fmtInt(d.m.projetos_peso)} projetos` },
       ];
       const crit = criterios[Math.floor(Math.random() * criterios.length)];
       const grupo = embaralhar(pool.filter((d) => d.m[crit.k] != null)).slice(0, 4);
       const [vencedor, segundo] = grupo.slice().sort((a, b) => (crit.maior ? b.m[crit.k] - a.m[crit.k] : a.m[crit.k] - b.m[crit.k]));
       // Empate (comum em leis: muitos têm zero) não tem uma resposta certa.
-      if (vencedor.m[crit.k] === segundo.m[crit.k]) return gerarPerguntaDeputado();
+      if (fmtDec(vencedor.m[crit.k]) === fmtDec(segundo.m[crit.k])) return gerarPerguntaDeputado();
       return {
         cat: "Deputados Reais",
         p: `Entre estes quatro deputados, quem ${crit.txt}?`,
@@ -2897,11 +2901,11 @@ function jogoTriviaInfinita() {
     const ops = embaralhar([alvo.siglaUf, ...ufs]);
     return {
       cat: "Deputados Reais",
-      p: `Qual estado brasileiro o(a) deputado(a) ${alvo.nome} (${alvo.siglaPartido}) representa na Câmara?`,
+      p: `Por qual estado ${alvo.nome} (${alvo.siglaPartido}) se elegeu para a Câmara?`,
       op: ops,
       c: ops.indexOf(alvo.siglaUf),
       dep: alvo,
-      exp: `${alvo.nome} representa ${alvo.siglaUf} pelo ${alvo.siglaPartido}, tendo participado de ${fmtPct(alvo.m.participacao_votos)} das votações nominais.`,
+      exp: `${alvo.nome}: ${alvo.siglaUf}, ${alvo.siglaPartido}. Participou de ${fmtPct(alvo.m.participacao_votos)} das votações nominais enquanto em exercício.`,
     };
   }
 
@@ -3039,7 +3043,7 @@ function jogoDueloTrabalho() {
     { rot: "Quem é primeiro autor de mais LEIS nesta legislatura?", k: "leis_principal", maiorVence: true, fmt: (v, d) => textoLeis(d) },
     { rot: "Quem registrou MAIOR presença em sessões deliberativas do Plenário?", k: "presenca_plenario", maiorVence: true, fmt: fmtPct },
     { rot: "Quem apresentou MAIS projetos de peso (PL, PLP e PEC)?", k: "projetos_peso", maiorVence: true, fmt: (v) => `${fmtInt(v)} projetos` },
-    { rot: "Quem usou a MENOR parte do limite da cota do seu estado?", k: chaveCota(), maiorVence: false, fmt: (v, d) => textoCota(d.m) },
+    { rot: `Quem ${fraseCota("MENOR")}?`, k: chaveCota(), maiorVence: false, fmt: (v, d) => textoCota(d.m) },
     { rot: "Quem participou de MAIS votações nominais no Plenário?", k: "participacao_votos", maiorVence: true, fmt: fmtPct },
     { rot: "Quem apresentou mais projetos de peso POR ANO de mandato?", k: "projetos_peso_por_ano", maiorVence: true, fmt: (v) => `${fmtDec(v)}/ano` },
     { rot: "Quem votou mais vezes ALINHADO ao Governo?", k: "alinhamento_governo", maiorVence: true, fmt: fmtPct },
@@ -3069,7 +3073,7 @@ function jogoDueloTrabalho() {
       raiz.replaceChildren(
         h("p", { class: "mono-kicker" }, "Fim do desafio"),
         h("h3", { class: "serif-lg" }, `Você acertou ${pontos} de ${perguntas.length} rodadas`),
-        h("p", { style: "color:var(--ink-soft); margin-block:0.75rem 1.5rem;" }, "Aparência e fama nas redes nem sempre correspondem aos números reais de presença, leis aprovadas e uso da cota."),
+        h("p", { style: "color:var(--ink-soft); margin-block:0.75rem 1.5rem;" }, "Os números de presença, leis e cota vêm dos registros da Câmara. No perfil de cada deputado há mais detalhes."),
         h("button", { type: "button", class: "btn-dark", onclick: () => { perguntas = sortearPerguntas(); rodada = 0; pontos = 0; proxima(); } }, "Jogar novamente com novos deputados")
       );
       return;
@@ -3122,7 +3126,7 @@ function jogoDueloTrabalho() {
         h(
           "div",
           { style: "display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:1rem; padding-block-start:1rem; border-block-start:1px solid var(--line);" },
-          h("p", { style: "margin:0; font-weight:500;" }, acertou ? "✓ Você acertou!" : "✗ Não foi dessa vez.", ` (${a.nome}: ${cfg.fmt(va)} · ${b.nome}: ${cfg.fmt(vb)})`),
+          h("p", { style: "margin:0; font-weight:500;" }, acertou ? "✓ Você acertou!" : "✗ Não foi dessa vez.", ` (${a.nome}: ${cfg.fmt(va, a)} · ${b.nome}: ${cfg.fmt(vb, b)})`),
           h(
             "div",
             { style: "display:flex; gap:0.75rem; align-items:center;" },
@@ -3147,7 +3151,8 @@ function jogoDueloTrabalho() {
 
 // --- Jogo 2: Como o Plenário Votou? ---
 function jogoComoPlenarioVotou() {
-  const pool = afinidade.pautas.slice().sort(() => Math.random() - 0.5).slice(0, 6);
+  const sortearPautas = () => afinidade.pautas.slice().sort(() => Math.random() - 0.5).slice(0, 6);
+  let pool = sortearPautas();
   let i = 0;
   let acertos = 0;
   const raiz = h("div", {});
@@ -3162,7 +3167,7 @@ function jogoComoPlenarioVotou() {
           "div",
           { style: "display:flex; gap:0.75rem; flex-wrap:wrap;" },
           h("a", { class: "btn-dark", href: "#/afinidade?nivel=medio" }, "Fazer Teste de Afinidade →"),
-          h("button", { type: "button", class: "btn-outline", onclick: () => { i = 0; acertos = 0; render(); } }, "Jogar outra vez")
+          h("button", { type: "button", class: "btn-outline", onclick: () => { pool = sortearPautas(); i = 0; acertos = 0; render(); } }, "Jogar outra vez")
         )
       );
       return;
@@ -3172,14 +3177,14 @@ function jogoComoPlenarioVotou() {
     const [sim, nao] = p.placar;
     const tot = sim + nao;
     const pctSim = Math.round((100 * sim) / tot);
-    // Faixas de aprovação para tornar o jogo desafiador (já que votações de texto principal costumam aprovar, perguntamos a divisão real da Câmara!)
-    const faixaCorreta = pctSim >= 75 ? "ampla" : pctSim >= 50 ? "dividida" : "rejeitada";
+    // Quase todo texto principal passa: a pergunta é o tamanho da parcela de votos Sim.
+    const faixaCorreta = pctSim >= 78 ? "alta" : pctSim >= 70 ? "media" : "baixa";
 
     const areaResp = h("div", {});
     const opcoes = [
-      ["ampla", "Aprovada por ampla maioria (75% ou mais de votos Sim)"],
-      ["dividida", "Aprovada com Câmara dividida (entre 50% e 74% de votos Sim)"],
-      ["rejeitada", "Maioria votou Não (menos de 50% de votos Sim)"],
+      ["alta", "78% ou mais de votos Sim"],
+      ["media", "De 70% a 77% de votos Sim"],
+      ["baixa", "Menos de 70% de votos Sim"],
     ];
 
     function escolher(cod) {
@@ -3201,7 +3206,7 @@ function jogoComoPlenarioVotou() {
       h("h3", { class: "quiz-title" }, p.titulo),
       h("p", { class: "quiz-desc" }, p.resumo),
       renderBlocoEducativoPauta(p, { aberto: false }),
-      h("p", { class: "mono-kicker" }, "Qual foi o comportamento real do Plenário nesta votação?"),
+      h("p", { class: "mono-kicker" }, "Qual foi a parcela de votos Sim nesta votação?"),
       h(
         "div",
         { style: "display:grid; gap:0.65rem;" },
@@ -3239,7 +3244,9 @@ function jogoEscolhaAsCegas() {
       { rot: "Alinhamento com o partido", fn: (d) => fmtPct(d.m.alinhamento_partido) },
       { rot: "Projetos por ano de mandato", fn: (d) => fmtDec(d.m.projetos_peso_por_ano) },
     ];
-    const metricasCegas = POOL_CEGAS.slice().sort(() => Math.random() - 0.5).slice(0, 5);
+    const metricasCegas = POOL_CEGAS.filter((m) => candidatos.every((d) => m.fn(d) !== "—"))
+      .sort(() => Math.random() - 0.5)
+      .slice(0, 5);
 
     const cards = candidatos.map((d, idx) => {
       const letra = ["A", "B", "C"][idx];
