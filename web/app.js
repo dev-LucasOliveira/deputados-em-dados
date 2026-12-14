@@ -1784,6 +1784,93 @@ function linkVotacao(v) {
   return v.idProp ? fichaProp(v.idProp) : `https://dadosabertos.camara.leg.br/api/v2/votacoes/${v.id}`;
 }
 
+// Nomes da cota como a Câmara publica → em português comum. Categoria nova cai na limpeza do texto cru.
+const CATEGORIAS_COTA = {
+  "divulgacao da atividade parlamentar": "Divulgação do mandato",
+  "locacao ou fretamento de veiculos automotores": "Aluguel de veículos",
+  "manutencao de escritorio de apoio a atividade parlamentar": "Escritório de apoio",
+  "passagem aerea sigepa": "Passagem aérea (comprada pelo sistema da Câmara)",
+  "passagem aerea rpa": "Passagem aérea (por requisição à companhia)",
+  "passagem aerea reembolso": "Passagem aérea (reembolso)",
+  "passagem aerea missao oficial": "Passagem aérea em missão oficial",
+  "combustiveis e lubrificantes": "Combustível",
+  "telefonia": "Telefone",
+  "hospedagem exceto do parlamentar no distrito federal": "Hospedagem fora de Brasília",
+  "servico de taxi pedagio e estacionamento": "Táxi, pedágio e estacionamento",
+  "fornecimento de alimentacao do parlamentar": "Alimentação do deputado",
+  "passagens terrestres maritimas ou fluviais": "Passagem por terra ou água",
+  "complementacao do auxilio moradia": "Complemento do auxílio-moradia",
+  "servicos postais": "Correios",
+  "servico de seguranca prestado por empresa especializada": "Segurança particular",
+  "assinatura de publicacoes": "Assinatura de jornais e publicações",
+  "locacao ou fretamento de aeronaves": "Aluguel de avião ou helicóptero",
+  "locacao ou fretamento de embarcacoes": "Aluguel de barco",
+  "aquisicao de tokens e certificados digitais": "Certificado digital",
+  "participacao em curso palestra ou evento similar": "Cursos e eventos",
+  "consultorias pesquisas e trabalhos tecnicos": "Consultorias e estudos",
+};
+const chaveTexto = (s) => norm(s).replace(/[^a-z0-9]+/g, " ").trim();
+const nomeCategoria = (cat) => CATEGORIAS_COTA[chaveTexto(cat)] || cat.replace(/\s+,\s*/g, ", ").replace(/\.\s*$/, "");
+
+// Só o que os arquivos da Câmara mostram; categoria desconhecida recebe o texto geral.
+function explicaNegativo(cat) {
+  const k = chaveTexto(cat);
+  if (k === "complementacao do auxilio moradia")
+    return "parte da cota pode completar o aluguel do deputado em Brasília. A Câmara publica esses lançamentos com sinal de menos, e por isso eles diminuem o total.";
+  if (k === "passagem aerea missao oficial")
+    return "a Câmara publica esses lançamentos como débito, com sinal de menos, sem detalhar o motivo. Eles diminuem o total.";
+  return "os abatimentos registrados pela Câmara (como o estorno de uma passagem não usada) somam mais que os gastos. A diferença diminui o total.";
+}
+
+// Junta grafias do mesmo fornecedor: acento, caixa, pontuação e "LTDA/EIRELI/ME…" no fim.
+function juntarFornecedores(lista) {
+  const grupos = new Map();
+  for (const [nome, val] of lista) {
+    const limpo = nome.replace(/\*+/g, "").replace(/^cia a[eé]rea\s*-\s*/i, "").trim();
+    const base = chaveTexto(limpo).replace(/( (ltda|eireli|epp|me|s a|sa))+$/, "");
+    const k = base.replace(/ /g, "") || limpo;
+    const g = grupos.get(k);
+    if (g) g[1] += val;
+    else grupos.set(k, [limpo, val]); // a lista vem do maior para o menor: fica a grafia principal
+  }
+  return [...grupos.values()].sort((a, b) => b[1] - a[1]);
+}
+
+const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+
+function barras(linhas, maior) {
+  return h("div", { class: "bens cota-barras" }, linhas.map(([rot, v]) =>
+    h("div", { class: "bens-linha" },
+      h("span", {}, rot),
+      h("span", { class: "bens-trilho", "aria-hidden": "true" }, h("span", { class: "bens-barra", style: `inline-size:${(100 * Math.max(v, 0)) / maior}%` })),
+      h("strong", {}, fmtBRL(v))
+    )
+  ));
+}
+
+// Um total por ano e, dentro de cada ano, os meses na mesma escala.
+function graficoCota(serie) {
+  if (!serie.length) return null;
+  const anos = new Map();
+  for (const [ym, v] of serie) {
+    const [ano, mes] = ym.split("-");
+    if (!anos.has(ano)) anos.set(ano, []);
+    anos.get(ano).push([MESES[Number(mes) - 1], v]);
+  }
+  const totais = [...anos].map(([ano, m]) => [ano, m.reduce((s, [, v]) => s + v, 0)]).reverse();
+  const maiorMes = Math.max(...serie.map(([, v]) => v), 1);
+  return h(
+    "section",
+    { class: "cota-grafico" },
+    h("h3", {}, "Gasto da cota por ano"),
+    barras(totais, Math.max(...totais.map(([, v]) => v), 1)),
+    totais.map(([ano], i) =>
+      h("details", { open: i === 0 }, h("summary", {}, `Mês a mês em ${ano}`), barras(anos.get(ano), maiorMes))
+    ),
+    serie.some(([, v]) => v < 0) && h("p", { class: "cota-nota" }, "Mês com valor negativo: os abatimentos lançados pela Câmara passaram os gastos daquele mês.")
+  );
+}
+
 function renderAbaGastos(d, c) {
   const total = d.m.cota_total;
   return h(
@@ -1811,24 +1898,24 @@ function renderAbaGastos(d, c) {
     criarTabela({
       legenda: "Despesas da Cota Parlamentar por categoria",
       colunas: [{ rot: "Categoria de despesa" }, { rot: "Valor líquido", num: true }, { rot: "% do total", num: true }],
-      linhas: d.cota_categorias.map(([cat, val]) => [cat, fmtBRL(val), fmtPct(total ? (100 * val) / total : 0)]),
+      // Percentual de valor negativo (ou sobre total zerado) não diz nada: fica o traço.
+      linhas: d.cota_categorias.map(([cat, val]) => [nomeCategoria(cat), fmtBRL(val), fmtPct(total > 0 && val >= 0 ? (100 * val) / total : null)]),
     }),
+    d.cota_categorias.some(([, v]) => v < 0) &&
+      h(
+        "div",
+        { class: "cota-nota" },
+        d.cota_categorias.filter(([, v]) => v < 0).map(([cat]) => h("p", {}, h("strong", {}, `Por que "${nomeCategoria(cat)}" está negativo? `), "Nesta categoria, " + explicaNegativo(cat)))
+      ),
     h(
       "div",
       { class: "results-grid", style: "margin-block-start:0;" },
       criarTabela({
         legenda: "Principais fornecedores contratados",
         colunas: [{ rot: "Fornecedor" }, { rot: "Total recebido", num: true }],
-        linhas: d.cota_fornecedores.map(([f, val]) => [f, fmtBRL(val)]),
+        linhas: juntarFornecedores(d.cota_fornecedores).map(([f, val]) => [f, fmtBRL(val)]),
       }),
-      criarTabela({
-        legenda: "Série mensal de gastos",
-        colunas: [{ rot: "Competência" }, { rot: "Valor líquido", num: true }],
-        linhas: d.cota_mensal_serie
-          .slice()
-          .reverse()
-          .map(([ym, val]) => [ym.split("-").reverse().join("/"), fmtBRL(val)]),
-      })
+      graficoCota(d.cota_mensal_serie)
     )
   );
 }
