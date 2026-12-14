@@ -1654,6 +1654,39 @@ button {
   background: var(--ink-muted);
 }
 
+.cota-barras .bens-linha {
+  grid-template-columns: 2.75rem minmax(0, 1fr) 6.5rem;
+  font-size: 0.85rem;
+}
+
+.cota-barras strong {
+  text-align: end;
+  white-space: nowrap;
+}
+
+.cota-grafico {
+  min-inline-size: 0;
+}
+
+.cota-grafico h3 {
+  font-size: 1rem;
+  margin: 0 0 0.6rem;
+}
+
+.cota-grafico summary {
+  cursor: pointer;
+  padding-block: 0.5rem;
+}
+
+.cota-nota {
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+}
+
+.cota-nota p {
+  margin: 0 0 0.5rem;
+}
+
 .pergunta .pergunta-fonte {
   font-size: 0.78rem;
   color: var(--ink-muted);
