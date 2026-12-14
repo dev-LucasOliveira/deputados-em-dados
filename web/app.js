@@ -61,6 +61,7 @@ const METRICAS = [
   { k: "alinhamento_governo", rot: "Alinhamento com o Governo", dica: "% de votos Sim/Não iguais à orientação da liderança do Governo (mede posição, não qualidade).", fmt: fmtPct, pct: true },
   { k: "alinhamento_partido", rot: "Alinhamento com o partido", dica: "% de votos iguais à orientação do partido ou federação em que estava no dia de cada votação. Só aparece com pelo menos 20 votações orientadas.", fmt: fmtPct, pct: true },
   { k: "cota_mensal", rot: "Cota parlamentar média mensal", dica: "Despesa líquida com a CEAP por mês em exercício. O teto varia conforme o estado de origem.", fmt: fmtBRL },
+  { k: "cota_teto_pct", rot: "Quanto usou do limite da cota", dica: "% do limite do seu estado usado nos dias em exercício. Permite comparar estados com limites diferentes. Pode passar de 100%: líderes e presidentes de comissão têm um adicional, e há passagens reembolsadas fora do limite.", fmt: fmtPct, pct: true },
   { k: "cota_total", rot: "Cota parlamentar acumulada", dica: "Total líquido utilizado da cota parlamentar nesta legislatura.", fmt: fmtBRL },
   { k: "presencas_comissoes_outros", rot: "Presenças em comissões e eventos", dica: "Reuniões deliberativas de comissões, audiências públicas e outros eventos.", fmt: fmtInt },
 ];
@@ -95,12 +96,12 @@ const RANKINGS = {
   },
   gastos: {
     aba: "Gastos da cota",
-    titulo: "Quem mais utilizou a cota por mês?",
-    sub: "Média mensal líquida da Cota para o Exercício da Atividade Parlamentar (tetos variam por UF).",
-    chave: "cota_mensal",
+    titulo: "Quem mais usou do limite da cota?",
+    sub: "Quanto cada um usou do limite do seu estado, nos dias em exercício. O limite é maior para quem mora longe de Brasília.",
+    chave: "cota_teto_pct",
     desc: true,
-    val: (d) => fmtBRL(d.m.cota_mensal),
-    unid: () => "/mês",
+    val: (d) => fmtPct(d.m.cota_teto_pct),
+    unid: () => "do limite",
   },
   governo: {
     aba: "Alinhamento com o governo",
@@ -112,6 +113,18 @@ const RANKINGS = {
     unid: () => "alinhado",
   },
 };
+
+const RANKING_COTA_REAIS = {
+  titulo: "Quem mais utilizou a cota por mês?",
+  sub: "Média mensal líquida da Cota para o Exercício da Atividade Parlamentar (tetos variam por UF).",
+  chave: "cota_mensal",
+  val: (d) => fmtBRL(d.m.cota_mensal),
+  unid: () => "/mês",
+};
+
+// Comparações usam o % do limite do estado; sem ele, o valor em reais.
+const chaveCota = () => (medianas.cota_teto_pct != null ? "cota_teto_pct" : "cota_mensal");
+const textoCota = (m) => (m.cota_teto_pct != null ? `${fmtPct(m.cota_teto_pct)} do limite (${fmtBRL(m.cota_mensal)}/mês)` : `${fmtBRL(m.cota_mensal)}/mês`);
 
 const GRUPOS = {
   legislativa: "Proposições legislativas (PL, PLP, PEC, PDL…)",
@@ -276,6 +289,10 @@ async function carregarBase() {
         return { pautas: [], niveis: {}, votos: [] };
       }),
     ]);
+    if (medianas.cota_teto_pct == null) {
+      METRICAS.splice(METRICAS.findIndex((m) => m.k === "cota_teto_pct"), 1);
+      Object.assign(RANKINGS.gastos, RANKING_COTA_REAIS);
+    }
     if (!temTeste()) for (const a of document.querySelectorAll('[data-nav="afinidade"]')) a.remove();
     ativos = indice.filter((d) => d.m.dias >= minDias(365));
     for (const el of document.querySelectorAll(".brand-leg")) el.textContent = `CÂMARA · LEG. ${legislatura()}`;
@@ -1169,7 +1186,9 @@ async function paginaHome() {
             { class: "mini-bars" },
             miniRow("Presença no Plenário", depA.m.presenca_plenario, depB.m.presenca_plenario, medianas.presenca_plenario, fmtPct0),
             miniRow("Projetos de peso", depA.m.projetos_peso, depB.m.projetos_peso, medianas.projetos_peso, fmtInt),
-            miniRow("Cota mensal média", depA.m.cota_mensal, depB.m.cota_mensal, medianas.cota_mensal, fmtBRL)
+            medianas.cota_teto_pct != null
+              ? miniRow("Limite da cota usado", depA.m.cota_teto_pct, depB.m.cota_teto_pct, medianas.cota_teto_pct, fmtPct0)
+              : miniRow("Cota mensal média", depA.m.cota_mensal, depB.m.cota_mensal, medianas.cota_mensal, fmtBRL)
           )
         ),
         h(
@@ -1472,6 +1491,11 @@ function blocoCusto(m, c, custo, verGastos) {
     const f = faixa(valor, comum, comum * 0.15);
     return f ? ` ${f}, que é ${fmtBRL(comum)}.` : "";
   };
+  const usoDaCota = () => {
+    if (m.cota_teto_pct == null) return `${comparado(m.cota_mensal, medianas.cota_mensal)} O limite muda de um estado para outro.`;
+    const f = faixa(m.cota_teto_pct, medianas.cota_teto_pct, medianas.cota_teto_pct * 0.15);
+    return ` Usou ${Math.round(m.cota_teto_pct)}% do limite do seu estado.${f ? ` ${f}, que é ${Math.round(medianas.cota_teto_pct)}%.` : ""}`;
+  };
   const resposta = completo
     ? `Cerca de ${milhar(custo.salario + c.mensal + m.cota_mensal)} por mês.`
     : m.cota_mensal == null ? "Ficou pouco tempo em exercício para calcular a média." : `${fmtBRL(m.cota_mensal)} por mês de cota parlamentar.`;
@@ -1486,9 +1510,9 @@ function blocoCusto(m, c, custo, verGastos) {
           {},
           parte("Salário", `${fmtBRL(custo.salario)} brutos, igual para todos.`),
           parte("Equipe do gabinete", `${fmtBRL(c.mensal)} em média.${comparado(c.mensal, custo.mediana_gabinete)}`, c.pessoas > 0 ? ` Hoje são ${fmtInt(c.pessoas)} pessoas.` : ""),
-          parte("Cota para despesas do mandato", `${fmtBRL(m.cota_mensal)} em média.${comparado(m.cota_mensal, medianas.cota_mensal)} O limite muda de um estado para outro.`)
+          parte("Cota para despesas do mandato", `${fmtBRL(m.cota_mensal)} em média.${usoDaCota()}`)
         )
-      : linha("A cota paga despesas do mandato. Salário e equipe não entram nessa conta."),
+      : linha("A cota paga despesas do mandato. Salário e equipe não entram nessa conta.", m.cota_mensal != null ? usoDaCota() : ""),
     completo && c.moradia && linha(c.moradia === "imovel" ? "Mora em apartamento funcional da Câmara." : "Recebe auxílio-moradia."),
     completo && h("p", { class: "pergunta-fonte" }, "Fonte: Câmara dos Deputados. Não entram 13º, moradia, saúde nem viagens oficiais."),
     h("button", { type: "button", class: "btn-outline btn-sm", onclick: verGastos }, "Ver em que gastou")
@@ -1745,7 +1769,8 @@ function renderAbaGastos(d, c) {
       { style: "margin:0; color:var(--ink-soft);" },
       "Total líquido acumulado na legislatura: ",
       h("strong", { style: "color:var(--ink);" }, fmtBRL(total)),
-      ` · Média mensal: ${fmtBRL(d.m.cota_mensal)} (mediana da Câmara: ${fmtBRL(medianas.cota_mensal)}).`
+      ` · Média mensal: ${fmtBRL(d.m.cota_mensal)} (mediana da Câmara: ${fmtBRL(medianas.cota_mensal)}).`,
+      d.m.cota_teto_pct != null ? ` Usou ${fmtPct(d.m.cota_teto_pct)} do limite do seu estado (mediana: ${fmtPct(medianas.cota_teto_pct)}).` : null
     ),
     c?.total > 0 &&
       criarTabela({
@@ -1894,7 +1919,7 @@ function renderConfronto(a, b, vots) {
       const va = a.m[m.k];
       const vb = b.m[m.k];
       const md = medianas[m.k];
-      const max = m.pct ? 100 : Math.max(va || 0, vb || 0, md || 0, 1) * 1.12;
+      const max = m.pct ? Math.max(100, va || 0, vb || 0) : Math.max(va || 0, vb || 0, md || 0, 1) * 1.12;
       return h(
         "div",
         { class: "comp-row" },
@@ -2142,7 +2167,7 @@ function jogoPainel10(params) {
 
   const TEMAS_PAINEL = [
     { id: "leis", tipo: "metrica", rot: "Leis como 1º autor", titulo: "DE QUANTAS LEIS CADA UM É O PRIMEIRO AUTOR?", sub: "Propostas que viraram lei em que o deputado assina primeiro. Ao revelar, aparecem também as que só assinou junto.", val: (d) => d.m.leis_principal, fmt: (v, d) => `${fmtInt(v)} ${v === 1 ? "LEI" : "LEIS"} (+${fmtInt(d.m.leis_coautor)} JUNTO)` },
-    { id: "cota_mensal", tipo: "metrica", rot: "Cota parlamentar / mês", titulo: "QUANTO ELES GASTAM POR MÊS DA COTA?", sub: "Média mensal líquida na Cota Parlamentar (teto varia conforme o estado).", val: (d) => d.m.cota_mensal, fmt: (v) => fmtBRL(v) },
+    { id: "cota_mensal", tipo: "metrica", rot: "Uso da cota", titulo: "QUANTO DO LIMITE DA COTA ELES USAM?", sub: "Parte usada do limite do estado de cada um, nos dias em exercício.", val: (d) => d.m[chaveCota()], fmt: (v) => (chaveCota() === "cota_teto_pct" ? fmtPct(v) : fmtBRL(v)) },
     { id: "presenca", tipo: "metrica", rot: "Presença no Plenário", titulo: "QUAL A PRESENÇA DELES NAS SESSÕES?", sub: "% de sessões deliberativas do Plenário com presença registrada.", val: (d) => d.m.presenca_plenario, fmt: (v) => fmtPct(v) },
     { id: "projetos", tipo: "metrica", rot: "Projetos de peso", titulo: "QUANTOS PROJETOS DE PESO APRESENTARAM?", sub: `Soma de PL, PLP e PEC apresentados desde ${anoInicio()}.`, val: (d) => d.m.projetos_peso, fmt: (v) => `${fmtInt(v)} PROJ.` },
     { id: "votos", tipo: "metrica", rot: "Participação em votações", titulo: "EM QUANTOS % DAS VOTAÇÕES ELES VOTARAM?", sub: "Taxa de registro em votações nominais do Plenário.", val: (d) => d.m.participacao_votos, fmt: (v) => fmtPct(v) },
@@ -2422,7 +2447,7 @@ function jogoTriviaInfinita() {
     { cat: "Política Geral", p: "Quantos senadores representa cada estado brasileiro e o Distrito Federal?", op: ["Proporcional à população (entre 1 e 10)", "Sempre 3 senadores por unidade federativa", "Sempre 2 senadores por estado", "Depende do PIB estadual"], c: 1, exp: "Ao contrário da Câmara (que varia de 8 a 70 deputados por estado conforme a população), o Senado garante equilíbrio federativo com exatos 3 senadores por estado e DF." },
     { cat: "Política Geral", p: "O que é uma Medida Provisória (MPV)?", op: ["Uma lei que só vale após 2 anos de aprovação", "Norma com força de lei editada pelo Presidente em caso de relevância e urgência", "Decreto de um vereador sobre trânsito", "Decisão judicial que não cabe recurso"], c: 1, exp: "A MP tem efeito imediato, mas perde a validade se não for convertida em lei pelo Congresso Nacional em até 120 dias (60 + 60)." },
     { cat: "Política Geral", p: "Qual órgão do Congresso Nacional é responsável por aprovar ou rejeitar indicações ao STF e embaixadas?", op: ["A Câmara dos Deputados", "O Senado Federal", "O Tribunal de Contas da União", "A Casa Civil"], c: 1, exp: "Cabe privativamente ao Senado sabatinar e aprovar por voto secreto autoridades como ministros do STF, procurador-geral da República, diretor do BC e embaixadores." },
-    { cat: "Política Geral", p: "O que é a Cota para o Exercício da Atividade Parlamentar (CEAP)?", op: ["O salário líquido mensal do deputado", "Verba de reembolso de despesas ligadas ao mandato (passagens, escritório, combustível)", "Dinheiro de emendas para obras em prefeituras", "Fundo eleitoral de campanha"], c: 1, exp: "A CEAP não é salário: reembolsa gastos operacionais comprovados do mandato, com teto que varia conforme o estado de origem (entre ~R$ 36 mil e ~R$ 51 mil/mês)." },
+    { cat: "Política Geral", p: "O que é a Cota para o Exercício da Atividade Parlamentar (CEAP)?", op: ["O salário líquido mensal do deputado", "Verba de reembolso de despesas ligadas ao mandato (passagens, escritório, combustível)", "Dinheiro de emendas para obras em prefeituras", "Fundo eleitoral de campanha"], c: 1, exp: "A CEAP não é salário: reembolsa gastos operacionais comprovados do mandato, com teto que varia conforme o estado de origem (entre ~R$ 42 mil e ~R$ 58 mil/mês, em 2026)." },
     { cat: "Política Geral", p: "Em eleições para Deputado Federal, Estadual e Vereador, qual sistema de votação é usado no Brasil?", op: ["Sistema majoritário de dois turnos", "Sistema proporcional de lista aberta", "Voto distrital puro", "Colégio eleitoral indireto"], c: 1, exp: "Os votos nos candidatos e legendas definem quantas cadeiras cada partido/federação conquista (quociente eleitoral), elegendo os mais votados dentro daquela lista." },
     { cat: "Política Geral", p: "O que significa quando uma proposição está marcada como 'Transformada em Norma Jurídica'?", op: ["Foi rejeitada e arquivada", "Está parada na comissão esperando relator", "Foi aprovada, sancionada/promulgada e virou lei em vigor", "Virou requerimento de audiência pública"], c: 2, exp: "Apenas uma pequena fração dos projetos apresentados conclui todo o rito Câmara + Senado + Sanção e se torna efetivamente lei." },
     { cat: "Política Geral", p: "Quem fiscaliza diretamente o trabalho do Prefeito e vota o orçamento municipal?", op: ["O Governador do Estado", "Os Vereadores da Câmara Municipal", "Os Deputados Federais", "A Polícia Federal"], c: 1, exp: "O Poder Legislativo municipal (Câmara de Vereadores) tem como funções centrais legislar sobre temas locais e fiscalizar as contas e atos da Prefeitura." },
@@ -2698,8 +2723,8 @@ function jogoTriviaInfinita() {
     // 7..10: Métricas gerais comparadas entre 4 nomes conhecidos (Maior gasto, Menor gasto, Mais faltas votação, Mais faltas sessão, Menos comissões, Mais projetos/ano, Mais leis, Zero leis)
     if (fmt === 7 || fmt === 8 || fmt === 9 || fmt === 10 || fmt === 11 || fmt === 12 || fmt === 13 || fmt === 14) {
       const specs = {
-        7: { cat: "Dinheiro Público · Cota", k: "cota_mensal", maior: true, p: "Entre estes 4 deputados, quem teve o MAIOR gasto médio mensal na Cota Parlamentar?", fmt: (d) => `${fmtBRL(d.m.cota_mensal)}/mês` },
-        8: { cat: "Economia · Cota", k: "cota_mensal", maior: false, p: "Entre estes 4 deputados, quem ECONOMIZOU mais (menor gasto mensal na Cota Parlamentar)?", fmt: (d) => `${fmtBRL(d.m.cota_mensal)}/mês` },
+        7: { cat: "Dinheiro Público · Cota", k: chaveCota(), maior: true, p: "Entre estes 4 deputados, quem usou a MAIOR parte do limite da cota do seu estado?", fmt: (d) => textoCota(d.m) },
+        8: { cat: "Economia · Cota", k: chaveCota(), maior: false, p: "Entre estes 4 deputados, quem usou a MENOR parte do limite da cota do seu estado?", fmt: (d) => textoCota(d.m) },
         9: { cat: "Participação · Votações", k: "participacao_votos", maior: false, p: "Entre estes 4 deputados, quem participou de MENOS votações nominais enquanto estava em exercício?", fmt: (d) => `${fmtPct(d.m.participacao_votos)} de participação` },
         10: { cat: "Presença · Sessões", k: "presenca_plenario", maior: false, p: "Qual destes 4 parlamentares teve a MENOR presença nas sessões deliberativas do Plenário?", fmt: (d) => `${fmtPct(d.m.presenca_plenario)} de presença` },
         11: { cat: "Trabalho · Comissões", k: "presencas_comissoes_outros", maior: false, p: "Quem destes 4 deputados participou de MENOS reuniões de comissões e audiências públicas?", fmt: (d) => `${fmtInt(d.m.presencas_comissoes_outros)} eventos` },
@@ -2864,7 +2889,7 @@ function jogoTriviaInfinita() {
       const criterios = [
         { k: "leis_principal", maior: true, txt: "é primeiro autor de MAIS leis", fmt: (d) => textoLeis(d) },
         { k: "presenca_plenario", maior: true, txt: "registrou a MAIOR presença no Plenário", fmt: (d) => fmtPct(d.m.presenca_plenario) },
-        { k: "cota_mensal", maior: false, txt: "teve o MENOR gasto médio mensal na Cota Parlamentar", fmt: (d) => `${fmtBRL(d.m.cota_mensal)}/mês` },
+        { k: chaveCota(), maior: false, txt: "usou a MENOR parte do limite da cota do seu estado", fmt: (d) => textoCota(d.m) },
         { k: "projetos_peso", maior: true, txt: "apresentou MAIS projetos de peso (PL, PLP, PEC)", fmt: (d) => `${fmtInt(d.m.projetos_peso)} projetos` },
       ];
       const crit = criterios[Math.floor(Math.random() * criterios.length)];
@@ -3048,7 +3073,7 @@ function jogoDueloTrabalho() {
     { rot: "Quem é primeiro autor de mais LEIS nesta legislatura?", k: "leis_principal", maiorVence: true, fmt: (v, d) => textoLeis(d) },
     { rot: "Quem registrou MAIOR presença em sessões deliberativas do Plenário?", k: "presenca_plenario", maiorVence: true, fmt: fmtPct },
     { rot: "Quem apresentou MAIS projetos de peso (PL, PLP e PEC)?", k: "projetos_peso", maiorVence: true, fmt: (v) => `${fmtInt(v)} projetos` },
-    { rot: "Quem teve MENOR gasto médio mensal na cota parlamentar?", k: "cota_mensal", maiorVence: false, fmt: (v) => `${fmtBRL(v)}/mês` },
+    { rot: "Quem usou a MENOR parte do limite da cota do seu estado?", k: chaveCota(), maiorVence: false, fmt: (v, d) => textoCota(d.m) },
     { rot: "Quem participou de MAIS votações nominais no Plenário?", k: "participacao_votos", maiorVence: true, fmt: fmtPct },
     { rot: "Quem apresentou mais projetos de peso POR ANO de mandato?", k: "projetos_peso_por_ano", maiorVence: true, fmt: (v) => `${fmtDec(v)}/ano` },
     { rot: "Quem votou mais vezes ALINHADO ao Governo?", k: "alinhamento_governo", maiorVence: true, fmt: fmtPct },
@@ -3249,7 +3274,7 @@ function jogoEscolhaAsCegas() {
       { rot: "Projetos de peso (PL/PLP/PEC)", fn: (d) => fmtInt(d.m.projetos_peso) },
       { rot: "Leis", fn: (d) => textoLeis(d) },
       { rot: "Votos com o Governo", fn: (d) => fmtPct(d.m.alinhamento_governo) },
-      { rot: "Cota parlamentar mensal média", fn: (d) => fmtBRL(d.m.cota_mensal) },
+      { rot: "Uso da cota parlamentar", fn: (d) => textoCota(d.m) },
       { rot: "Alinhamento com o partido", fn: (d) => fmtPct(d.m.alinhamento_partido) },
       { rot: "Projetos por ano de mandato", fn: (d) => fmtDec(d.m.projetos_peso_por_ano) },
       { rot: "Eventos em comissões", fn: (d) => fmtInt(d.m.presencas_comissoes_outros) },
@@ -3383,7 +3408,7 @@ async function paginaMetodologia() {
         {},
         h("li", {}, "Apenas votações nominais registram o voto individual de cada deputado; votações simbólicas não entram no cálculo."),
         h("li", {}, "Períodos de licença registrados no histórico da Câmara são descontados. Ausência pontual, justificada ou não (atestado, missão oficial), continua contando."),
-        h("li", {}, "O limite mensal da Cota Parlamentar varia por Unidade da Federação em função do custo de passagens aéreas até Brasília."),
+        h("li", {}, "O limite mensal da Cota Parlamentar varia por Unidade da Federação em função do custo de passagens aéreas até Brasília. Por isso comparamos quanto cada um usou do limite do próprio estado, contando só os dias em exercício (anexo do Ato da Mesa 43/2009 e, desde março de 2026, o reajuste do Ato 244/2026). O limite não inclui o adicional de líderes e presidentes de comissão nem as passagens reembolsadas à parte: por isso alguns passam de 100%."),
         h("li", {}, "Uma lei pode ter muitos autores. Separamos quem assina primeiro de quem assinou junto; o relator, que escreve o texto final, não aparece.")
       ),
       ...(custo ? [

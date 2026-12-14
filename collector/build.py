@@ -5,6 +5,7 @@ from datetime import date
 from pathlib import Path
 
 import materias
+import teto
 from exercicio import Janela, periodos
 from legislatura import LEG, INICIO as INICIO_LEG, FIM as FIM_LEG, YEARS
 
@@ -274,6 +275,9 @@ def main():
         meses = janela.meses()
         cota_em_exercicio = sum(v for ym, v in cota_mes[did].items() if ym in meses)
         cota_mensal = round(cota_em_exercicio / max(1, round(dias / 30.4)), 2) if dias >= MIN_DIAS_POR_MES else None
+        # quanto usou do limite do estado nos mesmos dias (compara estados diferentes)
+        lim = teto.limite(d.get("siglaUf"), janela.periodos) if dias >= MIN_DIAS_POR_MES else None
+        cota_teto_pct = round(100 * cota_em_exercicio / lim, 1) if lim else None
 
         aviso = []
         if dias and dias < dias_minimos:
@@ -293,7 +297,7 @@ def main():
             "leis": len(leis), "leis_principal": leis_princ, "leis_coautor": len(leis) - leis_princ,
             "projetos_peso_por_ano": round(peso_em_exercicio / anos, 2) if dias >= MIN_DIAS_POR_ANO else None,
             "licencas": licencas,
-            "cota_total": total_cota, "cota_mensal": cota_mensal,
+            "cota_total": total_cota, "cota_mensal": cota_mensal, "cota_teto_pct": cota_teto_pct,
             "avisos": aviso,
         }
         medidas[did] = m
@@ -324,7 +328,7 @@ def main():
     # --- medianas (apenas quem tem exercício de ao menos dias_minimos) ---------------------------
     base = [m for m in medidas.values() if m["dias"] >= dias_minimos]
     campos = ["participacao_votos", "presenca_plenario", "alinhamento_governo", "alinhamento_partido",
-              "projetos_peso", "projetos_peso_por_ano", "leis", "leis_principal", "leis_coautor", "proposicoes_total", "cota_total", "cota_mensal",
+              "projetos_peso", "projetos_peso_por_ano", "leis", "leis_principal", "leis_coautor", "proposicoes_total", "cota_total", "cota_mensal", "cota_teto_pct",
               "presencas_comissoes_outros"]
     medianas = {c: median([m[c] for m in base]) for c in campos}
     medianas["n_deputados_base"] = len(base)
