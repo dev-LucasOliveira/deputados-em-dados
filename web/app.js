@@ -63,7 +63,6 @@ const METRICAS = [
   { k: "cota_mensal", rot: "Cota parlamentar média mensal", dica: "Despesa líquida com a CEAP por mês em exercício. O teto varia conforme o estado de origem.", fmt: fmtBRL },
   { k: "cota_teto_pct", rot: "Quanto usou do limite da cota", dica: "% do limite do seu estado usado nos dias em exercício. Permite comparar estados com limites diferentes. Pode passar de 100%: líderes e presidentes de comissão têm um adicional, e há passagens reembolsadas fora do limite.", fmt: fmtPct, pct: true },
   { k: "cota_total", rot: "Cota parlamentar acumulada", dica: "Total líquido utilizado da cota parlamentar nesta legislatura.", fmt: fmtBRL },
-  { k: "presencas_comissoes_outros", rot: "Presenças em comissões e eventos", dica: "Reuniões deliberativas de comissões, audiências públicas e outros eventos.", fmt: fmtInt },
 ];
 
 const RANKINGS = {
@@ -2173,7 +2172,6 @@ function jogoPainel10(params) {
     { id: "votos", tipo: "metrica", rot: "Participação em votações", titulo: "EM QUANTOS % DAS VOTAÇÕES ELES VOTARAM?", sub: "Taxa de registro em votações nominais do Plenário.", val: (d) => d.m.participacao_votos, fmt: (v) => fmtPct(v) },
     { id: "governo", tipo: "metrica", rot: "Alinhamento com o Governo", titulo: "QUANTO ELES VOTAM COM O GOVERNO?", sub: "% de votos Sim/Não coincidentes com a orientação do Governo.", val: (d) => d.m.alinhamento_governo, fmt: (v) => fmtPct(v) },
     { id: "cota_total", tipo: "metrica", rot: "Cota total na legislatura", titulo: `QUANTO JÁ GASTARAM DA COTA DESDE ${anoInicio()}?`, sub: `Soma líquida acumulada na Cota Parlamentar na ${legislatura()}ª Legislatura.`, val: (d) => d.m.cota_total, fmt: (v) => fmtBRL(v) },
-    { id: "comissoes", tipo: "metrica", rot: "Presenças em comissões", titulo: "QUANTAS PRESENÇAS EM COMISSÕES E EVENTOS?", sub: "Reuniões de comissões, audiências públicas e eventos oficiais.", val: (d) => d.m.presencas_comissoes_outros, fmt: (v) => `${fmtInt(v)}` },
     ...afinidade.pautas.map((p, idxPauta) => ({
       id: `pauta_${idxPauta}`,
       tipo: "voto",
@@ -2720,14 +2718,13 @@ function jogoTriviaInfinita() {
       }
     }
 
-    // 7..10: Métricas gerais comparadas entre 4 nomes conhecidos (Maior gasto, Menor gasto, Mais faltas votação, Mais faltas sessão, Menos comissões, Mais projetos/ano, Mais leis, Zero leis)
-    if (fmt === 7 || fmt === 8 || fmt === 9 || fmt === 10 || fmt === 11 || fmt === 12 || fmt === 13 || fmt === 14) {
+    // 7..14 (sem o 11): Métricas gerais comparadas entre 4 nomes conhecidos (Maior gasto, Menor gasto, Mais faltas votação, Mais faltas sessão, Mais projetos/ano, Mais leis, Zero leis)
+    if (fmt === 7 || fmt === 8 || fmt === 9 || fmt === 10 || fmt === 12 || fmt === 13 || fmt === 14) {
       const specs = {
         7: { cat: "Dinheiro Público · Cota", k: chaveCota(), maior: true, p: "Entre estes 4 deputados, quem usou a MAIOR parte do limite da cota do seu estado?", fmt: (d) => textoCota(d.m) },
         8: { cat: "Economia · Cota", k: chaveCota(), maior: false, p: "Entre estes 4 deputados, quem usou a MENOR parte do limite da cota do seu estado?", fmt: (d) => textoCota(d.m) },
         9: { cat: "Participação · Votações", k: "participacao_votos", maior: false, p: "Entre estes 4 deputados, quem participou de MENOS votações nominais enquanto estava em exercício?", fmt: (d) => `${fmtPct(d.m.participacao_votos)} de participação` },
         10: { cat: "Presença · Sessões", k: "presenca_plenario", maior: false, p: "Qual destes 4 parlamentares teve a MENOR presença nas sessões deliberativas do Plenário?", fmt: (d) => `${fmtPct(d.m.presenca_plenario)} de presença` },
-        11: { cat: "Trabalho · Comissões", k: "presencas_comissoes_outros", maior: false, p: "Quem destes 4 deputados participou de MENOS reuniões de comissões e audiências públicas?", fmt: (d) => `${fmtInt(d.m.presencas_comissoes_outros)} eventos` },
         12: { cat: "Produção · Ritmo Anual", k: "projetos_peso_por_ano", maior: true, p: "Qual destes 4 deputados apresentou MAIS projetos de peso por ano de mandato?", fmt: (d) => `${fmtDec(d.m.projetos_peso_por_ano)}/ano` },
         13: { cat: "Entrega Real · Leis", k: "leis_principal", maior: true, p: "Entre estes 4 deputados, quem é primeiro autor de MAIS leis?", fmt: (d) => textoLeis(d) },
         14: { cat: "Discurso vs. Entrega", k: "leis_principal", maior: false, p: "Qual destes 4 deputados é primeiro autor de MENOS leis nesta legislatura?", fmt: (d) => `${textoLeis(d)} (${fmtInt(d.m.projetos_peso)} proj.)` },
@@ -3078,7 +3075,6 @@ function jogoDueloTrabalho() {
     { rot: "Quem apresentou mais projetos de peso POR ANO de mandato?", k: "projetos_peso_por_ano", maiorVence: true, fmt: (v) => `${fmtDec(v)}/ano` },
     { rot: "Quem votou mais vezes ALINHADO ao Governo?", k: "alinhamento_governo", maiorVence: true, fmt: fmtPct },
     { rot: "Quem votou mais vezes ALINHADO ao próprio partido?", k: "alinhamento_partido", maiorVence: true, fmt: fmtPct },
-    { rot: "Quem participou de mais reuniões de COMISSÕES e eventos?", k: "presencas_comissoes_outros", maiorVence: true, fmt: (v) => `${fmtInt(v)} eventos` },
   ];
   const sortearPerguntas = () => POOL_PERGUNTAS.slice().sort(() => Math.random() - 0.5).slice(0, 5);
   let perguntas = sortearPerguntas();
@@ -3277,7 +3273,6 @@ function jogoEscolhaAsCegas() {
       { rot: "Uso da cota parlamentar", fn: (d) => textoCota(d.m) },
       { rot: "Alinhamento com o partido", fn: (d) => fmtPct(d.m.alinhamento_partido) },
       { rot: "Projetos por ano de mandato", fn: (d) => fmtDec(d.m.projetos_peso_por_ano) },
-      { rot: "Eventos em comissões", fn: (d) => fmtInt(d.m.presencas_comissoes_outros) },
     ];
     const metricasCegas = POOL_CEGAS.slice().sort(() => Math.random() - 0.5).slice(0, 5);
 

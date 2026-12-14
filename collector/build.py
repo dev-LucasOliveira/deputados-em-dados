@@ -138,7 +138,6 @@ def main():
                 plen[e["id"]] = e["dataHoraInicio"][:10]
     plen_datas = sorted(plen.values())
     pres_plen = defaultdict(set)
-    pres_outros = defaultdict(list)  # dep -> datas
     pres_datas = defaultdict(list)
     for y in YEARS:
         for p in load(f"eventosPresencaDeputados-{y}.json"):
@@ -149,8 +148,6 @@ def main():
             pres_datas[did].append(d)
             if p["idEvento"] in plen:
                 pres_plen[did].add(p["idEvento"])
-            else:
-                pres_outros[did].append(d)
         gc.collect()
 
     # --- cota parlamentar ----------------------------------------------------------
@@ -289,7 +286,6 @@ def main():
             "inicio": ini, "fim": fim, "dias": dias,
             "votacoes_janela": len(em_janela), "votos": n_votou, "participacao_votos": part_votos,
             "sessoes_plenario": len(sess_janela), "presencas_plenario": presentes, "presenca_plenario": pres_plen_pct,
-            "presencas_comissoes_outros": sum(1 for x in pres_outros[did] if x in janela),
             "alinhamento_governo": al_gov, "n_alinhamento_governo": n_gov,
             "alinhamento_partido": al_par, "n_alinhamento_partido": n_par,
             "proposicoes_total": len(lista), "por_grupo": dict(por_grupo),
@@ -328,8 +324,7 @@ def main():
     # --- medianas (apenas quem tem exercício de ao menos dias_minimos) ---------------------------
     base = [m for m in medidas.values() if m["dias"] >= dias_minimos]
     campos = ["participacao_votos", "presenca_plenario", "alinhamento_governo", "alinhamento_partido",
-              "projetos_peso", "projetos_peso_por_ano", "leis", "leis_principal", "leis_coautor", "proposicoes_total", "cota_total", "cota_mensal", "cota_teto_pct",
-              "presencas_comissoes_outros"]
+              "projetos_peso", "projetos_peso_por_ano", "leis", "leis_principal", "leis_coautor", "proposicoes_total", "cota_total", "cota_mensal", "cota_teto_pct"]
     medianas = {c: median([m[c] for m in base]) for c in campos}
     medianas["n_deputados_base"] = len(base)
 
