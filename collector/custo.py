@@ -1,4 +1,5 @@
-"""Gera web/data/custo.json: salário, verba de gabinete e moradia de cada deputado.
+"""Gera web/data/custo.json (salário, verba de gabinete e moradia de cada deputado) e
+web/data/presenca.json (dias no Plenário: presença, falta justificada e não justificada).
 
 Rodar depois do build.py. A Câmara não publica arquivo por deputado: lemos a página
 pública de cada um (/deputados/{id}?ano=). As subpáginas (/deputados/{id}/...) são
@@ -44,7 +45,14 @@ def ler(pagina):
         moradia = "imovel"
     elif auxilio and not auxilio[1].startswith("Não"):
         moradia = "auxilio"
+    plenario = re.search(r"Presença em Plenário \? Presenças na Câmara (\d+) dias? Ausências justificadas (\d+) dias? "
+                         r"Ausências não justificadas (\d+) dias?", texto)
+    if plenario:
+        dias = [int(n) for n in plenario.groups()]
+    else:  # ano fora do cargo não tem presença nem gastos: zero dia
+        dias = [0, 0, 0] if not tabela and "Presença em Plenário" not in texto else None
     return {
+        "plenario": dias,
         "meses": meses,
         "pessoas": int(pessoas[2]) if pessoas and pessoas[2] else None,
         "salario": reais(salario[1]) if salario else None,
@@ -87,6 +95,51 @@ def media(anos, janela):
     return (round(total / (dias / 30.4), 2) if dias >= MIN_DIAS else None), round(total, 2)
 
 
+def presenca_antiga(out, leg):
+    arquivo = out / "presenca.json"
+    antigo = json.loads(arquivo.read_text()) if arquivo.exists() else {}
+    return antigo.get("deputados", {}) if antigo.get("legislatura") == leg else {}
+
+
+def gravar_presenca(out, leg, anos, deps, paginas):
+    """Os dias por ano, como a Câmara publica; o site soma, e só com todos os anos."""
+    antigo = presenca_antiga(out, leg)
+    saida = {}
+    for d in deps:
+        por_ano = dict(antigo.get(str(d["id"]), {}))
+        for a in anos:
+            p = paginas.get((d["id"], a))
+            if p and p["plenario"]:
+                por_ano[str(a)] = p["plenario"]
+        saida[str(d["id"])] = por_ano
+
+    # Se a página mudar de layout, todos parecem fora do cargo.
+    if not any(sum(v.get(str(anos[-1]), [])) for v in saida.values()):
+        print("presenca.json não foi alterado: ninguém com dias no último ano; a página mudou?")
+        return
+
+    # "O comum": mediana de quem tem o tempo mínimo, em dias a cada 100.
+    minimo = json.loads((out / "meta.json").read_text()).get("dias_minimos", 365)
+    base = []
+    for d in deps:
+        por_ano = saida[str(d["id"])]
+        if d["m"]["dias"] >= minimo and all(str(a) in por_ano for a in anos):
+            presente, justificadas, sem = map(sum, zip(*por_ano.values()))
+            total = presente + justificadas + sem
+            if total:
+                base.append((100 * presente / total, 100 * sem / total))
+    if len(base) < len(deps) / 2:
+        print("presenca.json não foi alterado: quase ninguém com os dias; a página mudou?")
+        return
+    presente, sem = (round(statistics.median(v)) for v in zip(*base))
+    (out / "presenca.json").write_text(json.dumps({
+        "gerado_em": HOJE.isoformat(), "legislatura": leg, "anos": anos,
+        "comum": {"presente": presente, "sem_justificativa": sem},
+        "deputados": saida,
+    }, ensure_ascii=False, separators=(",", ":")))
+    print(f"presenca.json: {len(base)} deputados na mediana")
+
+
 def main(out=OUT, leg=LEG):
     inicio = 2023 + 4 * (leg - 57)
     anos = [a for a in range(inicio, inicio + 4) if a <= HOJE.year]
@@ -101,8 +154,10 @@ def main(out=OUT, leg=LEG):
 
     # Ano fechado há mais de três meses não muda: não baixar de novo.
     fechado = {a for a in anos if HOJE >= date(a + 1, 4, 1)}
+    presencas = presenca_antiga(out, leg)
     pedidos = [(d["id"], a) for d in deps for a in anos
-               if not (a in fechado and a != anos[-1] and str(a) in antigo.get(str(d["id"]), {}).get("anos", {}))]
+               if not (a in fechado and a != anos[-1] and str(a) in antigo.get(str(d["id"]), {}).get("anos", {})
+                       and str(a) in presencas.get(str(d["id"]), {}))]
     paginas = {}
     with ThreadPoolExecutor(4) as ex:
         for feito in as_completed([ex.submit(baixar, p) for p in pedidos]):
@@ -114,6 +169,7 @@ def main(out=OUT, leg=LEG):
     print(f"páginas: {len(pedidos)}, falhas: {falhas}")
     if falhas > len(pedidos) / 10:
         sys.exit("falhas demais: custo.json não foi alterado")
+    gravar_presenca(out, leg, anos, deps, paginas)
 
     saida, salarios, ultimo_mes = {}, Counter(), ""
     ultima = max(d["m"]["fim"] for d in deps if d["m"]["fim"])

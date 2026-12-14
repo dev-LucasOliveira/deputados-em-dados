@@ -1518,16 +1518,41 @@ function blocoCusto(m, c, custo, verGastos) {
   );
 }
 
-function perguntasDoPerfil(d, verGastos, tse, emendas, custo) {
+// Dias no Plenário somados na legislatura, como a Câmara publica. Ano faltando: não mostrar soma parcial.
+function diasNoPlenario(presenca, id) {
+  if (presenca?.legislatura !== legislatura()) return null;
+  const porAno = presenca.deputados[id];
+  if (!porAno || !presenca.anos.every((a) => porAno[a])) return null;
+  const [presente, justificadas, sem] = [0, 1, 2].map((i) => presenca.anos.reduce((s, a) => s + porAno[a][i], 0));
+  const total = presente + justificadas + sem;
+  return total >= 10 ? { presente, justificadas, sem, total } : null; // o mesmo mínimo do %
+}
+
+function linhasDoPlenario(dias, comum) {
+  const nDias = (n) => `${fmtInt(n)} ${n === 1 ? "dia" : "dias"}`;
+  const item = (nome, n) => h("li", {}, h("strong", {}, `${nome}: `), nDias(n));
+  return [
+    h("p", {}, `Dias com sessão no Plenário enquanto era deputado: ${fmtInt(dias.total)}.`),
+    h("ul", {}, item("Presente", dias.presente), item("Faltou com justificativa", dias.justificadas), item("Faltou sem justificativa", dias.sem)),
+    h("p", {}, `O comum, a cada 100 dias: ${comum.presente} presente e ${comum.sem_justificativa} de falta sem justificativa.`),
+    h("p", { class: "pergunta-fonte" }, "Fonte: Câmara dos Deputados, que decide quais justificativas aceita (doença e missão oficial, por exemplo)."),
+  ];
+}
+
+function perguntasDoPerfil(d, verGastos, tse, emendas, custo, presenca) {
   const m = d.m;
   const linha = (...t) => h("p", {}, ...t);
 
   const comparecimento = faixa(m.participacao_votos, medianas.participacao_votos, 5);
+  const dias = diasNoPlenario(presenca, d.id);
   const aparece = blocoPergunta(
     "Aparece para votar?",
     m.participacao_votos == null ? "Ficou pouco tempo em exercício para medir." : `Votou em ${de100(m.participacao_votos)} votações.`,
     comparecimento && linha(`${comparecimento}, que é ${Math.round(medianas.participacao_votos)}.`),
-    m.presenca_plenario != null && linha(`Registrou presença em ${de100(m.presenca_plenario)} sessões do Plenário (o comum: ${Math.round(medianas.presenca_plenario)}).`)
+    // Sem os dias separados, fica a porcentagem de sessões.
+    ...(dias
+      ? linhasDoPlenario(dias, presenca.comum)
+      : [m.presenca_plenario != null && linha(`Registrou presença em ${de100(m.presenca_plenario)} sessões do Plenário (o comum: ${Math.round(medianas.presenca_plenario)}).`)])
   );
 
   const lado = blocoPergunta(
@@ -1559,12 +1584,13 @@ function perguntasDoPerfil(d, verGastos, tse, emendas, custo) {
 async function paginaDeputado(id) {
   await carregarBase();
   if (!porId.has(Number(id))) return deputadoAusente(id);
-  const [d, vots, tse, emendas, custo] = await Promise.all([
+  const [d, vots, tse, emendas, custo, presenca] = await Promise.all([
     getJSON(`data/deputados/${id}.json`),
     getJSON("data/votacoes.json"),
     getJSON("data/tse.json").catch(() => null), // sem o arquivo, o perfil fica sem o bloco
     getJSON("data/emendas.json").catch(() => null),
     getJSON("data/custo.json").catch(() => null),
+    getJSON("data/presenca.json").catch(() => null),
   ]);
 
   const painel = h("div", { role: "tabpanel" });
@@ -1578,7 +1604,7 @@ async function paginaDeputado(id) {
       h(
         "div",
         {},
-        perguntasDoPerfil(d, () => ativarAba("gastos"), tse, emendas, custo),
+        perguntasDoPerfil(d, () => ativarAba("gastos"), tse, emendas, custo, presenca),
         h("h2", { class: "pt-sub" }, "Últimos votos"),
         secaoVotosDe(dep, d.votos, vots, { resumo: true, verTodas: () => ativarAba("votos") }),
         h(
@@ -3361,6 +3387,7 @@ async function paginaMetodologia() {
   // Emendas e TSE só existem na legislatura atual; o teste, onde há pautas.
   const atual = !(await legislaturas()).arquivada;
   const custo = await getJSON("data/custo.json").catch(() => null);
+  const presenca = await getJSON("data/presenca.json").catch(() => null);
   let n = 0;
   const titulo = (texto) => h("h2", {}, `${++n}. ${texto}`);
   return h(
@@ -3402,7 +3429,12 @@ async function paginaMetodologia() {
         "ul",
         {},
         h("li", {}, "Apenas votações nominais registram o voto individual de cada deputado; votações simbólicas não entram no cálculo."),
-        h("li", {}, "Períodos de licença registrados no histórico da Câmara são descontados. Ausência pontual, justificada ou não (atestado, missão oficial), continua contando."),
+        h("li", {}, "Períodos de licença registrados no histórico da Câmara são descontados. Ausência pontual, justificada ou não (atestado, missão oficial), continua contando nas porcentagens de presença e de participação em votações."),
+        ...(presenca?.legislatura === legislatura() ? [
+          h("li", {}, "No perfil, os dias de presença, falta justificada e falta sem justificativa no Plenário vêm da página de cada deputado no site da Câmara, que decide quais justificativas aceita. Lá a conta é por dia, não por sessão, e por ano completo de calendário: os números podem diferir um pouco da porcentagem de presença, e o primeiro ano pode incluir dias de janeiro, ainda da legislatura anterior."),
+        ] : [
+          h("li", {}, "Para esta legislatura, não temos as faltas justificadas separadas das não justificadas."),
+        ]),
         h("li", {}, "O limite mensal da Cota Parlamentar varia por Unidade da Federação em função do custo de passagens aéreas até Brasília. Por isso comparamos quanto cada um usou do limite do próprio estado, contando só os dias em exercício (anexo do Ato da Mesa 43/2009 e, desde março de 2026, o reajuste do Ato 244/2026). O limite não inclui o adicional de líderes e presidentes de comissão nem as passagens reembolsadas à parte: por isso alguns passam de 100%."),
         h("li", {}, "Uma lei pode ter muitos autores. Separamos quem assina primeiro de quem assinou junto; o relator, que escreve o texto final, não aparece.")
       ),
