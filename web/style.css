@@ -2230,6 +2230,19 @@ th.num, td.num {
   }
 }
 
+/* No celular os textos empilham ao lado da foto; em linha, passavam da tela. */
+@media (max-width: 699px) {
+  .duel-choice {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.2rem 1rem;
+  }
+
+  .duel-choice img {
+    grid-row: span 3;
+  }
+}
+
 .duel-choice.correct {
   border: 2px solid var(--green);
   background: var(--bg-sage);
@@ -2297,7 +2310,15 @@ th.num, td.num {
   padding: max(1rem, env(safe-area-inset-top, 0px)) 1rem max(1.5rem, env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
-  justify-content: center;
+}
+
+/* Centraliza quando sobra espaço; quando falta, começa no topo e rola. */
+.board10-stage.is-studio > :first-child {
+  margin-block-start: auto;
+}
+
+.board10-stage.is-studio > :last-child {
+  margin-block-end: auto;
 }
 
 .board10-header {
@@ -2398,9 +2419,7 @@ th.num, td.num {
   font-weight: 600;
   line-height: 1.15;
   color: #F4F2EC;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .board10-party {
