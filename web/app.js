@@ -1699,9 +1699,6 @@ const nomeCategoria = (cat) => CATEGORIAS_COTA[chaveTexto(cat)] || cat.replace(/
 // Só o que os arquivos da Câmara mostram; categoria desconhecida recebe o texto geral.
 function explicaNegativo(cat) {
   const k = chaveTexto(cat);
-  // Só sobra negativo em legislatura guardada antes da correção do coletor.
-  if (k === "complementacao do auxilio moradia")
-    return "é um gasto: parte da cota completa o aluguel do deputado em Brasília. A Câmara publica com sinal de menos, e nesta legislatura o total ainda não foi corrigido: ele aparece menor que o real.";
   if (k === "passagem aerea missao oficial")
     return "a Câmara publica esses lançamentos como débito, com sinal de menos, sem detalhar o motivo. Eles diminuem o total.";
   return "os abatimentos registrados pela Câmara (como o estorno de uma passagem não usada) somam mais que os gastos. A diferença diminui o total.";
