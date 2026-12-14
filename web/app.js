@@ -1397,7 +1397,7 @@ function blocoCusto(m, c, custo, verGastos) {
         )
       : linha("A cota paga despesas do mandato. Salário e equipe não entram nessa conta.", m.cota_mensal != null ? usoDaCota() : ""),
     completo && c.moradia && linha(c.moradia === "imovel" ? "Mora em apartamento funcional da Câmara." : "Recebe auxílio-moradia."),
-    completo && h("p", { class: "pergunta-fonte" }, "Fonte: Câmara dos Deputados. Não entram 13º, moradia, saúde nem viagens oficiais."),
+    completo && h("p", { class: "pergunta-fonte" }, "Fonte: Câmara dos Deputados. Não entram 13º, auxílio-moradia (só o complemento pago pela cota), saúde nem viagens oficiais."),
     h("button", { type: "button", class: "btn-outline btn-sm", onclick: verGastos }, "Ver em que gastou")
   );
 }
@@ -1699,8 +1699,6 @@ const nomeCategoria = (cat) => CATEGORIAS_COTA[chaveTexto(cat)] || cat.replace(/
 // Só o que os arquivos da Câmara mostram; categoria desconhecida recebe o texto geral.
 function explicaNegativo(cat) {
   const k = chaveTexto(cat);
-  if (k === "complementacao do auxilio moradia")
-    return "parte da cota pode completar o aluguel do deputado em Brasília. A Câmara publica esses lançamentos com sinal de menos, e por isso eles diminuem o total.";
   if (k === "passagem aerea missao oficial")
     return "a Câmara publica esses lançamentos como débito, com sinal de menos, sem detalhar o motivo. Eles diminuem o total.";
   return "os abatimentos registrados pela Câmara (como o estorno de uma passagem não usada) somam mais que os gastos. A diferença diminui o total.";
@@ -3385,7 +3383,7 @@ async function paginaMetodologia() {
         h(
           "p",
           {},
-          `Somamos o salário bruto, a média mensal da verba de gabinete (que paga a equipe) e a média mensal da cota, contando o tempo em exercício. O salário e a verba vêm da página de cada deputado no site da Câmara (camara.leg.br), com pagamentos publicados até ${custo.ate}. Ficam de fora 13º, auxílio-moradia, apartamento funcional, plano de saúde e viagens oficiais: o custo real é maior. Para alguns deputados, quase todos com pouco tempo no cargo, a Câmara publica a verba zerada: aí mostramos só a cota.`
+          `Somamos o salário bruto, a média mensal da verba de gabinete (que paga a equipe) e a média mensal da cota, contando o tempo em exercício. O salário e a verba vêm da página de cada deputado no site da Câmara (camara.leg.br), com pagamentos publicados até ${custo.ate}. Ficam de fora 13º, auxílio-moradia (menos o complemento pago pela cota), apartamento funcional, plano de saúde e viagens oficiais: o custo real é maior. Para alguns deputados, quase todos com pouco tempo no cargo, a Câmara publica a verba zerada: aí mostramos só a cota.`
         ),
       ] : []),
       ...(atual ? [

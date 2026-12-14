@@ -171,10 +171,14 @@ def main():
                     v = float(r["vlrLiquido"] or 0)
                 except ValueError:
                     continue
+                # Complemento do auxílio-moradia (subcota 40) é gasto, mas a Câmara o publica com o líquido
+                # negativo. Vale documento - glosa, a definição de líquido dos dados abertos.
+                if r["numSubCota"] == "40":
+                    v = float(r["vlrDocumento"] or 0) - float(r["vlrGlosa"] or 0)
                 ym = f'{r["numAno"]}-{int(r["numMes"]):02d}'
                 cota_cat[did][r["txtDescricao"].strip().capitalize()] += v
                 cota_mes[did][ym] += v
-                if r["txtFornecedor"]:
+                if r["txtFornecedor"] and r["numSubCota"] != "40":  # o "fornecedor" do complemento é a própria rubrica
                     cota_forn[did][mascara_cpf(r["txtFornecedor"].strip())] += v
 
     # --- proposições ---------------------------------------------------------------
