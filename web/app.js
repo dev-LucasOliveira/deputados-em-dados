@@ -142,126 +142,6 @@ const UFS = [
   "RS", "SC", "SE", "SP", "TO",
 ];
 
-// ---------- Deputados de alto reconhecimento público ----------
-// Camada 1: 30 nomes de maior apelo nacional e presença nas redes sociais.
-const TOP_VIRAIS = new Set([
-  209787, // Nikolas Ferreira (PL-MG)
-  220645, // Erika Hilton (PSOL-SP)
-  204534, // Tabata Amaral (PSB-SP)
-  220639, // Guilherme Boulos (PSOL-SP)
-  160541, // Arthur Lira (PP-AL)
-  160674, // Hugo Motta (REPUBLICANOS-PB)
-  107283, // Gleisi Hoffmann (PT-PR)
-  204536, // Kim Kataguiri (MISSÃO-SP)
-  156190, // Marcel van Hattem (NOVO-RS)
-  220633, // Ricardo Salles (NOVO-SP)
-  204535, // Sâmia Bomfim (PSOL-SP)
-  204515, // André Janones (REDE-MG)
-  204507, // Carla Zambelli (PL-SP)
-  204374, // Bia Kicis (PL-DF)
-  74646,  // Aécio Neves (PSDB-MG)
-  160976, // Tiririca (PSD-SP)
-  220623, // Duda Salabert (PSOL-MG)
-  160601, // Pr. Marco Feliciano (PL-SP)
-  220637, // Marina Silva (REDE-SP)
-  220655, // Mario Frias (PL-SP)
-  220568, // Gustavo Gayer (PL-GO)
-  204411, // Filipe Barros (PL-PR)
-  204464, // Talíria Petrone (PSOL-RJ)
-  220598, // Tarcísio Motta (PSOL-RJ)
-  74858,  // Lindbergh Farias (PT-RJ)
-  178947, // Sóstenes Cavalcante (PL-RJ)
-  220657, // André Fernandes (PL-CE)
-  204369, // Caroline de Toni (PL-SC)
-  204460, // Carlos Jordy (PL-RJ)
-  178908, // Delegado Éder Mauro (PL-PA)
-]);
-
-// Camada 2 (completa): ~79 nomes conhecidos, incluindo lideranças de bancada e imprensa política.
-const DEPUTADOS_DESTAQUE = new Set([
-  ...TOP_VIRAIS,
-  160541, // Arthur Lira (PP-AL)
-  160674, // Hugo Motta (REPUBLICANOS-PB)
-  209787, // Nikolas Ferreira (PL-MG)
-  220645, // Erika Hilton (PSOL-SP)
-  204534, // Tabata Amaral (PSB-SP)
-  220639, // Guilherme Boulos (PSOL-SP)
-  92346,  // Eduardo Bolsonaro (PL-SP)
-  107283, // Gleisi Hoffmann (PT-PR)
-  74646,  // Aécio Neves (PSDB-MG)
-  204536, // Kim Kataguiri (UNIÃO-SP)
-  156190, // Marcel van Hattem (NOVO-RS)
-  220633, // Ricardo Salles (PL-SP)
-  204535, // Sâmia Bomfim (PSOL-SP)
-  74848,  // Jandira Feghali (PCdoB-RJ)
-  204515, // André Janones (AVANTE-MG)
-  204507, // Carla Zambelli (PL-SP)
-  204374, // Bia Kicis (PL-DF)
-  74398,  // Maria do Rosário (PT-RS)
-  74858,  // Lindbergh Farias (PT-RJ)
-  141470, // José Guimarães (PT-CE)
-  73604,  // Rui Falcão (PT-SP)
-  178975, // Baleia Rossi (MDB-SP)
-  178854, // Elmar Nascimento (UNIÃO-BA)
-  160527, // Aguinaldo Ribeiro (PP-PB)
-  160976, // Tiririca (PL-SP)
-  178908, // Delegado Éder Mauro (PL-PA)
-  220654, // Delegado Paulo Bilynskyj (PL-SP)
-  220642, // Delegado Bruno Lima (PP-SP)
-  220623, // Duda Salabert (PDT-MG)
-  206018, // Célia Xakriabá (PSOL-MG)
-  204369, // Caroline de Toni (PL-SC)
-  220715, // Amom Mandel (CIDADANIA-AM)
-  204528, // Adriana Ventura (NOVO-SP)
-  74171,  // Chico Alencar (PSOL-RJ)
-  220598, // Tarcísio Motta (PSOL-RJ)
-  152605, // Glauber Braga (PSOL-RJ)
-  73531,  // Ivan Valente (PSOL-SP)
-  74784,  // Luiza Erundina (PSOL-SP)
-  178987, // Orlando Silva (PCdoB-SP)
-  160601, // Pr. Marco Feliciano (PL-SP)
-  178947, // Sóstenes Cavalcante (PL-RJ)
-  178937, // Altineu Côrtes (PL-RJ)
-  204506, // Marcos Pereira (REPUBLICANOS-SP)
-  220655, // Mario Frias (PL-SP)
-  220568, // Gustavo Gayer (PL-GO)
-  160592, // Zeca Dirceu (PT-PR)
-  204503, // Alexandre Padilha (PT-SP)
-  220637, // Marina Silva (REDE-SP)
-  73441,  // Celso Russomanno (REPUBLICANOS-SP)
-  220611, // General Pazuello (PL-RJ)
-  204572, // Capitão Alberto Neto (PL-AM)
-  204464, // Talíria Petrone (PSOL-RJ)
-  220615, // Pastor Henrique Vieira (PSOL-RJ)
-  204407, // Fernanda Melchionna (PSOL-RS)
-  204453, // Natália Bonavides (PT-RN)
-  74161,  // Reginaldo Lopes (PT-MG)
-  220574, // Cabo Gilberto Silva (PL-PB)
-  204411, // Filipe Barros (PL-PR)
-  220550, // Mauricio Marcon (PODE-RS)
-  204526, // Luiz Philippe de Orleans e Bragança (PL-SP)
-  220559, // Julia Zanatta (PL-SC)
-  204462, // Chris Tonietto (PL-RJ)
-  220552, // Tenente Coronel Zucco (REPUBLICANOS-RS)
-  204441, // Otoni de Paula (MDB-RJ)
-  220644, // Rosangela Moro (UNIÃO-SP)
-  220683, // Beto Richa (PSDB-PR)
-  204531, // Guilherme Derrite (PL-SP)
-  220657, // André Fernandes (PL-CE)
-  204444, // Helio Lopes (PL-RJ)
-  204460, // Carlos Jordy (PL-RJ)
-  204473, // General Girão (PL-RN)
-  73701,  // Benedita da Silva (PT-RJ)
-  74400,  // Paulo Pimenta (PT-RS)
-  122158, // Pedro Paulo (PSD-RJ)
-  160553, // Antonio Brito (PSD-BA)
-  74159,  // Odair Cunha (PT-MG)
-  220526, // Gilvan da Federal (PL-ES)
-  204501, // Alencar Santana (PT-SP)
-  73433,  // Arlindo Chinaglia (PT-SP)
-  220665, // Clarissa Tércio (PP-PE)
-]);
-
 // ---------- Estado Base ----------
 let indice, ativos, medianas, meta, afinidade, porId;
 
@@ -276,6 +156,15 @@ const rotuloMinimo = () => (minDias(365) >= 365 ? "1 ano" : `${minDias(365)} dia
 const temTeste = () => afinidade.pautas.length > 0;
 // O teste de afinidade usa votações da 57ª; depois dela, só quem estava lá tem voto.
 const notaPautas = () => (legislatura() === 57 ? "" : " As pautas são da 57ª Legislatura (2023–2027): a comparação vale só para quem já era deputado.");
+
+// Quem está em exercício é quem chega à data mais recente dos dados. A semente é a data da
+// atualização: o sorteio é o mesmo para todos os visitantes e muda quando os dados mudam.
+function sortearDestaques(n) {
+  const ultimo = ativos.reduce((max, d) => (d.m.fim > max ? d.m.fim : max), "");
+  const rng = mulberry32(Number(meta.gerado_em.replace(/-/g, "")) + legislatura());
+  const resto = ativos.filter((d) => d.m.fim === ultimo);
+  return Array.from({ length: Math.min(n, resto.length) }, () => resto.splice(Math.floor(rng() * resto.length), 1)[0]);
+}
 
 async function carregarBase() {
   if (!indice) {
@@ -1090,11 +979,9 @@ async function paginaHome() {
   );
 
   // --- 4. EXPLORAR: "Conheça quem está lá" (4 cartões editoriais) ---
-  const vitrineIds = [209787, 220645, 160674, 204534]; // Nikolas, Érika Hilton, Hugo Motta, Tabata
-  const vitrine = vitrineIds
-    .map((id) => ativos.find((d) => d.id === id))
-    .filter(Boolean);
-  while (vitrine.length < 4) vitrine.push(ativos[vitrine.length * 13]);
+  // Ninguém é escolhido à mão: o sorteio entre quem está em exercício muda junto com os dados.
+  const [depA, depB, ...vitrine] = sortearDestaques(6);
+  const { arquivada } = await legislaturas();
 
   const secExplorar = h(
     "section",
@@ -1102,7 +989,7 @@ async function paginaHome() {
     h(
       "div",
       { class: "section-head" },
-      h("div", {}, h("p", { class: "mono-kicker" }, "Explorar"), h("h2", { class: "serif-lg" }, "Conheça quem está lá")),
+      h("div", {}, h("p", { class: "mono-kicker" }, "Explorar"), h("h2", { class: "serif-lg" }, arquivada ? "Conheça quem esteve lá" : "Conheça quem está lá"), h("p", { class: "quiz-meta", style: "margin:0.5rem 0 0;" }, arquivada ? "Sorteados entre quem estava em exercício no fim da legislatura." : "Sorteados entre quem está em exercício. A cada atualização dos dados, um novo sorteio.")),
       h("a", { class: "link-green", href: "#/deputados" }, `Ver todos os ${indice.length} →`)
     ),
     h("div", { class: "dep-grid-4" }, vitrine.map(cardDeputadoEditorial))
@@ -1144,9 +1031,6 @@ async function paginaHome() {
   );
 
   // --- 6. COMPARADOR + MINI-JOGOS INTERATIVOS ---
-  const depA = ativos.find((d) => d.nome === "Tabata Amaral") || ativos[0];
-  const depB = ativos.find((d) => d.nome === "Nikolas Ferreira") || ativos[1];
-
   function miniRow(rot, va, vb, md, fmt) {
     const max = Math.max(va || 0, vb || 0, md || 0, 1) * 1.12;
     return h(
@@ -1179,7 +1063,7 @@ async function paginaHome() {
           {},
           h("p", { class: "mono-kicker" }, "Comparador lado a lado"),
           h("h2", { class: "serif-md" }, "Compare dois deputados com a mediana da Câmara"),
-          h("p", { style: "color:var(--ink-soft); font-size:0.95rem; margin:0.5rem 0 1.25rem;" }, `Exemplo: ${depA.nome} (${depA.siglaPartido}-${depA.siglaUf}) vs. ${depB.nome} (${depB.siglaPartido}-${depB.siglaUf})`),
+          h("p", { style: "color:var(--ink-soft); font-size:0.95rem; margin:0.5rem 0 1.25rem;" }, `Exemplo sorteado: ${depA.nome} (${depA.siglaPartido}-${depA.siglaUf}) vs. ${depB.nome} (${depB.siglaPartido}-${depB.siglaUf})`),
           h(
             "div",
             { class: "mini-bars" },
@@ -2196,7 +2080,7 @@ async function paginaJogos(params) {
       id: "trivia",
       kicker: "Jogo 01 · +15.000 perguntas",
       titulo: "Trivia Política Infinita",
-      desc: "Polêmicas, votos inesperados, gastos e educação política sobre os deputados mais conhecidos — com avanço automático de 7s.",
+      desc: "Polêmicas, votos inesperados, gastos e educação política sobre deputados sorteados — com avanço automático de 7s.",
       render: () => jogoTriviaInfinita(),
     },
     {
@@ -2313,18 +2197,11 @@ function jogoPainel10(params) {
 
   let seed = Number(params.get("seed")) || Math.floor(Math.random() * 900000) + 100000;
   let temaId = params.get("tema") || "aleatorio";
-  let filtroElenco = params.get("elenco") || "destaques";
   let filtroUf = params.get("uf") || "";
   let filtroPart = params.get("partido") || "";
   let modoEstudio = false;
 
   const partidos = [...new Set(ativos.map((d) => d.siglaPartido))].sort();
-  const selElenco = h(
-    "select",
-    {},
-    h("option", { value: "destaques", selected: filtroElenco === "destaques" }, "Mais conhecidos (Destaque nacional)"),
-    h("option", { value: "todos", selected: filtroElenco === "todos" }, "Todos os deputados ativos")
-  );
   const selTema = h(
     "select",
     {},
@@ -2364,20 +2241,11 @@ function jogoPainel10(params) {
       if (pPt.length >= 10) base = pPt;
     }
 
-    // Prioriza 100% TOP_VIRAIS (22 nomes mais conhecidos); só completa com DEPUTADOS_DESTAQUE se houver filtro de UF/partido.
-    let embaralhados;
-    if (filtroElenco === "destaques") {
-      const top = base.filter((d) => TOP_VIRAIS.has(d.id)).map((d) => ({ d, r: rng() })).sort((a, b) => a.r - b.r).map((x) => x.d);
-      const mid = base.filter((d) => !TOP_VIRAIS.has(d.id) && DEPUTADOS_DESTAQUE.has(d.id)).map((d) => ({ d, r: rng() })).sort((a, b) => a.r - b.r).map((x) => x.d);
-      const rest = base.filter((d) => !DEPUTADOS_DESTAQUE.has(d.id)).map((d) => ({ d, r: rng() })).sort((a, b) => a.r - b.r).map((x) => x.d);
-      embaralhados = [...top, ...mid, ...rest].slice(0, 10);
-    } else {
-      embaralhados = base
-        .map((d) => ({ d, r: rng() }))
-        .sort((a, b) => a.r - b.r)
-        .slice(0, 10)
-        .map((x) => x.d);
-    }
+    const embaralhados = base
+      .map((d) => ({ d, r: rng() }))
+      .sort((a, b) => a.r - b.r)
+      .slice(0, 10)
+      .map((x) => x.d);
 
     let maxVal = -Infinity;
     if (tema.tipo === "metrica") {
@@ -2493,7 +2361,7 @@ function jogoPainel10(params) {
     };
 
     btnCopia.onclick = async () => {
-      const url = `${location.origin}${location.pathname}#/jogos?modo=painel10&seed=${seed}&elenco=${encodeURIComponent(filtroElenco)}&tema=${encodeURIComponent(temaId)}&uf=${encodeURIComponent(filtroUf)}&partido=${encodeURIComponent(filtroPart)}`;
+      const url = `${location.origin}${location.pathname}#/jogos?modo=painel10&seed=${seed}&tema=${encodeURIComponent(temaId)}&uf=${encodeURIComponent(filtroUf)}&partido=${encodeURIComponent(filtroPart)}`;
       try {
         await navigator.clipboard.writeText(url);
         btnCopia.textContent = "Link copiado ✓";
@@ -2519,9 +2387,8 @@ function jogoPainel10(params) {
     );
   }
 
-  [selElenco, selTema, selUf, selPart].forEach((el) =>
+  [selTema, selUf, selPart].forEach((el) =>
     el.addEventListener("change", () => {
-      filtroElenco = selElenco.value;
       temaId = selTema.value;
       filtroUf = selUf.value;
       filtroPart = selPart.value;
@@ -2536,7 +2403,6 @@ function jogoPainel10(params) {
     h(
       "div",
       { class: "studio-controls" },
-      h("label", { class: "filter-field" }, h("span", {}, "Elenco"), selElenco),
       h("label", { class: "filter-field" }, h("span", {}, "Pergunta / Tema"), selTema),
       h("label", { class: "filter-field" }, h("span", {}, "Filtrar Estado"), selUf),
       h("label", { class: "filter-field" }, h("span", {}, "Filtrar Partido"), selPart)
@@ -2598,12 +2464,7 @@ function jogoTriviaInfinita() {
   }
 
   const todosAtivos = ativos.filter((d) => d.m.dias >= minDias(700));
-  const virais = todosAtivos.filter((d) => TOP_VIRAIS.has(d.id));
-  const famosos = todosAtivos.filter((d) => DEPUTADOS_DESTAQUE.has(d.id));
-  const poolVirais = virais.length >= 15 ? virais : todosAtivos;
-  const poolFamosos = famosos.length >= 20 ? famosos : todosAtivos;
-
-  // Pré-computa todos os "votos inesperados" reais (quando um deputado famoso votou CONTRA a maioria da sua própria bancada/campo!)
+  // Pré-computa todos os "votos inesperados" reais (quando um deputado votou CONTRA a maioria da sua própria bancada/campo!)
   const votosInesperados = [];
   for (let idxP = 0; idxP < afinidade.pautas.length; idxP++) {
     const pauta = afinidade.pautas[idxP];
@@ -2615,7 +2476,7 @@ function jogoTriviaInfinita() {
       st[c]++;
       porPartido.set(d.siglaPartido, st);
     }
-    for (const d of poolVirais) {
+    for (const d of todosAtivos) {
       const c = (mapaVotosAfinidade.get(d.id) || "")[idxP];
       if (c !== "S" && c !== "N") continue;
       const st = porPartido.get(d.siglaPartido);
@@ -2628,12 +2489,12 @@ function jogoTriviaInfinita() {
     }
   }
 
-  // Carrega em background os JSONs detalhados dos 26 nomes principais (habilita formatos de categorias de gasto + acordos/divergências reais entre duplas)
-  const detalhesVirais = new Map();
-  Promise.all(poolVirais.map((d) => getJSON(`data/deputados/${d.id}.json`).then((det) => detalhesVirais.set(d.id, det)).catch(() => {})));
+  // Carrega em background o detalhe de 30 sorteados (categorias de gasto e acordos entre duplas).
+  const detalhes = new Map();
+  Promise.all(embaralhar(todosAtivos).slice(0, 30).map((d) => getJSON(`data/deputados/${d.id}.json`).then((det) => detalhes.set(d.id, det)).catch(() => {})));
 
   function gastoCat(did, padraoRegex) {
-    const det = detalhesVirais.get(did);
+    const det = detalhes.get(did);
     if (!det || !det.cota_categorias) return null;
     let soma = 0;
     for (const [cat, val] of det.cota_categorias) {
@@ -2643,8 +2504,8 @@ function jogoTriviaInfinita() {
   }
 
   function concordanciaDupla(idA, idB) {
-    const da = detalhesVirais.get(idA);
-    const db = detalhesVirais.get(idB);
+    const da = detalhes.get(idA);
+    const db = detalhes.get(idB);
     if (!da || !db) return null;
     const mb = new Map(db.votos);
     let ig = 0, tot = 0;
@@ -2685,10 +2546,7 @@ function jogoTriviaInfinita() {
     // 0: Voto que contrariou a própria bancada (furou a bolha)
     if (fmt === 0 && votosInesperados.length >= 2) {
       const caso = votosInesperados[Math.floor(Math.random() * votosInesperados.length)];
-      let outros = embaralhar(poolVirais.filter((d) => d.id !== caso.dep.id && (mapaVotosAfinidade.get(d.id) || "")[caso.idxP] === caso.maioral)).slice(0, 3);
-      if (outros.length < 3) {
-        outros = embaralhar(poolFamosos.filter((d) => d.id !== caso.dep.id && (mapaVotosAfinidade.get(d.id) || "")[caso.idxP] === caso.maioral)).slice(0, 3);
-      }
+      const outros = embaralhar(todosAtivos.filter((d) => d.id !== caso.dep.id && (mapaVotosAfinidade.get(d.id) || "")[caso.idxP] === caso.maioral)).slice(0, 3);
       if (outros.length === 3) {
         const grupo = embaralhar([caso.dep, ...outros]);
         const acaoTxt = caso.votoDep === "S" ? "VOTOU SIM (A FAVOR)" : "VOTOU NÃO (CONTRA)";
@@ -2707,8 +2565,8 @@ function jogoTriviaInfinita() {
     if (fmt === 1 && PAUTAS_QUENTES.length) {
       const idxP = PAUTAS_QUENTES[Math.floor(Math.random() * PAUTAS_QUENTES.length)];
       const pauta = afinidade.pautas[idxP];
-      const sim = poolVirais.filter((d) => (mapaVotosAfinidade.get(d.id) || "")[idxP] === "S");
-      const nao = poolVirais.filter((d) => (mapaVotosAfinidade.get(d.id) || "")[idxP] === "N");
+      const sim = todosAtivos.filter((d) => (mapaVotosAfinidade.get(d.id) || "")[idxP] === "S");
+      const nao = todosAtivos.filter((d) => (mapaVotosAfinidade.get(d.id) || "")[idxP] === "N");
       const alvoSim = nao.length >= 3 && sim.length >= 1 && Math.random() < 0.5;
       if (alvoSim || (sim.length >= 3 && nao.length >= 1)) {
         const minoria = alvoSim ? sim : nao;
@@ -2729,8 +2587,8 @@ function jogoTriviaInfinita() {
 
     // 2: Inimigos no mesmo lado (1 esquerda + 1 direita que votaram IGUAL em apenas 1 das 4 pautas!)
     if (fmt === 2) {
-      const esq = embaralhar(poolVirais.filter((d) => ESQUERDA_PART.has(d.siglaPartido)))[0];
-      const dir = embaralhar(poolVirais.filter((d) => DIREITA_PART.has(d.siglaPartido)))[0];
+      const esq = embaralhar(todosAtivos.filter((d) => ESQUERDA_PART.has(d.siglaPartido)))[0];
+      const dir = embaralhar(todosAtivos.filter((d) => DIREITA_PART.has(d.siglaPartido)))[0];
       if (esq && dir) {
         const sE = mapaVotosAfinidade.get(esq.id) || "";
         const sD = mapaVotosAfinidade.get(dir.id) || "";
@@ -2758,7 +2616,7 @@ function jogoTriviaInfinita() {
 
     // 3: Falso consenso (2 do mesmo campo político que DIVERGIRAM numa votação!)
     if (fmt === 3) {
-      const mesmoCampo = Math.random() < 0.5 ? poolVirais.filter((d) => ESQUERDA_PART.has(d.siglaPartido)) : poolVirais.filter((d) => DIREITA_PART.has(d.siglaPartido));
+      const mesmoCampo = Math.random() < 0.5 ? todosAtivos.filter((d) => ESQUERDA_PART.has(d.siglaPartido)) : todosAtivos.filter((d) => DIREITA_PART.has(d.siglaPartido));
       const [a, b] = embaralhar(mesmoCampo).slice(0, 2);
       if (a && b) {
         const sA = mapaVotosAfinidade.get(a.id) || "";
@@ -2786,7 +2644,7 @@ function jogoTriviaInfinita() {
 
     // 4: Fidelidade partidária (quem mais divergiu do próprio partido)
     if (fmt === 4) {
-      const grupo = embaralhar(poolVirais.filter((d) => d.m.alinhamento_partido != null && d.m.n_alinhamento_partido >= 15)).slice(0, 4);
+      const grupo = embaralhar(todosAtivos.filter((d) => d.m.alinhamento_partido != null && d.m.n_alinhamento_partido >= 15)).slice(0, 4);
       if (grupo.length === 4) {
         const ord = grupo.slice().sort((a, b) => a.m.alinhamento_partido - b.m.alinhamento_partido);
         if (ord[0].m.alinhamento_partido < ord[1].m.alinhamento_partido - 2) {
@@ -2803,7 +2661,7 @@ function jogoTriviaInfinita() {
 
     // 5: Oposição votando junto com o Governo Lula
     if (fmt === 5) {
-      const grupo = embaralhar(poolVirais.filter((d) => DIREITA_PART.has(d.siglaPartido) && d.m.alinhamento_governo != null)).slice(0, 4);
+      const grupo = embaralhar(todosAtivos.filter((d) => DIREITA_PART.has(d.siglaPartido) && d.m.alinhamento_governo != null)).slice(0, 4);
       if (grupo.length === 4) {
         const maisGov = grupo.slice().sort((a, b) => b.m.alinhamento_governo - a.m.alinhamento_governo)[0];
         return {
@@ -2818,7 +2676,7 @@ function jogoTriviaInfinita() {
 
     // 6: Base/Esquerda divergindo do Governo Lula
     if (fmt === 6) {
-      const grupo = embaralhar(poolVirais.filter((d) => ESQUERDA_PART.has(d.siglaPartido) && d.m.alinhamento_governo != null)).slice(0, 4);
+      const grupo = embaralhar(todosAtivos.filter((d) => ESQUERDA_PART.has(d.siglaPartido) && d.m.alinhamento_governo != null)).slice(0, 4);
       if (grupo.length === 4) {
         const menosGov = grupo.slice().sort((a, b) => a.m.alinhamento_governo - b.m.alinhamento_governo)[0];
         return {
@@ -2831,7 +2689,7 @@ function jogoTriviaInfinita() {
       }
     }
 
-    // 7..14 (sem o 11): Métricas gerais comparadas entre 4 nomes conhecidos (Maior gasto, Menor gasto, Mais faltas votação, Mais faltas sessão, Mais projetos/ano, Mais leis, Zero leis)
+    // 7..14 (sem o 11): Métricas gerais comparadas entre 4 deputados sorteados (Maior gasto, Menor gasto, Mais faltas votação, Mais faltas sessão, Mais projetos/ano, Mais leis, Zero leis)
     if (fmt === 7 || fmt === 8 || fmt === 9 || fmt === 10 || fmt === 12 || fmt === 13 || fmt === 14) {
       const specs = {
         7: { cat: "Dinheiro Público · Cota", k: chaveCota(), maior: true, p: "Entre estes 4 deputados, quem usou a MAIOR parte do limite da cota do seu estado?", fmt: (d) => textoCota(d.m) },
@@ -2843,7 +2701,7 @@ function jogoTriviaInfinita() {
         14: { cat: "Discurso vs. Entrega", k: "leis_principal", maior: false, p: "Qual destes 4 deputados é primeiro autor de MENOS leis nesta legislatura?", fmt: (d) => `${textoLeis(d)} (${fmtInt(d.m.projetos_peso)} proj.)` },
       }[fmt];
 
-      const grupo = embaralhar(poolVirais.filter((d) => d.m[specs.k] != null)).slice(0, 4);
+      const grupo = embaralhar(todosAtivos.filter((d) => d.m[specs.k] != null)).slice(0, 4);
       const ord = grupo.slice().sort((a, b) => (specs.maior ? b.m[specs.k] - a.m[specs.k] : a.m[specs.k] - b.m[specs.k]));
       if (ord[0].m[specs.k] !== ord[1].m[specs.k]) {
         return {
@@ -2856,8 +2714,8 @@ function jogoTriviaInfinita() {
       }
     }
 
-    // 15..18: Raio-X por CATEGORIA REAL DE GASTO da Cota Parlamentar (usa detalhesVirais carregados em background!)
-    if (fmt >= 15 && fmt <= 18 && detalhesVirais.size >= 12) {
+    // 15..18: Raio-X por CATEGORIA REAL DE GASTO da Cota Parlamentar (usa detalhes carregados em background!)
+    if (fmt >= 15 && fmt <= 18 && detalhes.size >= 12) {
       const catSpecs = {
         15: { cat: "Cota · Divulgação", rx: /divulga/i, p: "Qual destes 4 deputados gastou MAIS verba da Cota com Divulgação da Atividade Parlamentar (mídia/gráfica)?" },
         16: { cat: "Cota · Passagens Aéreas", rx: /passagem|a[eé]rea/i, p: "Entre estes 4 deputados, quem gastou MAIS com Passagens Aéreas nesta legislatura?" },
@@ -2865,7 +2723,7 @@ function jogoTriviaInfinita() {
         18: { cat: "Cota · Consultorias", rx: /consultoria|pesquisa|t[eé]cnico/i, p: "Quem destes 4 parlamentares gastou MAIS com Consultorias e Trabalhos Técnicos pagos pela Cota?" },
       }[fmt];
 
-      const comDet = poolVirais.filter((d) => detalhesVirais.has(d.id));
+      const comDet = todosAtivos.filter((d) => detalhes.has(d.id));
       const grupo = embaralhar(comDet).slice(0, 4);
       const vals = grupo.map((d) => ({ d, v: gastoCat(d.id, catSpecs.rx) || 0 })).sort((a, b) => b.v - a.v);
       if (vals[0].v > vals[1].v + 500) {
@@ -2883,7 +2741,7 @@ function jogoTriviaInfinita() {
     if (fmt === 19) {
       const idxP = PAUTAS_QUENTES[Math.floor(Math.random() * PAUTAS_QUENTES.length)];
       const pauta = afinidade.pautas[idxP];
-      const votantes = poolVirais.filter((d) => {
+      const votantes = todosAtivos.filter((d) => {
         const c = (mapaVotosAfinidade.get(d.id) || "")[idxP];
         return c === "S" || c === "N";
       });
@@ -2906,7 +2764,7 @@ function jogoTriviaInfinita() {
 
     // 20: Verdadeiro ou Falso — Fato numérico de impacto (gasto > R$ 1,5M ou 0 leis)
     if (fmt === 20) {
-      const alvo = poolVirais[Math.floor(Math.random() * poolVirais.length)];
+      const alvo = todosAtivos[Math.floor(Math.random() * todosAtivos.length)];
       const ehGasto = Math.random() < 0.5;
       if (ehGasto) {
         const limite = 1500000;
@@ -2935,9 +2793,9 @@ function jogoTriviaInfinita() {
       };
     }
 
-    // 21: % de concordância real entre dois rivais ou aliados (usa detalhesVirais)
-    if (fmt === 21 && detalhesVirais.size >= 12) {
-      const comDet = poolVirais.filter((d) => detalhesVirais.has(d.id));
+    // 21: % de concordância real entre dois rivais ou aliados (usa detalhes)
+    if (fmt === 21 && detalhes.size >= 12) {
+      const comDet = todosAtivos.filter((d) => detalhes.has(d.id));
       const [a, b] = embaralhar(comDet).slice(0, 2);
       const stat = a && b ? concordanciaDupla(a.id, b.id) : null;
       if (stat) {
@@ -2979,7 +2837,7 @@ function jogoTriviaInfinita() {
   function gerarPerguntaDeputado() {
     let tipo = Math.floor(Math.random() * 4);
     if (tipo === 2 && !temTeste()) tipo = 0;
-    const pool = poolVirais;
+    const pool = todosAtivos;
 
     if (tipo === 0) {
       const alvo = pool[Math.floor(Math.random() * pool.length)];
@@ -3198,16 +3056,14 @@ function jogoDueloTrabalho() {
 
   function sortearPar(cfg) {
     const elegiveis = ativos.filter((d) => d.m[cfg.k] != null && d.m.dias >= minDias(700));
-    const virais = elegiveis.filter((d) => TOP_VIRAIS.has(d.id));
-    const pool = virais.length >= 10 ? virais : elegiveis;
     for (let tent = 0; tent < 40; tent++) {
-      const a = pool[Math.floor(Math.random() * pool.length)];
-      const b = pool[Math.floor(Math.random() * pool.length)];
+      const a = elegiveis[Math.floor(Math.random() * elegiveis.length)];
+      const b = elegiveis[Math.floor(Math.random() * elegiveis.length)];
       if (a.id !== b.id && Math.abs(a.m[cfg.k] - b.m[cfg.k]) > (cfg.k === "leis_principal" ? 0 : 5)) {
         return [a, b];
       }
     }
-    return [pool[0], pool[1]];
+    return [elegiveis[0], elegiveis[1]];
   }
 
   function proxima() {
@@ -3367,9 +3223,7 @@ function jogoEscolhaAsCegas() {
 
   function novaRodada() {
     const elegiveis = ativos.filter((d) => d.m.dias >= minDias(900) && d.m.alinhamento_governo != null);
-    const virais = elegiveis.filter((d) => TOP_VIRAIS.has(d.id));
-    const pool = virais.length >= 6 ? virais : elegiveis;
-    const candidatos = pool
+    const candidatos = elegiveis
       .slice()
       .sort(() => Math.random() - 0.5)
       .slice(0, 3);
@@ -3523,6 +3377,7 @@ async function paginaMetodologia() {
           h("li", {}, "Para esta legislatura, não temos as faltas justificadas separadas das não justificadas."),
         ]),
         h("li", {}, "O limite mensal da Cota Parlamentar varia por Unidade da Federação em função do custo de passagens aéreas até Brasília. Por isso comparamos quanto cada um usou do limite do próprio estado, contando só os dias em exercício (anexo do Ato da Mesa 43/2009 e, desde março de 2026, o reajuste do Ato 244/2026). O limite não inclui o adicional de líderes e presidentes de comissão nem as passagens reembolsadas à parte: por isso alguns passam de 100%."),
+        h("li", {}, "Nenhum deputado é destacado por escolha nossa. Na página inicial, os cartões e o exemplo do comparador são sorteados entre quem está em exercício (numa legislatura encerrada, quem estava no fim dela), e o sorteio muda quando os dados são atualizados. Nos desafios, o sorteio é entre todos os que têm o tempo mínimo em exercício."),
         h("li", {}, "Uma lei pode ter muitos autores. Separamos quem assina primeiro de quem assinou junto; o relator, que escreve o texto final, não aparece.")
       ),
       ...(custo ? [
