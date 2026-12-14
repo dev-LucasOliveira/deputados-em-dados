@@ -47,8 +47,12 @@ def ler(pagina):
         moradia = "auxilio"
     plenario = re.search(r"Presença em Plenário \? Presenças na Câmara (\d+) dias? Ausências justificadas (\d+) dias? "
                          r"Ausências não justificadas (\d+) dias?", texto)
+    if plenario:
+        dias = [int(n) for n in plenario.groups()]
+    else:  # ano fora do cargo não tem presença nem gastos: zero dia
+        dias = [0, 0, 0] if not tabela and "Presença em Plenário" not in texto else None
     return {
-        "plenario": [int(n) for n in plenario.groups()] if plenario else None,
+        "plenario": dias,
         "meses": meses,
         "pessoas": int(pessoas[2]) if pessoas and pessoas[2] else None,
         "salario": reais(salario[1]) if salario else None,
@@ -108,6 +112,11 @@ def gravar_presenca(out, leg, anos, deps, paginas):
             if p and p["plenario"]:
                 por_ano[str(a)] = p["plenario"]
         saida[str(d["id"])] = por_ano
+
+    # Se a página mudar de layout, todos parecem fora do cargo.
+    if not any(sum(v.get(str(anos[-1]), [])) for v in saida.values()):
+        print("presenca.json não foi alterado: ninguém com dias no último ano; a página mudou?")
+        return
 
     # "O comum": mediana de quem tem o tempo mínimo, em dias a cada 100.
     minimo = json.loads((out / "meta.json").read_text()).get("dias_minimos", 365)
