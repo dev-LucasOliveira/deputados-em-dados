@@ -2,8 +2,8 @@ name: Atualizar dados da Câmara
 
 on:
   schedule:
-    # Toda segunda-feira às 04:00 UTC (01:00 BRT)
-    - cron: "0 4 * * 1"
+    # Toda segunda-feira às 04:17 UTC (01:17 BRT); fora da hora cheia, quando o GitHub mais atrasa
+    - cron: "17 4 * * 1"
   workflow_dispatch: # permite rodar manualmente pelo GitHub
 
 permissions:
