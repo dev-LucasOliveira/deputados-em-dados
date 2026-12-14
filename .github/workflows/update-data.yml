@@ -41,6 +41,12 @@ jobs:
         continue-on-error: true
         run: python3 collector/emendas.py
 
+      - name: Buscar salário e verba de gabinete
+        # Página da Câmara fora do ar ou mudada não segura o resto.
+        continue-on-error: true
+        timeout-minutes: 30
+        run: python3 collector/custo.py
+
       - name: Commitar dados atualizados
         run: |
           git config user.name  "github-actions[bot]"

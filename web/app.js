@@ -1464,7 +1464,38 @@ function blocoEmendas(e, emendas) {
 // O Portal grava as cidades em maiúsculas.
 const nomeDeCidade = (c) => c.toLocaleLowerCase("pt-BR").replace(/(^|[\s'-])(\p{L})/gu, (_, a, b) => a + b.toLocaleUpperCase("pt-BR")).replace(/ (D[aeo]s?|E) /g, (t) => t.toLowerCase()).replace(/ D'/g, " d'");
 
-function perguntasDoPerfil(d, verGastos, tse, emendas) {
+// Sem os dados de gabinete (ou com pouco tempo em exercício), fica só a cota.
+function blocoCusto(m, c, custo, verGastos) {
+  const linha = (...t) => h("p", {}, ...t);
+  const completo = c?.mensal != null && m.cota_mensal != null;
+  const comparado = (valor, comum) => {
+    const f = faixa(valor, comum, comum * 0.15);
+    return f ? ` ${f}, que é ${fmtBRL(comum)}.` : "";
+  };
+  const resposta = completo
+    ? `Cerca de ${milhar(custo.salario + c.mensal + m.cota_mensal)} por mês.`
+    : m.cota_mensal == null ? "Ficou pouco tempo em exercício para calcular a média." : `${fmtBRL(m.cota_mensal)} por mês de cota parlamentar.`;
+  const parte = (nome, ...t) => h("li", {}, h("strong", {}, `${nome}: `), ...t);
+
+  return blocoPergunta(
+    completo ? "Quanto custa?" : "Quanto gasta?",
+    resposta,
+    completo
+      ? h(
+          "ul",
+          {},
+          parte("Salário", `${fmtBRL(custo.salario)} brutos, igual para todos.`),
+          parte("Equipe do gabinete", `${fmtBRL(c.mensal)} em média.${comparado(c.mensal, custo.mediana_gabinete)}`, c.pessoas > 0 ? ` Hoje são ${fmtInt(c.pessoas)} pessoas.` : ""),
+          parte("Cota para despesas do mandato", `${fmtBRL(m.cota_mensal)} em média.${comparado(m.cota_mensal, medianas.cota_mensal)} O limite muda de um estado para outro.`)
+        )
+      : linha("A cota paga despesas do mandato. Salário e equipe não entram nessa conta."),
+    completo && c.moradia && linha(c.moradia === "imovel" ? "Mora em apartamento funcional da Câmara." : "Recebe auxílio-moradia."),
+    completo && h("p", { class: "pergunta-fonte" }, "Fonte: Câmara dos Deputados. Não entram 13º, moradia, saúde nem viagens oficiais."),
+    h("button", { type: "button", class: "btn-outline btn-sm", onclick: verGastos }, "Ver em que gastou")
+  );
+}
+
+function perguntasDoPerfil(d, verGastos, tse, emendas, custo) {
   const m = d.m;
   const linha = (...t) => h("p", {}, ...t);
 
@@ -1494,16 +1525,9 @@ function perguntasDoPerfil(d, verGastos, tse, emendas) {
       h("ul", {}, leis.map((p) => h("li", {}, h("a", { class: "table-link", href: p.url || fichaProp(p.id), target: "_blank", rel: "noopener" }, `${p.tipo} ${p.numero}/${p.ano}`), `: ${comecoDaEmenta(p.ementa)}`)))
   );
 
-  const gasto = faixa(m.cota_mensal, medianas.cota_mensal, medianas.cota_mensal * 0.15);
-  const custo = blocoPergunta(
-    "Quanto gasta?",
-    m.cota_mensal == null ? "Ficou pouco tempo em exercício para calcular a média." : `${fmtBRL(m.cota_mensal)} por mês de cota parlamentar.`,
-    gasto && linha(`${gasto}, que é ${fmtBRL(medianas.cota_mensal)}. O limite muda de um estado para outro.`),
-    linha("A cota paga despesas do mandato. Salário e equipe não entram nessa conta."),
-    h("button", { type: "button", class: "btn-outline btn-sm", onclick: verGastos }, "Ver em que gastou")
-  );
+  const quanto = blocoCusto(m, custo?.deputados[d.id], custo, verGastos);
 
-  return h("div", { class: "perguntas" }, aparece, lado, trabalho, custo, emendas && blocoEmendas(emendas.deputados[d.id], emendas), tse && blocoEleicao(tse.deputados[d.id], tse));
+  return h("div", { class: "perguntas" }, aparece, lado, trabalho, quanto, emendas && blocoEmendas(emendas.deputados[d.id], emendas), tse && blocoEleicao(tse.deputados[d.id], tse));
 }
 
 // ============================================================================
@@ -1512,11 +1536,12 @@ function perguntasDoPerfil(d, verGastos, tse, emendas) {
 async function paginaDeputado(id) {
   await carregarBase();
   if (!porId.has(Number(id))) return deputadoAusente(id);
-  const [d, vots, tse, emendas] = await Promise.all([
+  const [d, vots, tse, emendas, custo] = await Promise.all([
     getJSON(`data/deputados/${id}.json`),
     getJSON("data/votacoes.json"),
     getJSON("data/tse.json").catch(() => null), // sem o arquivo, o perfil fica sem o bloco
     getJSON("data/emendas.json").catch(() => null),
+    getJSON("data/custo.json").catch(() => null),
   ]);
 
   const painel = h("div", { role: "tabpanel" });
@@ -1530,7 +1555,7 @@ async function paginaDeputado(id) {
       h(
         "div",
         {},
-        perguntasDoPerfil(d, () => ativarAba("gastos"), tse, emendas),
+        perguntasDoPerfil(d, () => ativarAba("gastos"), tse, emendas, custo),
         h("h2", { class: "pt-sub" }, "Últimos votos"),
         secaoVotosDe(dep, d.votos, vots, { resumo: true, verTodas: () => ativarAba("votos") }),
         h(
@@ -1573,14 +1598,14 @@ async function paginaDeputado(id) {
     proposicoes: () => renderAbaProposicoes(d),
     // Guardada: trocar de aba não perde os filtros nem o que já foi carregado.
     votos: () => (abaVotos ||= secaoVotosDe(dep, d.votos, vots)),
-    gastos: () => renderAbaGastos(d),
+    gastos: () => renderAbaGastos(d, custo?.deputados[d.id]),
   };
 
   const abas = [
     ["resumo", "Visão geral"],
     ["votos", "Como votou"],
     ["proposicoes", `Proposições (${d.proposicoes.length})`],
-    ["gastos", "Cota parlamentar"],
+    ["gastos", "Gastos"],
   ];
 
   function ativarAba(k) {
@@ -1710,7 +1735,7 @@ function linkVotacao(v) {
   return v.idProp ? fichaProp(v.idProp) : `https://dadosabertos.camara.leg.br/api/v2/votacoes/${v.id}`;
 }
 
-function renderAbaGastos(d) {
+function renderAbaGastos(d, c) {
   const total = d.m.cota_total;
   return h(
     "div",
@@ -1722,6 +1747,17 @@ function renderAbaGastos(d) {
       h("strong", { style: "color:var(--ink);" }, fmtBRL(total)),
       ` · Média mensal: ${fmtBRL(d.m.cota_mensal)} (mediana da Câmara: ${fmtBRL(medianas.cota_mensal)}).`
     ),
+    c?.total > 0 &&
+      criarTabela({
+        legenda: "Equipe do gabinete (verba de gabinete) por ano",
+        colunas: [{ rot: "Ano" }, { rot: "Valor gasto", num: true }, { rot: "Meses publicados", num: true }],
+        // Mesmos meses da média: os anteriores à legislatura são de outro mandato.
+        linhas: Object.entries(c.anos)
+          .map(([ano, lista]) => [ano, lista.filter((v, i) => v > 0 && !(Number(ano) === anoInicio() && i === 0))])
+          .filter(([, lista]) => lista.length)
+          .reverse()
+          .map(([ano, lista]) => [ano, fmtBRL(lista.reduce((s, v) => s + v, 0)), fmtInt(lista.length)]),
+      }),
     criarTabela({
       legenda: "Despesas da Cota Parlamentar por categoria",
       colunas: [{ rot: "Categoria de despesa" }, { rot: "Valor líquido", num: true }, { rot: "% do total", num: true }],
@@ -3304,6 +3340,7 @@ async function paginaMetodologia() {
   await carregarBase();
   // Emendas e TSE só existem na legislatura atual; o teste, onde há pautas.
   const atual = !(await legislaturas()).arquivada;
+  const custo = await getJSON("data/custo.json").catch(() => null);
   let n = 0;
   const titulo = (texto) => h("h2", {}, `${++n}. ${texto}`);
   return h(
@@ -3349,6 +3386,14 @@ async function paginaMetodologia() {
         h("li", {}, "O limite mensal da Cota Parlamentar varia por Unidade da Federação em função do custo de passagens aéreas até Brasília."),
         h("li", {}, "Uma lei pode ter muitos autores. Separamos quem assina primeiro de quem assinou junto; o relator, que escreve o texto final, não aparece.")
       ),
+      ...(custo ? [
+        titulo("Quanto custa cada deputado"),
+        h(
+          "p",
+          {},
+          `Somamos o salário bruto, a média mensal da verba de gabinete (que paga a equipe) e a média mensal da cota, contando o tempo em exercício. O salário e a verba vêm da página de cada deputado no site da Câmara (camara.leg.br), com pagamentos publicados até ${custo.ate}. Ficam de fora 13º, auxílio-moradia, apartamento funcional, plano de saúde e viagens oficiais: o custo real é maior. Para alguns deputados, quase todos com pouco tempo no cargo, a Câmara publica a verba zerada: aí mostramos só a cota.`
+        ),
+      ] : []),
       ...(atual ? [
         titulo("Emendas ao orçamento"),
         h(
