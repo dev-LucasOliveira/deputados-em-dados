@@ -60,6 +60,19 @@ def get(item):
     tmp.unlink(missing_ok=True)
     return f"ERRO {name}: {last}"
 
+def ler_api(req):
+    """A API da Câmara às vezes não responde: insiste por alguns minutos antes de desistir."""
+    for tentativa in range(8):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return json.load(r)["dados"]
+        except Exception as e:
+            if tentativa == 7:
+                raise
+            print(f"API sem resposta ({e}), tentando de novo", flush=True)
+            time.sleep(5 * (tentativa + 1))
+
+
 def fetch_deputados():
     """Lista paginada dos deputados da legislatura, sobrescrevendo pelo status mais recente."""
     dest = RAW / "deputados.json"
@@ -71,8 +84,7 @@ def fetch_deputados():
     while True:
         url = f"https://dadosabertos.camara.leg.br/api/v2/deputados?idLegislatura={LEG}&itens=100&pagina={page}&ordem=ASC&ordenarPor=id&formato=json"
         req = urllib.request.Request(url, headers={"User-Agent": "quadro-politico/1.0"})
-        with urllib.request.urlopen(req, timeout=60) as r:
-            dados = json.load(r)["dados"]
+        dados = ler_api(req)
         if not dados:
             break
         for d in dados:
@@ -85,8 +97,7 @@ def fetch_deputados():
     while True:
         url = f"https://dadosabertos.camara.leg.br/api/v2/deputados?itens=100&pagina={page}&ordem=ASC&ordenarPor=id&formato=json"
         req = urllib.request.Request(url, headers={"User-Agent": "quadro-politico/1.0"})
-        with urllib.request.urlopen(req, timeout=60) as r:
-            dados = json.load(r)["dados"]
+        dados = ler_api(req)
         if not dados:
             break
         for d in dados:
@@ -101,8 +112,7 @@ def fetch_deputados():
             continue
         req = urllib.request.Request(f"https://dadosabertos.camara.leg.br/api/v2/deputados/{did}",
                                      headers={"User-Agent": "quadro-politico/1.0", "Accept": "application/json"})
-        with urllib.request.urlopen(req, timeout=60) as r:
-            ficha = json.load(r)["dados"]
+        ficha = ler_api(req)
         d["nome"] = (ficha.get("ultimoStatus") or {}).get("nome") or ficha.get("nomeCivil")
         if not d["nome"]:
             print(f"sem nome na Câmara, fica de fora: {did}", flush=True)
@@ -113,7 +123,7 @@ def fetch_deputados():
 def get_historico(did):
     url = f"https://dadosabertos.camara.leg.br/api/v2/deputados/{did}/historico"
     last = None
-    for attempt in range(5):
+    for attempt in range(8):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "quadro-politico/1.0", "Accept": "application/json"})
             with urllib.request.urlopen(req, timeout=60) as r:

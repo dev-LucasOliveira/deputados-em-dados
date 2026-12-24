@@ -5,7 +5,7 @@ name: Trazer mandatos antigos
 on:
   push:
     branches: [dados-antigos]
-    paths: [.github/workflows/mandatos-antigos.yml]
+    paths: [.github/workflows/mandatos-antigos.yml, collector/fetch.py]
   workflow_dispatch:
     inputs:
       mandatos:
