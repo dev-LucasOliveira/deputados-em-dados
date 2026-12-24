@@ -92,3 +92,19 @@ class Janela:
                 out.add(d.isoformat()[:7])
                 d = (d.replace(day=1) + timedelta(days=32)).replace(day=1)
         return out
+
+
+def faixas_fora(janela, datas, votadas):
+    """[[primeira, última], ...]: posições das votações em que não estava no cargo.
+
+    `datas` segue a ordem de votacoes.json; voto registrado nunca fica de fora.
+    """
+    faixas = []
+    for i, dia in enumerate(datas):
+        if i in votadas or dia[:10] in janela:
+            continue
+        if faixas and faixas[-1][1] == i - 1:
+            faixas[-1][1] = i
+        else:
+            faixas.append([i, i])
+    return faixas

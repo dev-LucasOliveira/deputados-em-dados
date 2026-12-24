@@ -5,8 +5,9 @@ from datetime import date
 from pathlib import Path
 
 import materias
+import painel
 import teto
-from exercicio import Janela, periodos
+from exercicio import Janela, faixas_fora, periodos
 from legislatura import LEG, INICIO as INICIO_LEG, FIM as FIM_LEG, YEARS
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -315,6 +316,7 @@ def main():
             "proposicoes": sorted([p for p in lista if TIPO_GRUPO.get(p["tipo"]) in ("legislativa", "fiscalizacao")],
                                   key=lambda p: p["data"], reverse=True),
             "votos": sorted([[vidx[v], c] for v, c in meus_votos.items()]),
+            "fora": faixas_fora(janela, [v["data"] for v in ordenadas], {vidx[v] for v in meus_votos}),
             "cota_categorias": [[k, round(v, 2)] for k, v in cats],
             "cota_mensal_serie": sorted([[k, round(v, 2)] for k, v in cota_mes[did].items()]),
             "cota_fornecedores": [[k, round(v, 2)] for k, v in sorted(cota_forn[did].items(), key=lambda kv: -kv[1])[:8]],
@@ -390,14 +392,14 @@ def main():
         {"idVotacao": "2383287-43", "cod": "PL 4173/2023", "tema": "Economia", "eixo": "econ", "dir": 1,
          "titulo": "Tributação de super-ricos (offshores e fundos exclusivos)",
          "resumo": "Cobra Imposto de Renda anual sobre rendimentos de fundos exclusivos (de altíssima renda) no Brasil e investimentos mantidos em empresas offshore no exterior.",
-         "contexto": "Enquanto fundos de investimento comuns pagam Imposto de Renda duas vezes por ano (o chamado 'come-cotas'), fundos exclusivos — que exigem milhões de reais para entrada — e empresas abertas em paraísos fiscais só pagavam imposto quando o dinheiro era resgatado, adiando a cobrança por décadas.",
+         "contexto": "Enquanto fundos de investimento comuns pagam Imposto de Renda duas vezes por ano (o chamado 'come-cotas'), fundos exclusivos (que exigem milhões de reais para entrada) e empresas abertas em paraísos fiscais só pagavam imposto quando o dinheiro era resgatado, adiando a cobrança por décadas.",
          "arg_sim": "Promove justiça tributária ao fechar brechas usadas apenas pelo topo da pirâmide financeira, aproximando a regra da que já vale para o investidor comum.",
          "arg_nao": "Críticos apontam que o aumento de tributação sobre grandes patrimônios pode estimular a fuga de capitais e mudança de domicílio fiscal de investidores para fora do país."},
 
         {"idVotacao": "2409076-34", "cod": "PLP 243/2023", "tema": "Educação e Social", "eixo": "econ", "dir": 1,
          "titulo": "Poupança de incentivo ao ensino médio (Pé-de-Meia)",
          "resumo": "Viabiliza o fundo que paga incentivos mensais e um bônus anual em poupança para estudantes de baixa renda da rede pública que mantiverem frequência e concluírem o ensino médio.",
-         "contexto": "O ensino médio concentra a maior taxa de abandono escolar no Brasil — frequentemente porque jovens de famílias pobres precisam largar a escola aos 15 ou 16 anos para trabalhar em bicos e ajudar em casa.",
+         "contexto": "O ensino médio concentra a maior taxa de abandono escolar no Brasil, frequentemente porque jovens de famílias pobres precisam largar a escola aos 15 ou 16 anos para trabalhar em bicos e ajudar em casa.",
          "arg_sim": "Ataca diretamente a evasão escolar por necessidade financeira, premiando frequência e conclusão com dinheiro que o jovem só saca integralmente ao se formar.",
          "arg_nao": "Críticos questionaram a criação de um fundo fora do fluxo normal do orçamento federal (contabilidade fiscal) e defenderam priorizar investimentos diretos na qualidade das escolas."},
 
@@ -424,7 +426,7 @@ def main():
 
         {"idVotacao": "2299903-53", "cod": "PL 3268/2021", "tema": "Direitos e Cultura", "eixo": "cost", "dir": 1,
          "titulo": "Feriado nacional do Dia da Consciência Negra",
-         "resumo": "Transforma o dia 20 de novembro — data de memória de Zumbi dos Palmares e da Consciência Negra — em feriado nacional em todos os estados e municípios.",
+         "resumo": "Transforma o dia 20 de novembro (data de memória de Zumbi dos Palmares e da Consciência Negra) em feriado nacional em todos os estados e municípios.",
          "contexto": "Antes desta lei, o dia 20 de novembro só era feriado em cerca de 1.200 municípios e 6 estados brasileiros que haviam aprovado leis locais, enquanto no restante do país era dia útil comum.",
          "arg_sim": "Reconhece oficialmente em todo o país a história, a cultura afro-brasileira e o combate ao racismo como marco fundador da identidade nacional.",
          "arg_nao": "Entidades empresariais e parlamentares contrários argumentaram que o Brasil já possui muitos feriados nacionais, gerando perda de produtividade e custos extras para o comércio e a indústria."},
@@ -489,14 +491,14 @@ def main():
         {"idVotacao": "2515648-44", "cod": "PDL 214/2025", "tema": "Economia", "eixo": "econ", "dir": -1,
          "titulo": "Derrubada do decreto de aumento do IOF",
          "resumo": "Cancela o decreto do Poder Executivo que havia elevado alíquotas do IOF (Imposto sobre Operações Financeiras) sobre crédito de empresas, câmbio e previdência privada.",
-         "contexto": "O IOF é um imposto que o Presidente pode alterar por decreto sem esperar lei do Congresso, mas sua função original é regular o mercado financeiro — não apenas fechar buraco de arrecadação.",
+         "contexto": "O IOF é um imposto que o Presidente pode alterar por decreto sem esperar lei do Congresso, mas sua função original é regular o mercado financeiro, não apenas fechar buraco de arrecadação.",
          "arg_sim": "Impede aumento imediato do custo do crédito para empresas e famílias sem debate legislativo, freando o apetite arrecadatório do governo.",
          "arg_nao": "Governistas alertaram que derrubar a receita obriga o bloqueio (contingenciamento) de bilhões em verbas de ministérios, obras e programas públicos."},
 
         {"idVotacao": "2413257-116", "cod": "PL 6020/2023", "tema": "Direitos e Segurança", "eixo": "cost", "dir": 1,
          "titulo": "Endurecimento contra quebra de medida protetiva",
          "resumo": "Estabelece na Lei Maria da Penha que o agressor que se aproxima da vítima comete crime de descumprimento de medida protetiva mesmo que alegue consentimento dela.",
-         "contexto": "Em diversos processos judiciais, agressores escapavam de punição alegando que a própria mulher havia permitido uma conversa ou reaproximação — situação muitas vezes marcada por dependência emocional, medo ou coação.",
+         "contexto": "Em diversos processos judiciais, agressores escapavam de punição alegando que a própria mulher havia permitido uma conversa ou reaproximação, situação muitas vezes marcada por dependência emocional, medo ou coação.",
          "arg_sim": "Fecha uma brecha jurídica perigosa: enquanto a ordem do juiz estiver ativa, cabe somente à Justiça revogá-la, reduzindo o risco de feminicídio.",
          "arg_nao": "Críticos pontuaram que criminalizar automaticamente o contato quando houve convite comprovado da própria mulher pode gerar distorções penais e tirar a autonomia adulta da vítima."},
 
@@ -566,6 +568,7 @@ def main():
         if int(antigo.stem) not in deps:
             antigo.unlink()
     materias.gerar()
+    painel.gerar()
     print("ok:", len(index), "deputados;", "medianas:", medianas)
 
 

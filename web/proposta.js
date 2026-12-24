@@ -1,8 +1,9 @@
 // Página de detalhe de uma proposta (#/proposta/{id}). Só dados oficiais e regras fixas.
 import {
-  aviso, carregarDeputados, diaLegivel, get, h, linhaMeuVoto, linkOficial, listaVotos, placar, seletorDeputado,
+  aviso, carregarDeputados, diaLegivel, get, h, linhaMeuVoto, linhaPasso, linkFora, linkOficial, listaVotos, placar, seletorDeputado,
 } from "./pautas.js";
 import { citacao, classificar, norm, tituloSimples } from "./pautas-regras.js";
+import { icone } from "./icones.js";
 import { andamento, marcos, TIPOS_EXPLICADOS } from "./proposta-regras.js";
 
 const dataCurta = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "");
@@ -51,7 +52,7 @@ function porPartido(votos) {
             h("span", { class: "sim", style: `width:${(100 * n.sim) / n.total}%` }),
             h("span", { class: "nao", style: `width:${(100 * n.nao) / n.total}%` })
           ),
-          h("span", null, `${n.sim} sim · ${n.nao} não`)
+          h("span", null, `${n.sim} sim, ${n.nao} não`)
         )
       )
   );
@@ -113,7 +114,7 @@ async function votacoes(prop) {
       { class: "pt-passos" },
       ...[...todas]
         .sort((a, b) => a.dataHoraRegistro.localeCompare(b.dataHoraRegistro))
-        .map((v) => h("li", { title: v.descricao }, `${dataCurta(v.dataHoraRegistro)} · ${v.info.frase}`))
+        .map((v) => linhaPasso(dataCurta(v.dataHoraRegistro), v.info.frase, v.descricao))
     )
   );
 
@@ -201,7 +202,7 @@ function compartilhar(id, titulo) {
 
 export async function paginaProposta(id) {
   const pagina = h("section", { class: "container section-pad pt" });
-  const voltar = h("p", { class: "pt-voltar" }, h("a", { class: "pt-link", href: "#/pautas" }, "← Pautas"));
+  const voltar = h("p", { class: "voltar" }, h("a", { class: "link", href: "#/pautas" }, icone("voltar", 16), "Todas as pautas"));
 
   async function carregar() {
     pagina.replaceChildren(voltar, h("h1", null, "Proposta"), h("p", { class: "pt-carregando" }, "Carregando…"));
@@ -237,14 +238,14 @@ export async function paginaProposta(id) {
     const historia = secaoAssincrona("O que já aconteceu", async () => {
       const passos = marcos((await get(`/proposicoes/${id}/tramitacoes`, 120_000)) || []);
       return passos.length
-        ? h("ol", { class: "pt-passos" }, ...passos.map((p) => h("li", null, `${dataCurta(p.data)} · ${p.texto}`)))
+        ? h("ol", { class: "pt-passos" }, ...passos.map((p) => linhaPasso(dataCurta(p.data), p.texto)))
         : h("p", { class: "pt-nota" }, "Sem marcos registrados.");
     });
 
     const blocos = [
       voltar,
-      h("p", { class: "pt-texto" }, [codigo, tipo?.nome].filter(Boolean).join(" · ")),
-      h("h1", null, titulo || codigo),
+      h("p", { class: "pt-texto" }, [codigo, tipo?.nome].filter(Boolean).join(", ")),
+      h("h1", { class: "pt-ementa" }, titulo || codigo),
       altera ? h("p", { class: "pt-resumo" }, `Altera: ${altera}`) : null,
       tipo ? h("p", { class: "pt-texto" }, tipo.explica) : null,
       temas.length ? h("p", { class: "pt-texto" }, h("strong", null, "Assunto: "), temas.map((t) => t.tema).join(", ")) : null,
@@ -252,7 +253,7 @@ export async function paginaProposta(id) {
       secao(
         "Em que pé está",
         h("p", { class: "pt-resumo" }, estado.frase),
-        principal ? h("p", null, h("a", { class: "pt-link", href: `#/proposta/${principal}` }, "Ver a proposta principal →")) : null,
+        principal ? h("p", null, h("a", { class: "pt-link", href: `#/proposta/${principal}` }, "Ver a proposta principal")) : null,
         estado.etapas.length
           ? h("ol", { class: "pt-caminho" }, ...estado.etapas.map((e) =>
               h("li", { class: e.estado, "aria-current": e.estado === "atual" ? "step" : null }, e.nome,
@@ -267,14 +268,14 @@ export async function paginaProposta(id) {
         "Texto oficial",
         h("p", { class: "pt-texto" }, prop.ementa || "Sem ementa publicada."),
         prop.urlInteiroTeor
-          ? h("a", { class: "pt-link", href: prop.urlInteiroTeor, target: "_blank", rel: "noopener" }, "Ler o texto completo (PDF) ↗")
+          ? linkFora(prop.urlInteiroTeor, "Ler o texto completo (PDF)")
           : null
       ),
       h("details", { class: "pt-dobra pt-glossario" }, h("summary", null, "O que significam esses termos?"),
         h("dl", null, ...GLOSSARIO.flatMap(([t, d]) => [h("dt", null, t), h("dd", null, d)]))),
     ];
     pagina.replaceChildren(...blocos.filter(Boolean));
-    if (location.hash === `#/proposta/${id}`) document.title = `${codigo}: ${titulo} — Quadro Político`;
+    if (location.hash === `#/proposta/${id}`) document.title = `${codigo}: ${tituloSimples(prop.ementa).titulo} | Quadro Político`;
   }
 
   carregar();
