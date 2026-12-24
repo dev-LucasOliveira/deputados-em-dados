@@ -3,6 +3,7 @@ import {
   norm, proximoPasso, statusPauta, tituloSimples,
 } from "./pautas-regras.js";
 import { caminho, enderecoDe, legislaturas } from "./legislatura.js";
+import { icone } from "./icones.js";
 
 const CAMARA_API = "https://dadosabertos.camara.leg.br/api/v2";
 
@@ -113,12 +114,20 @@ export function diaLegivel(iso) {
 
 const horaDe = (iso) => (iso && iso.length > 11 ? iso.slice(11, 16).replace(":", "h") : "");
 
+const diaHora = (iso) => [diaLegivel(iso), horaDe(iso)].filter(Boolean).join(", às ");
+
+/** Lista de acontecimentos com a data em coluna própria. */
+export const linhaPasso = (quando, texto, title) => h("li", { title }, h("strong", null, quando), h("span", null, texto));
+
 const situacaoEvento = (ev) => norm(ev.situacao);
 const aoVivo = (ev) => situacaoEvento(ev).includes("andamento");
 const terminou = (ev) => /encerrad|cancelad/.test(situacaoEvento(ev));
 
-export const linkOficial = (id) =>
-  h("a", { href: `https://www.camara.leg.br/propostas-legislativas/${id}`, target: "_blank", rel: "noopener", class: "pt-link" }, "Texto oficial ↗");
+/** Link para fora do site, sempre com o mesmo ícone e em outra aba. */
+export const linkFora = (href, texto) =>
+  h("a", { href, target: "_blank", rel: "noopener", class: "pt-link" }, texto, icone("externo", 15));
+
+export const linkOficial = (id) => linkFora(`https://www.camara.leg.br/propostas-legislativas/${id}`, "Texto oficial");
 
 const linkProposta = (id, texto) => h("a", { href: `#/proposta/${id}` }, texto);
 
@@ -271,9 +280,9 @@ function blocoPlenario(ev) {
     h(
       "p",
       { class: "pt-quando" },
-      `${diaLegivel(ev.dataHoraInicio)} · ${horaDe(ev.dataHoraInicio)} · ${quem}`,
+      h("span", null, `${diaHora(ev.dataHoraInicio)}: ${quem}`),
       aoVivo(ev) && ev.urlRegistro
-        ? h("a", { href: ev.urlRegistro, target: "_blank", rel: "noopener", class: "pt-link" }, "Assistir ↗")
+        ? linkFora(ev.urlRegistro, "Assistir")
         : null
     ),
     caixa
@@ -287,7 +296,7 @@ function reuniaoComissao(ev) {
   const el = h(
     "details",
     { class: "pt-dobra" },
-    h("summary", null, h("strong", null, nome), h("span", null, `${diaLegivel(ev.dataHoraInicio)} · ${horaDe(ev.dataHoraInicio)}`)),
+    h("summary", null, h("strong", null, nome), h("span", null, diaHora(ev.dataHoraInicio))),
     caixa
   );
   el.addEventListener("toggle", () => {
@@ -361,7 +370,7 @@ export function placar(votos) {
       h("span", { class: "sim", style: `width:${(100 * n.sim) / total}%` }),
       h("span", { class: "nao", style: `width:${(100 * n.nao) / total}%` })
     ),
-    h("p", null, h("strong", null, `${n.sim} a favor`), " · ", h("strong", null, `${n.nao} contra`), n.outros ? ` · ${n.outros} ${n.outros > 1 ? "outros" : "outro"}` : "")
+    h("p", null, h("strong", null, `${n.sim} a favor`), n.outros ? ", " : " e ", h("strong", null, `${n.nao} contra`), n.outros ? ` e ${n.outros} ${n.outros > 1 ? "outros" : "outro"}` : "")
   );
 }
 
@@ -431,10 +440,10 @@ function cartaoDecisao(a) {
           "details",
           { class: "pt-dobra" },
           h("summary", null, `Passo a passo (${passos.length} votações)`),
-          h("ol", { class: "pt-passos" }, ...passos.map((v) => h("li", { title: v.descricao }, `${quando(v.dataHoraRegistro)} · ${v.info.frase}`)))
+          h("ol", { class: "pt-passos" }, ...passos.map((v) => linhaPasso(quando(v.dataHoraRegistro), v.info.frase, v.descricao)))
         )
       : null,
-    h("p", { class: "pt-rodape" }, h("span", null, `${codigo} · ${diaLegivel(a.data)}`), a.prop ? linkOficial(a.prop.id) : null)
+    h("p", { class: "pt-rodape" }, h("span", null, `${codigo}, ${diaLegivel(a.data)}`), a.prop ? linkOficial(a.prop.id) : null)
   );
 }
 
@@ -451,10 +460,11 @@ function linhaVoto(a) {
   const { principal } = a;
   const { titulo } = tituloSimples(a.prop?.ementa);
   const codigo = chaveMateria(a.ref);
+  // Espaço fixo dentro do placar e do código: não se separam na quebra de linha.
+  const placarTexto = principal.placar ? `, ${principal.placar[0]} a ${principal.placar[1]}`.replace(" a ", "\u00a0a\u00a0") : "";
   const detalhes = [
-    codigo,
-    principal.info.frase,
-    principal.placar ? `${principal.placar[0]} × ${principal.placar[1]}` : null,
+    codigo.replace(" ", "\u00a0"),
+    `${principal.info.frase}${placarTexto}`,
     principal.gov ? `Governo orientou ${principal.gov}` : null,
   ].filter(Boolean);
   return h(
@@ -463,7 +473,7 @@ function linhaVoto(a) {
     h("span", { class: `pauta-voto-pill ${classeVoto(principal.meu)}` }, principal.meu || "Sem voto"),
     h("span", { class: "pt-linha-titulo" }, titulo || codigo),
     h("span", { class: "pt-linha-data" }, `${a.data.slice(8, 10)}/${a.data.slice(5, 7)}`),
-    h("span", { class: "pt-linha-meta" }, detalhes.join(" · "))
+    h("span", { class: "pt-linha-meta" }, `${detalhes.join(". ")}.`)
   );
 }
 
@@ -673,7 +683,7 @@ export function secaoVotosDe(dep, meusVotos, votacoes, { resumo = false, verToda
     { class: "pt-votos" },
     resumo ? null : busca,
     resumo ? null : h("div", { class: "pt-filtros" }, ...botoes, ano),
-    resumo ? null : h("p", { class: "pt-nota" }, "Uma linha por proposta, nesta legislatura. Só entram votações sobre projetos em que o voto de cada deputado fica registrado; votações internas ficam de fora."),
+    resumo ? null : h("p", { class: "pt-nota" }, "Uma linha por proposta, neste mandato. Só entram votações sobre projetos em que o voto de cada deputado fica registrado; votações internas ficam de fora."),
     alerta,
     lista,
     estado,
@@ -766,8 +776,8 @@ export async function paginaPautas() {
     return h(
       "section",
       { class: "container section-pad pt" },
-      h("h1", null, "O que a Câmara está decidindo"),
-      h("p", { class: "pt-resumo" }, "A agenda e as decisões de agora são da legislatura atual."),
+      h("h1", { class: "titulo-lg" }, "O que a Câmara está decidindo"),
+      h("p", { class: "pt-resumo" }, "A agenda e as decisões de agora são do mandato atual."),
       h("a", { class: "btn-dark btn-sm", href: enderecoDe(atual, atual, "#/pautas") }, "Ver as pautas atuais")
     );
   }
@@ -817,7 +827,7 @@ export async function paginaPautas() {
         proximas.replaceChildren(
           blocoPlenario(primeira),
           ...outras.map((ev) => {
-            const el = h("details", { class: "pt-dobra" }, h("summary", null, `Depois: ${diaLegivel(ev.dataHoraInicio)} · ${horaDe(ev.dataHoraInicio)}`));
+            const el = h("details", { class: "pt-dobra" }, h("summary", null, `Depois: ${diaHora(ev.dataHoraInicio)}`));
             el.addEventListener("toggle", () => el.open && el.children.length === 1 && el.append(blocoPlenario(ev)));
             return el;
           })
@@ -856,14 +866,9 @@ export async function paginaPautas() {
 
   return h(
     "section",
-    { class: "container section-pad pt" },
-    h("h1", null, "O que a Câmara está decidindo"),
-    resumo,
-    blocoProximas,
-    h("h2", null, "Acabou de ser decidido"),
-    seletorDeputado(decididos.redesenhar),
-    decididos.el,
-    blocoComissoes,
-    rodape
+    { class: "container section-pad pt pt-pagina" },
+    h("header", null, h("h1", { class: "titulo-lg" }, "O que a Câmara está decidindo"), resumo),
+    h("aside", { class: "pt-lado", "aria-label": "Seu deputado" }, seletorDeputado(decididos.redesenhar)),
+    h("div", { class: "pt-principal" }, blocoProximas, h("h2", null, "Acabou de ser decidido"), decididos.el, blocoComissoes, rodape)
   );
 }

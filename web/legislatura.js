@@ -30,7 +30,7 @@ base.then(({ atual, anteriores, arquivada }) => {
   seletor.className = "leg-seletor";
   seletor.setAttribute("aria-label", "Mandato");
   for (const n of [atual, ...[...anteriores].reverse()]) {
-    seletor.add(new Option(`Mandato ${periodoDe(n)}`, n, false, n === (arquivada || atual)));
+    seletor.add(new Option(periodoDe(n), n, false, n === (arquivada || atual)));
   }
   seletor.addEventListener("change", () => location.assign(enderecoDe(Number(seletor.value), atual)));
   rotulo.replaceWith(seletor);
