@@ -1,0 +1,378 @@
+"""Gera web/data/eleitos/ (presidente, governadores, deputados estaduais, prefeitos e vereadores) e
+web/data/senado/tse.json (eleição e bens dos senadores), com os arquivos abertos do TSE.
+
+Rodar depois do build.py e do senado.py. São mais de 2 GB: roda no GitHub, com cada arquivo apagado
+depois de lido. Sai cedo quando não há eleição nem parlamentar novo. `eleitos.py --sem-votos` pula
+os arquivos grandes, só para testar.
+O TSE diz quem foi eleito, não quem está no cargo hoje: a tela precisa avisar.
+CPF, nome completo e nascimento só servem para achar a mesma pessoa, na memória; nunca são gravados.
+"""
+import csv, io, json, re, shutil, sys, time, urllib.request, zipfile
+from collections import Counter, defaultdict
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from datetime import date
+
+from legislatura import DADOS, HOJE, RAW
+from tse import CDN, ORIGENS, mais_votos, norm, valor
+
+PASTA = RAW / "tse-eleitos"
+OUT = DADOS / "eleitos"
+CARGOS = {"PRESIDENTE": "presidente", "GOVERNADOR": "governador", "DEPUTADO ESTADUAL": "estadual",
+          "DEPUTADO DISTRITAL": "estadual", "PREFEITO": "prefeito", "VEREADOR": "vereador"}
+POR_ESTADO = ("estadual", "prefeito", "vereador")
+EXECUTIVO = ("presidente", "governador", "prefeito")
+CAMPOS = ["id", "nome", "partido", "uf", "municipio", "votos", "pct", "turno", "bens", "vice", "tambem"]
+CONTAS_DESDE = 2018  # antes, o arquivo de receitas tem outro formato
+CAPITAIS = {"AC": "RIO BRANCO", "AL": "MACEIO", "AM": "MANAUS", "AP": "MACAPA", "BA": "SALVADOR", "CE": "FORTALEZA",
+            "ES": "VITORIA", "GO": "GOIANIA", "MA": "SAO LUIS", "MG": "BELO HORIZONTE", "MS": "CAMPO GRANDE",
+            "MT": "CUIABA", "PA": "BELEM", "PB": "JOAO PESSOA", "PE": "RECIFE", "PI": "TERESINA", "PR": "CURITIBA",
+            "RJ": "RIO DE JANEIRO", "RN": "NATAL", "RO": "PORTO VELHO", "RR": "BOA VISTA", "RS": "PORTO ALEGRE",
+            "SC": "FLORIANOPOLIS", "SE": "ARACAJU", "SP": "SAO PAULO", "TO": "PALMAS"}
+
+
+def apurada(ano):
+    return HOJE >= date(ano, 11, 5)
+
+
+GERAIS = [a for a in range(2010, HOJE.year + 1, 4) if apurada(a)]
+MUNICIPAIS = [a for a in range(2020, HOJE.year + 1, 4) if apurada(a)]
+
+
+def baixar(pasta, nome):
+    destino = PASTA / f"{nome}.zip"
+    if destino.exists():
+        return destino
+    parcial = destino.with_suffix(".part")
+    for tentativa in range(5):
+        try:
+            with urllib.request.urlopen(f"{CDN}/{pasta}/{nome}.zip", timeout=180) as r, open(parcial, "wb") as f:
+                shutil.copyfileobj(r, f, 1 << 20)
+            zipfile.ZipFile(parcial).namelist()  # download cortado não abre
+            parcial.rename(destino)
+            return destino
+        except Exception as e:
+            erro = e
+            time.sleep(10 * (tentativa + 1))
+    raise RuntimeError(f"TSE falhou em {nome}: {erro}")
+
+
+def linhas(arquivo, colunas, comeco=""):
+    """Só as colunas pedidas, em tupla: os arquivos de votos têm milhões de linhas. Coluna ausente vem vazia."""
+    z = zipfile.ZipFile(arquivo)
+    nomes = [n for n in z.namelist() if n.lower().endswith(".csv") and n.startswith(comeco)]
+    nomes = [n for n in nomes if n.upper().endswith("_BRASIL.CSV")] or nomes
+    for n in nomes:
+        with z.open(n) as f:
+            leitor = csv.reader(io.TextIOWrapper(f, "latin-1"), delimiter=";")
+            topo = next(leitor)
+            onde = [topo.index(c) if c in topo else None for c in colunas]
+            for r in leitor:
+                yield [r[i] if i is not None else "" for i in onde]
+
+
+def ordinaria(tipo):
+    return "ORDINARIA" in norm(tipo) or not tipo
+
+
+def venceu(resultado):
+    r = norm(resultado)
+    return r.startswith("ELEITO") or r in ("MEDIA", "QP")  # em 2010, eleito por média vem só "MÉDIA"
+
+
+# ---------- Congresso: a quem ligar ----------
+def ler(url):
+    req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "quadro-politico/1.0"})
+    for tentativa in range(5):
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                return json.load(r)
+        except Exception as e:
+            erro = e
+            time.sleep(3 * (tentativa + 1))
+    raise RuntimeError(f"falhou {url}: {erro}")
+
+
+def mandatos():
+    """[(número, pasta)], do mais recente ao mais antigo."""
+    atual = json.loads((DADOS / "meta.json").read_text())["legislatura"]
+    guardados = sorted((int(p.parent.name) for p in DADOS.glob("*/meta.json") if p.parent.name.isdigit()), reverse=True)
+    return [(atual, DADOS)] + [(n, DADOS / str(n)) for n in guardados if n != atual]
+
+
+def congresso():
+    """{"deputado/ID": mandato mais recente}, e o mesmo para senador."""
+    refs = {}
+    for n, pasta in mandatos():
+        for cargo, arq in (("deputado", "deputados.json"), ("senador", "senado/senadores.json")):
+            if (pasta / arq).exists():
+                for p in json.loads((pasta / arq).read_text()):
+                    refs.setdefault(f"{cargo}/{p['id']}", n)
+    return refs
+
+
+def nascido(iso):
+    return "/".join(reversed((iso or "")[:10].split("-")))
+
+
+def identidades(refs):
+    """{referência: (nome completo, nascimento)}."""
+    saida = {}
+    for d in ler("https://dadosabertos.camara.leg.br/arquivos/deputados/json/deputados.json")["dados"]:
+        ref = f"deputado/{d['uri'].rstrip('/').split('/')[-1]}"
+        if ref in refs and d.get("dataNascimento"):
+            saida[ref] = (norm(d["nomeCivil"]), nascido(d["dataNascimento"]))
+
+    def senador(ref):
+        try:
+            p = ler(f"https://legis.senado.leg.br/dadosabertos/senador/{ref.split('/')[1]}.json")["DetalheParlamentar"]["Parlamentar"]
+            return ref, (norm(p["IdentificacaoParlamentar"]["NomeCompletoParlamentar"]), nascido(p["DadosBasicosParlamentar"].get("DataNascimento")))
+        except Exception as e:
+            print(f"sem os dados pessoais de {ref}: {type(e).__name__}", flush=True)
+            return ref, None
+    with ThreadPoolExecutor(6) as ex:
+        saida |= {ref: v for ref, v in ex.map(senador, [r for r in refs if r.startswith("senador/")]) if v and v[1]}
+    return saida
+
+
+class Pessoas:
+    """Junta registros da mesma pessoa por CPF ou por nome completo e nascimento."""
+    def __init__(self):
+        self.pai = {}
+
+    def raiz(self, k):
+        self.pai.setdefault(k, k)
+        while self.pai[k] != k:
+            self.pai[k] = self.pai[self.pai[k]]
+            k = self.pai[k]
+        return k
+
+    def unir(self, chaves):
+        um = self.raiz(chaves[0])
+        for k in chaves[1:]:
+            self.pai[self.raiz(k)] = um
+
+
+def chaves(cpf, nome, nasc):
+    ks = [(norm(nome), nasc)]
+    if re.fullmatch(r"\d{11}", cpf) and len(set(cpf)) > 1:
+        ks.append(cpf)
+    return ks
+
+
+# ---------- TSE ----------
+COLS = ["NM_TIPO_ELEICAO", "NR_TURNO", "SG_UF", "SG_UE", "NM_UE", "DS_CARGO", "SQ_CANDIDATO", "NR_CANDIDATO", "NM_CANDIDATO",
+        "NM_URNA_CANDIDATO", "SG_PARTIDO", "DT_NASCIMENTO", "NR_CPF_CANDIDATO", "DS_SIT_TOT_TURNO"]
+
+
+def candidatos(ano, nomes):
+    """Eleitos e, nas eleições gerais, também as candidaturas de quem passou pelo Congresso."""
+    eleitos, vices, outros, congressistas = [], {}, [], set()
+    arquivo = baixar("consulta_cand", f"consulta_cand_{ano}")
+    todos = [dict(zip(COLS, r)) for r in linhas(arquivo, COLS) if ordinaria(r[0])]
+    for r in todos:
+        r["cargo"], r["ano"] = norm(r["DS_CARGO"]), ano
+        r["chaves"] = chaves(r["NR_CPF_CANDIDATO"], r["NM_CANDIDATO"], r["DT_NASCIMENTO"])
+        if r["cargo"].startswith("VICE-") and not r["DS_SIT_TOT_TURNO"].startswith("#"):
+            vices[r["cargo"][5:], r["SG_UE"], r["NR_CANDIDATO"], r["NR_TURNO"]] = [r["NM_URNA_CANDIDATO"], r["SG_PARTIDO"]]
+        if r["cargo"] in CARGOS and venceu(r["DS_SIT_TOT_TURNO"]):
+            eleitos.append(r)
+        if r["chaves"][0] in nomes:
+            congressistas.add(r["chaves"][-1])
+    if ano in GERAIS:
+        outros = [r for r in todos if r["chaves"][-1] in congressistas or r["chaves"][0] in nomes]
+    return eleitos, vices, outros
+
+
+def bens(ano, sqs):
+    total = Counter()
+    for sq, v in linhas(baixar("bem_candidato", f"bem_candidato_{ano}"), ["SQ_CANDIDATO", "VR_BEM_CANDIDATO"]):
+        if sq in sqs:
+            total[sq] += valor(v)
+    return total
+
+
+def votacao(ano, sqs, com_cidades):
+    """({(candidato, turno): votos}, {(cargo, lugar, turno): votos válidos}, {(candidato, turno): cidades})."""
+    votos, validos, cidades = Counter(), Counter(), defaultdict(Counter)
+    arquivo = baixar("votacao_candidato_munzona", f"votacao_candidato_munzona_{ano}")
+    cols = ["SQ_CANDIDATO", "NR_TURNO", "DS_CARGO", "SG_UE", "NM_MUNICIPIO", "NM_TIPO_ELEICAO", "QT_VOTOS_NOMINAIS_VALIDOS", "QT_VOTOS_NOMINAIS"]
+    executivo = {}  # evita normalizar o mesmo texto milhões de vezes
+    for sq, turno, cargo, ue, municipio, tipo, v, nominais in linhas(arquivo, cols):
+        if cargo not in executivo:
+            executivo[cargo] = CARGOS.get(norm(cargo)) in EXECUTIVO
+        if not (executivo[cargo] or sq in sqs):
+            continue
+        n = int(v or nominais or 0)
+        if executivo[cargo] and ordinaria(tipo):
+            validos[norm(cargo), ue, turno] += n
+        if sq in sqs:
+            votos[sq, turno] += n
+            if n and sq in com_cidades:
+                cidades[sq, turno][municipio] += n
+    arquivo.unlink()
+    return dict(votos), dict(validos), dict(cidades)
+
+
+def receitas(ano, sqs):
+    saida = defaultdict(Counter)
+    nome = f"prestacao_de_contas_eleitorais_candidatos_{ano}"
+    arquivo = baixar("prestacao_contas", nome)
+    for sq, origem, v in linhas(arquivo, ["SQ_CANDIDATO", "DS_ORIGEM_RECEITA", "VR_RECEITA"], "receitas_candidatos_"):
+        if sq in sqs:
+            saida[sq][ORIGENS.get(origem, "outros")] += valor(v)
+    arquivo.unlink()
+    return {sq: {k: round(v) for k, v in c.items()} for sq, c in saida.items()}
+
+
+def turno_de(votos, sq):
+    return max((t for s, t in votos if s == sq), default=None)
+
+
+def da_chapa(r, titulares):
+    """O suplente de senador não recebe votos: valem os da chapa em que concorreu."""
+    if "SUPLENTE" not in r["cargo"]:
+        return r["SQ_CANDIDATO"]
+    return titulares.get((r["SG_UE"], r["NR_CANDIDATO"]), r["SQ_CANDIDATO"])
+
+
+def tratar(ano, eleitos, outros, titulares, com_votos):
+    """A parte pesada de uma eleição; roda em processo próprio."""
+    dos_senadores = {da_chapa(r, titulares) for r in outros}
+    sqs = {r["SQ_CANDIDATO"] for r in eleitos + outros} | dos_senadores
+    b = bens(ano, sqs)
+    votos, validos, cidades = votacao(ano, sqs, dos_senadores) if com_votos else ({}, {}, {})
+    # Coluna que mudou de nome viria como zero para todos: melhor parar do que publicar zero.
+    votados = {s for s, _ in votos}
+    if not any(b.values()) or com_votos and sum(r["SQ_CANDIDATO"] in votados for r in eleitos) < 0.9 * len(eleitos):
+        raise RuntimeError(f"{ano}: bens ou votos vieram vazios do TSE")
+    contas = {}
+    if com_votos and outros and ano >= CONTAS_DESDE:
+        try:
+            contas = receitas(ano, dos_senadores | {r["SQ_CANDIDATO"] for r in outros})
+        except Exception as e:  # sem as receitas, o perfil só perde a origem do dinheiro
+            print(f"{ano}: sem as receitas de campanha ({e})", flush=True)
+    print(f"{ano}: {len(eleitos)} eleitos, {len(votos)} votações", flush=True)
+    return ano, dict(b), votos, validos, cidades, contas
+
+
+def gravar(destino, dado):
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    destino.write_text(json.dumps(dado, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+
+def main():
+    com_votos = "--sem-votos" not in sys.argv
+    refs = congresso()
+    anos = sorted(GERAIS + MUNICIPAIS)
+    meta = OUT / "meta.json"
+    if meta.exists() and "--tudo" not in sys.argv:
+        antes = json.loads(meta.read_text())
+        if antes["anos"] == anos and antes["parlamentares"] == len(refs):
+            return print("eleitos: nada novo")
+    PASTA.mkdir(parents=True, exist_ok=True)
+
+    quem = identidades(refs)
+    nomes = set(quem.values())
+    print(f"{len(refs)} parlamentares, {len(quem)} com nome e nascimento", flush=True)
+    por_ano, pessoas = {}, Pessoas()
+    for ano in anos:
+        eleitos, vices, outros = candidatos(ano, nomes)
+        if not eleitos:
+            sys.exit(f"{ano}: o TSE ainda não publicou quem foi eleito")
+        for r in eleitos + outros:
+            pessoas.unir(r["chaves"])
+        por_ano[ano] = eleitos, vices, outros
+    dono = defaultdict(list)  # pessoa -> suas passagens pelo Congresso
+    for ref, chave in quem.items():
+        dono[pessoas.raiz(chave)].append(ref)
+
+    # Só as candidaturas de senadores vão para senado/tse.json; as dos deputados já estão em tse.json.
+    senador_de = {}
+    tarefas = []
+    for ano, (eleitos, vices, outros) in por_ano.items():
+        outros = [r for r in outros if any(x.startswith("senador/") for x in dono[pessoas.raiz(r["chaves"][0])])]
+        titulares = {}
+        if ano in GERAIS:
+            for r in linhas(PASTA / f"consulta_cand_{ano}.zip", COLS):
+                if norm(r[5]) == "SENADOR":
+                    titulares[r[3], r[7]] = r[6]
+        senador_de[ano] = outros, titulares
+        tarefas.append((ano, eleitos, outros, titulares, com_votos))
+    with ProcessPoolExecutor(4) as ex:
+        prontos = {r[0]: r for r in ex.map(tratar, *zip(*tarefas))}
+
+    # Onde mais cada pessoa aparece no site.
+    lugares = defaultdict(list)
+    for ano in sorted(por_ano, reverse=True):
+        for r in por_ano[ano][0]:
+            cidade = r["NM_UE"] if CARGOS[r["cargo"]] in ("prefeito", "vereador") else ""
+            lugares[pessoas.raiz(r["chaves"][0])].append([ano, CARGOS[r["cargo"]], r["SG_UE"] if r["cargo"] == "PRESIDENTE" else r["SG_UF"], r["SQ_CANDIDATO"], cidade])
+    no_congresso = lambda p: [[*x.split("/"), refs[x]] for x in sorted(dono.get(p, []))]
+
+    if com_votos and OUT.exists():
+        shutil.rmtree(OUT)
+    totais, jogos = defaultdict(dict), defaultdict(lambda: defaultdict(list))
+    for ano, (eleitos, vices, _) in por_ano.items():
+        _, b, votos, validos, _, _ = prontos[ano]
+        turnos = {}
+        for s, t in votos:
+            turnos[s] = max(t, turnos.get(s, "1"))
+        grupos = defaultdict(list)
+        for r in eleitos:
+            sq, cargo, turno = r["SQ_CANDIDATO"], CARGOS[r["cargo"]], r["NR_TURNO"]
+            p = pessoas.raiz(r["chaves"][0])
+            v = votos.get((sq, turnos.get(sq, turno)))
+            total = validos.get((r["cargo"], r["SG_UE"], turno))
+            linha = [int(sq), r["NM_URNA_CANDIDATO"], r["SG_PARTIDO"], r["SG_UF"], r["NM_UE"] if cargo in ("prefeito", "vereador") else None,
+                     v, round(100 * v / total, 1) if v and total else None, int(turno), round(b.get(sq, 0)),
+                     vices.get((r["cargo"], r["SG_UE"], r["NR_CANDIDATO"], turno)),
+                     (no_congresso(p) + [x for x in lugares[p] if x[3] != sq or x[0] != ano]) or None]
+            grupos[cargo, r["SG_UF"] if cargo in POR_ESTADO else None].append(linha)
+        for (cargo, uf), itens in grupos.items():
+            itens.sort(key=lambda x: (x[4] or "", -(x[5] or 0), x[1]))
+            totais[cargo][ano] = totais[cargo].get(ano, 0) + len(itens)
+            gravar(OUT / str(ano) / (f"{cargo}-{uf}.json" if uf else f"{cargo}.json"), {"campos": CAMPOS, "linhas": itens})
+            if uf:  # recorte pequeno para os jogos: os estados inteiros são grandes demais para baixar juntos
+                capital = [x for x in itens if cargo == "estadual" or norm(x[4]) == CAPITAIS.get(uf)]
+                jogos[cargo][ano] += sorted(capital, key=lambda x: -(x[5] or 0))[:1 if cargo == "prefeito" else 5]
+    for cargo, por in jogos.items():
+        for ano, itens in por.items():
+            gravar(OUT / str(ano) / f"{cargo}-jogos.json", {"campos": CAMPOS, "linhas": itens})
+
+    ligacoes = {}
+    for p, meus in dono.items():
+        for ref in meus:
+            outros = [x for x in no_congresso(p) if "/".join(x[:2]) != ref] + lugares.get(p, [])
+            if outros:
+                ligacoes[ref] = outros
+    gravar(OUT / "ligacoes.json", ligacoes)
+
+    senadores = defaultdict(list)
+    for ano in sorted(GERAIS, reverse=True):
+        _, b, votos, _, cidades, contas = prontos[ano]
+        outros, titulares = senador_de[ano]
+        por_pessoa = defaultdict(list)
+        for r in outros:
+            por_pessoa[pessoas.raiz(r["chaves"][0])].append(r)
+        for p, rs in por_pessoa.items():
+            r = max(rs, key=lambda r: (not r["DS_SIT_TOT_TURNO"].startswith("#"), int(r["NR_TURNO"])))
+            sq, chapa = r["SQ_CANDIDATO"], da_chapa(r, titulares)
+            item = {"ano": ano, "cargo": r["DS_CARGO"].upper(), "uf": r["SG_UF"], "resultado": r["DS_SIT_TOT_TURNO"].upper()}
+            item["bens"] = round(b.get(sq, 0))
+            turno = turno_de(votos, chapa)
+            if turno and votos[chapa, turno]:
+                item["votos"] = votos[chapa, turno]
+                item |= mais_votos(cidades.get((chapa, turno), {}))
+            if sq in contas:
+                item["receitas"] = contas[sq]
+            for ref in dono[p]:
+                if ref.startswith("senador/"):
+                    senadores[ref.split("/")[1]].append(item)
+    gravar(DADOS / "senado" / "tse.json", {"gerado_em": HOJE.isoformat(), "anos": sorted(GERAIS), "senadores": senadores})
+    # Por último: é este arquivo que diz que tudo ficou pronto.
+    gravar(meta, {"gerado_em": HOJE.isoformat(), "anos": anos, "parlamentares": len(refs), "cargos": totais})
+    print({c: dict(t) for c, t in totais.items()}, f"{len(ligacoes)} parlamentares ligados, {len(senadores)} senadores no TSE")
+
+
+if __name__ == "__main__":
+    main()

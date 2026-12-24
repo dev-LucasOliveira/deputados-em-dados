@@ -1,4 +1,4 @@
-name: Atualizar dados da Câmara
+name: Atualizar dados do site
 
 on:
   schedule:
@@ -12,7 +12,7 @@ permissions:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
 
     steps:
       - name: Checkout
@@ -32,31 +32,54 @@ jobs:
         run: python3 collector/build.py
 
       - name: Cruzar com o TSE
+        id: tse
         # Só baixa tudo com deputado novo ou resultado que saiu; falha não segura os dados da Câmara.
         continue-on-error: true
         run: python3 collector/tse.py
 
       - name: Buscar o destino das emendas
+        id: emendas
         # Portal da Transparência fora do ar não segura os dados da Câmara.
         continue-on-error: true
         run: python3 collector/emendas.py
 
       - name: Buscar salário e verba de gabinete
+        id: custo
         # Página da Câmara fora do ar ou mudada não segura o resto.
         continue-on-error: true
         timeout-minutes: 30
         run: python3 collector/custo.py
 
       - name: Buscar telefone e redes dos gabinetes
+        id: gabinete
         continue-on-error: true
         timeout-minutes: 10
         run: python3 collector/gabinete.py
 
       - name: Buscar os dados do Senado
+        id: senado
         # Senado fora do ar não segura os dados da Câmara: valem os da semana anterior.
         continue-on-error: true
         timeout-minutes: 15
         run: python3 collector/senado.py
+
+      - name: Buscar presidente, governadores, estaduais, prefeitos e vereadores
+        id: eleitos
+        # Só baixa quando sai o resultado de uma eleição ou entra parlamentar novo.
+        continue-on-error: true
+        timeout-minutes: 60
+        run: python3 collector/eleitos.py
+
+      - name: Anotar o que falhou
+        env:
+          RESULTADOS: |
+            Justiça Eleitoral, eleição dos deputados=${{ steps.tse.outcome }}
+            Portal da Transparência, emendas=${{ steps.emendas.outcome }}
+            Câmara, salários e equipes=${{ steps.custo.outcome }}
+            Câmara, contato dos gabinetes=${{ steps.gabinete.outcome }}
+            Senado=${{ steps.senado.outcome }}
+            Justiça Eleitoral, outros cargos=${{ steps.eleitos.outcome }}
+        run: python3 collector/estado.py
 
       - name: Commitar dados atualizados
         run: |
@@ -70,3 +93,10 @@ jobs:
             git commit -m "dados: atualização automática ${DATA}"
             git push
           fi
+
+      # Os dados que chegaram já foram enviados. Este passo deixa a rodada vermelha, e o GitHub avisa por e-mail.
+      - name: Avisar se alguma fonte falhou
+        if: ${{ contains(steps.*.outcome, 'failure') }}
+        run: |
+          python3 -c "import json; print('Falharam:', *json.load(open('web/data/estado.json'))['falhas'], sep='\n- ')"
+          exit 1

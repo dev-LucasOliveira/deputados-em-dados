@@ -1,0 +1,32 @@
+name: Trazer os eleitos do TSE
+
+# Presidente, governadores, deputados estaduais, prefeitos, vereadores e a eleição dos senadores.
+# São mais de 2 GB: tudo é baixado e apagado na máquina do GitHub; só o resultado entra no repositório.
+on:
+  push:
+    branches: [dados-antigos]
+    paths: [collector/eleitos.py]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  eleitos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 collector/eleitos.py --tudo
+      - name: Enviar o resultado
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add web/data/
+          git diff --cached --quiet && exit 0
+          git commit -m "dados: eleitos do TSE"
+          for i in 1 2 3; do git pull --rebase && git push && exit 0; sleep 5; done
+          exit 1

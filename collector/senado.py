@@ -48,7 +48,7 @@ def usar_mandato(n):
 
 def ler(url):
     req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "quadro-politico/1.0"})
-    for tentativa in range(5):
+    for tentativa in range(8):
         try:
             with urllib.request.urlopen(req, timeout=120) as r:
                 return json.load(r)
@@ -56,7 +56,7 @@ def ler(url):
             if getattr(e, "code", None) == 404 and url == f"{CEAPS}/{HOJE.year}":
                 return []  # em janeiro o ano novo ainda não tem gastos
             erro = e
-            time.sleep(3 * (tentativa + 1))
+            time.sleep(min(60, 5 * 2 ** tentativa))  # o Senado fica minutos sem responder
     sys.exit(f"Senado falhou em {url}: {erro}")
 
 
@@ -325,8 +325,13 @@ def main():
 
     base = [p["m"] for p in gente.values() if p["dias"] >= minimo] or [p["m"] for p in gente.values()]
     comum = {k: round(median(x), 1) for k in base[0] if (x := [m[k] for m in base if m[k] is not None])}
+    cobertura = {
+        "votos": "completo" if vots else "nao_publicado",
+        "gastos": "completo" if ANO_INICIO >= CEAPS_DESDE else "parcial" if YEARS[-1] >= CEAPS_DESDE and bool(cota_ate) else "nao_publicado",
+        "projetos": "completo" if any(f["projetos"] or f["relatorias"] for f in fichas.values()) else "nao_publicado",
+    }
     meta = {"gerado_em": HOJE.isoformat(), "legislatura": LEG, "votacoes": len(vots), "abertas": len(abertas),
-            "cota_ate": cota_ate, "comum": comum}
+            "cota_ate": cota_ate, "cobertura": cobertura, "comum": comum}
 
     (OUT / "senadores").mkdir(parents=True, exist_ok=True)
     def grava(nome, dado):

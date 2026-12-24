@@ -1,11 +1,8 @@
 name: Trazer mandatos antigos
 
-# Roda quando alguém pede ou quando este arquivo é enviado para a branch dados-antigos. Cada mandato é baixado e tratado em uma máquina própria, ao mesmo
+# Roda quando alguém pede. Cada mandato é baixado e tratado em uma máquina própria, ao mesmo
 # tempo; os arquivos brutos somem com a máquina e só o resultado entra no repositório.
 on:
-  push:
-    branches: [dados-antigos]
-    paths: [.github/workflows/mandatos-antigos.yml, collector/fetch.py]
   workflow_dispatch:
     inputs:
       mandatos:

@@ -295,12 +295,14 @@ def main():
         temas = Counter(t for p in lista if p["tipo"] in LEGISLATIVA for t in p["temas"])
 
         # cota
-        total_cota = round(sum(cota_mes[did].values()), 2)
+        tem_cota_todos = YEARS[0] >= 2008
+        tem_cota_algum = YEARS[-1] >= 2008 and bool(cota_mes)
+        total_cota = round(sum(cota_mes[did].values()), 2) if tem_cota_algum else None
         meses = janela.meses()
         cota_em_exercicio = sum(v for ym, v in cota_mes[did].items() if ym in meses)
-        cota_mensal = round(cota_em_exercicio / max(1, round(dias / 30.4)), 2) if dias >= MIN_DIAS_POR_MES else None
+        cota_mensal = round(cota_em_exercicio / max(1, round(dias / 30.4)), 2) if tem_cota_todos and dias >= MIN_DIAS_POR_MES else None
         # quanto usou do limite do estado nos mesmos dias (compara estados diferentes)
-        lim = teto.limite(d.get("siglaUf"), janela.periodos) if dias >= MIN_DIAS_POR_MES else None
+        lim = teto.limite(d.get("siglaUf"), janela.periodos) if tem_cota_todos and dias >= MIN_DIAS_POR_MES else None
         cota_teto_pct = round(100 * cota_em_exercicio / lim, 1) if lim else None
 
         aviso = []
@@ -580,12 +582,19 @@ def main():
             matriz_deps.append([did, seq])
         dump("afinidade.json", {"pautas": PAUTAS, "niveis": {"rapido": 5, "medio": 12, "completo": len(PAUTAS)}, "votos": matriz_deps})
 
+    cobertura = {
+        "votos": "nao_publicado" if not votacoes_out else "parcial" if YEARS[0] < 2001 or len(votacoes_out) < 50 else "completo",
+        "presenca": "nao_publicado" if not plen else "completo",
+        "gastos": "completo" if YEARS[0] >= 2008 else "parcial" if YEARS[-1] >= 2008 and bool(cota_mes) else "nao_publicado",
+        "projetos": "completo" if any(props.values()) else "nao_publicado",
+    }
     dump("deputados.json", sorted(index, key=lambda x: x["nome"]))
     dump("medianas.json", medianas)
     dump("votacoes.json", votacoes_out)
     dump("meta.json", {"gerado_em": hoje.isoformat(), "legislatura": LEG, "anos": YEARS,
                        "inicio": INICIO_LEG, "dias_minimos": dias_minimos,
                        "votacoes": len(votacoes_out),
+                       "cobertura": cobertura,
                        "anteriores": [] if GUARDADA else guardados(),
                        "fontes": "dadosabertos.camara.leg.br; camara.leg.br/cotas"})
     for antigo in (OUT / "deputados").glob("*.json"):  # quem saiu na virada
