@@ -6,13 +6,10 @@ from pathlib import Path
 
 import materias
 import painel
+import relatorias
 import teto
-from exercicio import Janela, faixas_fora, periodos
-from legislatura import LEG, INICIO as INICIO_LEG, FIM as FIM_LEG, YEARS
-
-ROOT = Path(__file__).resolve().parent.parent
-RAW = ROOT / "data" / "raw"
-OUT = ROOT / "web" / "data"
+from exercicio import Janela, condicao, faixas_fora, periodos
+from legislatura import DADOS, GUARDADA, LEG, OUT, RAW, INICIO as INICIO_LEG, FIM as FIM_LEG, YEARS
 
 # --- classificação de proposições -------------------------------------------------
 LEGISLATIVA = {"PL", "PLP", "PEC", "PDL", "PDC", "PRC", "PLN", "PLV"}
@@ -56,6 +53,24 @@ def median(xs):
     return round(statistics.median(xs), 2) if xs else None
 
 
+# Mandatos antes deste ficam em data/{n}/, mas fora do seletor: a Câmara não publica votos ou gastos de
+# parte deles, e a tela ainda mostraria zero onde o certo é dizer que a fonte não tem o dado.
+PRIMEIRO_NO_SITE = 54
+
+
+def guardados():
+    """Mandatos guardados que o site já sabe mostrar."""
+    return sorted(int(p.parent.name) for p in DADOS.glob("*/meta.json")
+                  if p.parent.name.isdigit() and int(p.parent.name) >= PRIMEIRO_NO_SITE)
+
+
+def listar_guardados():
+    """Põe no seletor do site os mandatos que têm dados em data/{n}/."""
+    meta = json.loads((DADOS / "meta.json").read_text(encoding="utf-8"))
+    meta["anteriores"] = guardados()
+    (DADOS / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+
 def arquivar(out=OUT, leg=LEG):
     """Na virada, guarda em data/{n}/ a legislatura que sai, antes de ela ser sobrescrita."""
     meta = out / "meta.json"
@@ -67,16 +82,17 @@ def arquivar(out=OUT, leg=LEG):
         return
     tmp = out / f"{antiga}.tmp"  # só vira arquivo depois de copiado por inteiro
     shutil.rmtree(tmp, ignore_errors=True)
-    # Na raiz, pasta com número é outra legislatura já guardada.
+    # Na raiz, pasta com número é outra legislatura já guardada; o contato é de quem está no cargo hoje.
     shutil.copytree(out, tmp, ignore=lambda pasta, nomes: [
-        n for n in nomes if Path(pasta) == out and (n.isdigit() or n.endswith(".tmp"))])
+        n for n in nomes if Path(pasta) == out and (n.isdigit() or n.endswith(".tmp") or n == "gabinete.json")])
     tmp.rename(destino)
     print("legislatura arquivada:", antiga)
 
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
-    arquivar()
+    if not GUARDADA:
+        arquivar()
     (OUT / "deputados").mkdir(exist_ok=True)
 
     deps = {d["id"]: d for d in load("deputados.json")}
@@ -166,16 +182,22 @@ def main():
                     did = int(r["ideCadastro"])
                 except ValueError:
                     continue
-                if did not in deps or r["codLegislatura"] != str(LEG):
+                if did not in deps:
+                    continue
+                # codLegislatura é o último mandato da pessoa, não o do gasto: em mandato guardado vale o mês.
+                if GUARDADA:
+                    if not INICIO_LEG[:7] <= f'{r["numAno"]}-{int(r["numMes"]):02d}' <= FIM_LEG[:7]:
+                        continue
+                elif r["codLegislatura"] != str(LEG):
                     continue
                 try:
                     v = float(r["vlrLiquido"] or 0)
                 except ValueError:
                     continue
-                # Complemento do auxílio-moradia (subcota 40) é gasto, mas a Câmara o publica com o líquido
-                # negativo. Vale documento - glosa, a definição de líquido dos dados abertos.
-                if r["numSubCota"] == "40":
-                    v = float(r["vlrDocumento"] or 0) - float(r["vlrGlosa"] or 0)
+                # Há gasto publicado com o líquido negativo: quase todos até 2018 e, depois, o complemento do
+                # auxílio-moradia (subcota 40). Crédito de verdade (passagem devolvida) tem o documento negativo.
+                if v < 0 < float(r["vlrDocumento"] or 0):
+                    v = -v
                 ym = f'{r["numAno"]}-{int(r["numMes"]):02d}'
                 cota_cat[did][r["txtDescricao"].strip().capitalize()] += v
                 cota_mes[did][ym] += v
@@ -305,13 +327,15 @@ def main():
 
         resumo = {k: d.get(k) for k in ("id", "nome", "siglaPartido", "siglaUf", "urlFoto", "email")}
         resumo["m"] = m
+        situacao = condicao(historicos[str(did)], LEG)
+        resumo.update(situacao)
         index.append(resumo)
 
         # detalhe do deputado
         cats = sorted(cota_cat[did].items(), key=lambda kv: -kv[1])
         detalhe = {
             **{k: d.get(k) for k in ("id", "nome", "siglaPartido", "siglaUf", "urlFoto", "email")},
-            "m": m,
+            "m": m, **situacao,
             "temas": temas.most_common(8),
             "proposicoes": sorted([p for p in lista if TIPO_GRUPO.get(p["tipo"]) in ("legislativa", "fiscalizacao")],
                                   key=lambda p: p["data"], reverse=True),
@@ -562,13 +586,17 @@ def main():
     dump("meta.json", {"gerado_em": hoje.isoformat(), "legislatura": LEG, "anos": YEARS,
                        "inicio": INICIO_LEG, "dias_minimos": dias_minimos,
                        "votacoes": len(votacoes_out),
-                       "anteriores": sorted(int(p.name) for p in OUT.iterdir() if p.is_dir() and p.name.isdigit()),
+                       "anteriores": [] if GUARDADA else guardados(),
                        "fontes": "dadosabertos.camara.leg.br; camara.leg.br/cotas"})
     for antigo in (OUT / "deputados").glob("*.json"):  # quem saiu na virada
         if int(antigo.stem) not in deps:
             antigo.unlink()
     materias.gerar()
-    painel.gerar()
+    if GUARDADA:  # o painel e as relatorias são só do mandato atual
+        listar_guardados()
+    else:
+        painel.gerar()
+        relatorias.gerar()
     print("ok:", len(index), "deputados;", "medianas:", medianas)
 
 

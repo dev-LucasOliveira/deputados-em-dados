@@ -47,6 +47,17 @@ jobs:
         timeout-minutes: 30
         run: python3 collector/custo.py
 
+      - name: Buscar telefone e redes dos gabinetes
+        continue-on-error: true
+        timeout-minutes: 10
+        run: python3 collector/gabinete.py
+
+      - name: Buscar os dados do Senado
+        # Senado fora do ar não segura os dados da Câmara: valem os da semana anterior.
+        continue-on-error: true
+        timeout-minutes: 15
+        run: python3 collector/senado.py
+
       - name: Commitar dados atualizados
         run: |
           git config user.name  "github-actions[bot]"

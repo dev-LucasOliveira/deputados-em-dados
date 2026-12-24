@@ -53,6 +53,27 @@ def periodos(historico, leg):
     return exercicios, licencas
 
 
+SAIDAS = (("Renúncia", "renuncia"), ("Falecimento", "morte"), ("Perda de Mandato", "perda"), ("Recontagem", "recontagem"),
+          ("retotalização", "recontagem"), ("Afastamento de Suplente", "suplencia"))
+
+
+def condicao(historico, leg):
+    """{entrou, saida}: "suplente" ou "efetivado" (suplente que ficou com a vaga), e [motivo, dia] de quem está fora."""
+    fora = entrou = None
+    no_cargo = False
+    for r in sorted((r for r in historico if r["idLegislatura"] == leg), key=lambda r: r["dataHora"]):
+        situacao, descricao = r.get("situacao"), r.get("descricaoStatus") or ""
+        if situacao in NEUTRAS:
+            continue
+        if situacao == "Exercício":
+            no_cargo, fora = True, None
+            entrou = {"Suplente": "suplente", "EFETIVADO": "efetivado"}.get(r.get("condicaoEleitoral"))
+        elif no_cargo or (situacao == "VACANCIA" and fora and entrou != "suplente"):  # quem se licenciou e depois renunciou
+            motivo_saida = "afastamento" if situacao in AFASTAMENTOS else next((m for t, m in SAIDAS if t in descricao), None)
+            fora, no_cargo = [motivo_saida, r["dataHora"][:10]], False
+    return {k: v for k, v in (("entrou", entrou), ("saida", fora)) if v}
+
+
 class Janela:
     """Os dias que contam para um deputado.
 

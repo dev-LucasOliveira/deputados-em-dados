@@ -1,12 +1,15 @@
 """Baixa os arquivos brutos de dados abertos da Câmara (cache em data/raw)."""
 import sys, json, time, urllib.request, zipfile
-from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 
-from legislatura import LEG, YEARS, HOJE
+from legislatura import LEG, RAW, YEARS, HOJE
 
-RAW = Path(__file__).resolve().parent.parent / "data" / "raw"
 B = "https://dadosabertos.camara.leg.br/arquivos"
+
+# Primeiro ano que a Câmara publica de cada arquivo. Antes disso não há o que baixar; daí em diante,
+# arquivo que falta é falha e derruba a coleta.
+PRIMEIRO_ANO = {"cota": 2008, "votacoesVotos": 2001, "votacoesOrientacoes": 2003}
+
 
 def files():
     out = []
@@ -15,8 +18,10 @@ def files():
                      ("proposicoesTemas", "proposicoesTemas"), ("votacoes", "votacoes"),
                      ("votacoesVotos", "votacoesVotos"), ("votacoesOrientacoes", "votacoesOrientacoes"),
                      ("eventos", "eventos"), ("eventosPresencaDeputados", "eventosPresencaDeputados")]:
-            out.append((f"{n}-{y}.json", f"{B}/{d}/json/{n}-{y}.json"))
-        out.append((f"cota-{y}.csv.zip", f"https://www.camara.leg.br/cotas/Ano-{y}.csv.zip"))
+            if y >= PRIMEIRO_ANO.get(n, 0):
+                out.append((f"{n}-{y}.json", f"{B}/{d}/json/{n}-{y}.json"))
+        if y >= PRIMEIRO_ANO["cota"]:
+            out.append((f"cota-{y}.csv.zip", f"https://www.camara.leg.br/cotas/Ano-{y}.csv.zip"))
     return out
 
 def get(item):
@@ -25,15 +30,21 @@ def get(item):
     if dest.exists() and dest.stat().st_size > 0:
         return f"ok(cache) {name}"
     tmp = dest.with_suffix(dest.suffix + ".part")
+    tmp.unlink(missing_ok=True)
     last = None
-    for attempt in range(4):
+    for attempt in range(8):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "quadro-politico/1.0"})
-            with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
-                expected = int(r.headers.get("Content-Length") or 0)
-                while chunk := r.read(1 << 20):
-                    f.write(chunk)
-            if expected and tmp.stat().st_size != expected:
+            # A Câmara às vezes corta arquivo grande no meio: continua de onde parou.
+            ja = tmp.stat().st_size if tmp.exists() else 0
+            headers = {"User-Agent": "quadro-politico/1.0"} | ({"Range": f"bytes={ja}-"} if ja else {})
+            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as r:
+                if r.status != 206:
+                    ja = 0
+                expected = ja + int(r.headers.get("Content-Length") or 0)
+                with open(tmp, "ab" if ja else "wb") as f:
+                    while chunk := r.read(1 << 20):
+                        f.write(chunk)
+            if expected > ja and tmp.stat().st_size != expected:
                 raise IOError(f"incompleto {tmp.stat().st_size}/{expected}")
             tmp.rename(dest)
             return f"baixado {name}"
@@ -43,6 +54,9 @@ def get(item):
             if getattr(e, "code", None) == 404 and f"-{HOJE.year}." in name:
                 tmp.unlink(missing_ok=True)
                 return f"ainda não publicado {name}"
+            if getattr(e, "code", None) == 416:  # o arquivo mudou no servidor: recomeça
+                tmp.unlink(missing_ok=True)
+            time.sleep(attempt)
     tmp.unlink(missing_ok=True)
     return f"ERRO {name}: {last}"
 
@@ -82,6 +96,17 @@ def fetch_deputados():
         if len(dados) < 100:
             break
         page += 1
+    for did, d in list(seen.items()):  # mandato antigo: a lista às vezes vem sem o nome, que está na ficha
+        if d["nome"]:
+            continue
+        req = urllib.request.Request(f"https://dadosabertos.camara.leg.br/api/v2/deputados/{did}",
+                                     headers={"User-Agent": "quadro-politico/1.0", "Accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            ficha = json.load(r)["dados"]
+        d["nome"] = (ficha.get("ultimoStatus") or {}).get("nome") or ficha.get("nomeCivil")
+        if not d["nome"]:
+            print(f"sem nome na Câmara, fica de fora: {did}", flush=True)
+            del seen[did]
     dest.write_text(json.dumps({"dados": list(seen.values())}, ensure_ascii=False))
     return f"baixado deputados.json ({len(seen)})"
 

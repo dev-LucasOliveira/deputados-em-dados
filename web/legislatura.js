@@ -16,31 +16,64 @@ export async function caminho(url) {
   return arquivada ? url.replace(/^data\//, `data/${arquivada}/`) : url;
 }
 
+/** Endereço do arquivo no mandato `n`, sem olhar o que está em tela. */
+export const arquivoDe = (url, n) => base.then(({ atual }) => (n === atual ? url : url.replace(/^data\//, `data/${n}/`)));
+
 export const periodoDe = (n) => `${2023 + 4 * (n - 57)}–${2027 + 4 * (n - 57)}`;
+
+export const periodoPorExtenso = (n) => periodoDe(n).replace("–", " a ");
+
+/** Link do comparador com a mesma pessoa em dois mandatos. */
+export const compararMandatos = (cargo, id, n, outro) => `#/comparar?cargo=${cargo}&a=${id}.${n}&b=${id}.${outro}`;
 
 export function enderecoDe(n, atual, hash = location.hash) {
   return `${location.pathname}${n === atual ? "" : `?leg=${n}`}${hash}`;
 }
 
-// Só há o que escolher depois que existe uma legislatura encerrada guardada.
-base.then(({ atual, anteriores, arquivada }) => {
-  const rotulo = document.getElementById("leg-topo");
-  if (!anteriores.length) return;
-  const seletor = document.createElement("select");
-  seletor.className = "leg-seletor";
-  seletor.setAttribute("aria-label", "Mandato");
-  for (const n of [atual, ...[...anteriores].reverse()]) {
-    seletor.add(new Option(periodoDe(n), n, false, n === (arquivada || atual)));
-  }
-  seletor.addEventListener("change", () => location.assign(enderecoDe(Number(seletor.value), atual)));
-  rotulo.replaceWith(seletor);
+// O mandato acaba em 31 de janeiro, mas os dados só trocam em maio (collector/legislatura.py).
+export function mandatoAcabou(n) {
+  const hoje = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+  return hoje >= `${2027 + 4 * (n - 57)}-02-01`;
+}
 
-  if (!arquivada) return;
+function mostrarFaixa(...partes) {
   const faixa = document.createElement("p");
   faixa.className = "leg-faixa";
+  faixa.append(...partes);
+  document.getElementById("app").before(faixa);
+}
+
+base.then(({ atual, arquivada }) => {
+  if (!arquivada && mandatoAcabou(atual)) {
+    mostrarFaixa(`O mandato ${periodoDe(atual)} terminou em 31 de janeiro. Os números dos novos deputados e senadores entram a partir de maio, quando já há votações para contar.`);
+  }
+  if (!arquivada) return;
   const voltar = document.createElement("a");
   voltar.href = enderecoDe(atual, atual, "#/");
   voltar.textContent = "Voltar para o atual";
-  faixa.append(`Você está vendo o mandato ${periodoDe(arquivada)}, já encerrado. `, voltar);
-  document.getElementById("app").before(faixa);
+  mostrarFaixa(`Você está vendo o mandato ${periodoDe(arquivada)}, já encerrado. `, voltar);
 }).catch(() => {}); // sem meta.json, a própria página mostra o erro
+
+/** Seletor de mandato para listas e página do estado; null enquanto não há mandato guardado. */
+export async function escolhaDeMandato() {
+  const { atual, anteriores, arquivada } = await base;
+  if (!anteriores.length) return null;
+  const seletor = document.createElement("select");
+  for (const n of [atual, ...[...anteriores].reverse()]) seletor.add(new Option(`${periodoPorExtenso(n)}${n === atual && !mandatoAcabou(n) ? " (atual)" : ""}`, n, false, n === (arquivada || atual)));
+  seletor.addEventListener("change", () => location.assign(enderecoDe(Number(seletor.value), atual)));
+  const rotulo = document.createElement("label");
+  rotulo.className = "mandato-escolha";
+  const nome = document.createElement("span");
+  nome.textContent = "Período";
+  rotulo.append(nome, seletor);
+  return rotulo;
+}
+
+/** Outros mandatos em que a mesma pessoa aparece no mesmo cargo, para o perfil só oferecer link que existe. */
+export async function outrosMandatos(id, cargo = "deputado") {
+  const { atual, anteriores, arquivada } = await base;
+  const outros = [atual, ...anteriores].filter((n) => n !== (arquivada || atual));
+  const tem = await Promise.all(outros.map((n) =>
+    fetch(`data/${n === atual ? "" : `${n}/`}${cargo === "senador" ? "senado/senadores" : "deputados"}/${id}.json`, { method: "HEAD" }).then((r) => r.ok, () => false)));
+  return outros.filter((_, i) => tem[i]).map((n) => ({ n, periodo: periodoPorExtenso(n), href: enderecoDe(n, atual, `#/${cargo}/${id}`) }));
+}

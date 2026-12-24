@@ -7,9 +7,8 @@ Formato: {idBase: [sigla, numero, ano, idProposicao, ementa, termos] ou null}.
 """
 import json, re, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
-OUT = Path(__file__).resolve().parent.parent / "web" / "data"
+from legislatura import OUT
 API = "https://dadosabertos.camara.leg.br/api/v2"
 
 # Mesma lista de TIPOS em web/pautas-regras.js

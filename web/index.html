@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Quadro Político: o que faz o seu deputado federal</title>
-  <meta name="description" content="Veja como o seu deputado federal vota, se aparece para trabalhar, o que propõe e quanto gasta. Dados oficiais, em linguagem simples e sem opinião.">
+  <title>Quadro Político: o que fazem os seus políticos</title>
+  <meta name="description" content="Veja como os deputados federais e os senadores do seu estado votam, se aparecem para trabalhar, o que propõem e quanto gastam. Dados oficiais, em linguagem simples e sem opinião.">
   <meta property="og:title" content="Quadro Político">
-  <meta property="og:description" content="Como o seu deputado vota, se aparece para trabalhar, o que propõe e quanto gasta. Dados oficiais, sem opinião.">
+  <meta property="og:description" content="Como os políticos do seu estado votam, se aparecem para trabalhar, o que propõem e quanto gastam. Dados oficiais, sem opinião.">
   <meta property="og:type" content="website">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -21,13 +21,12 @@
     <div class="container header-inner">
       <div class="brand">
         <a class="brand-link" href="#/"><span class="brand-title">Quadro Político</span></a>
-        <span class="brand-leg" id="leg-topo">Câmara dos Deputados</span>
       </div>
 
       <!-- No celular, só "Sobre" fica no topo: os outros destinos estão na barra inferior. -->
       <nav class="site-nav" id="site-nav" aria-label="Navegação principal">
+        <a href="#/politicos" data-nav="politicos">Políticos</a>
         <a href="#/pautas" data-nav="pautas">Pautas</a>
-        <a href="#/deputados" data-nav="deputados">Deputados</a>
         <a href="#/comparar" data-nav="comparar">Comparar</a>
         <a href="#/afinidade" data-nav="afinidade">Afinidade</a>
         <a href="#/jogos" data-nav="jogos">Jogos</a>
@@ -48,14 +47,14 @@
       <div class="footer-inner">
         <div class="footer-sobre">
           <p class="footer-brand">Quadro Político</p>
-          <p>O que cada deputado federal faz no cargo, em linguagem simples. Os números são fatos com contexto, não notas.</p>
+          <p>O que os políticos fazem no cargo, em linguagem simples. Hoje, deputados federais e senadores. Os números são fatos com contexto, não notas.</p>
           <p class="footer-nota" id="rodape-meta">Dados públicos oficiais.</p>
         </div>
         <nav aria-labelledby="rodape-site">
           <h2 id="rodape-site">No site</h2>
           <ul>
+            <li><a href="#/politicos">Políticos</a></li>
             <li><a href="#/pautas">Pautas</a></li>
-            <li><a href="#/deputados">Deputados</a></li>
             <li><a href="#/comparar">Comparar</a></li>
             <li><a href="#/afinidade" data-nav="afinidade">Afinidade</a></li>
             <li><a href="#/jogos">Jogos</a></li>
@@ -73,6 +72,7 @@
           <h2>De onde vêm os dados</h2>
           <ul>
             <li><a href="https://dadosabertos.camara.leg.br/" target="_blank" rel="noopener">Câmara dos Deputados</a></li>
+            <li><a href="https://www12.senado.leg.br/dados-abertos" target="_blank" rel="noopener">Senado Federal</a></li>
             <li><a href="https://portaldatransparencia.gov.br/" target="_blank" rel="noopener">Portal da Transparência</a></li>
             <li><a href="https://dadosabertos.tse.jus.br/" target="_blank" rel="noopener">Tribunal Superior Eleitoral</a></li>
             <li><a href="#/metodologia">Entenda as contas</a></li>
@@ -80,7 +80,7 @@
         </div>
       </div>
       <div class="footer-base">
-        <p>© 2026 Quadro Político. Desenvolvido por <a href="https://lucascoliveira.com" target="_blank" rel="noopener">Lucas Oliveira</a>.</p>
+        <p>© <span id="rodape-ano">2026</span> Quadro Político. Desenvolvido por <a href="https://lucascoliveira.com" target="_blank" rel="noopener">Lucas Oliveira</a>.</p>
         <p>Código aberto, licença MIT.</p>
       </div>
     </div>
@@ -92,13 +92,13 @@
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5V21h-6v-6H9v6H3z"/></svg>
       <span>Início</span>
     </a>
+    <a href="#/politicos" data-nav="politicos">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14c2.4 0 4.5 1.8 4.5 4.5"/></svg>
+      <span>Políticos</span>
+    </a>
     <a href="#/pautas" data-nav="pautas">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
       <span>Pautas</span>
-    </a>
-    <a href="#/deputados" data-nav="deputados">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14c2.4 0 4.5 1.8 4.5 4.5"/></svg>
-      <span>Deputados</span>
     </a>
     <a href="#/comparar" data-nav="comparar">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 3v18M15 3v18M4 8h5M15 16h5M4 16h5M15 8h5"/></svg>

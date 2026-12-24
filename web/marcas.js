@@ -46,7 +46,7 @@ export function painelVotacao(p, deps) {
   return h("section", { class: "container painel", "aria-labelledby": "painel-titulo" },
     h("div", { class: "painel-topo" },
       h("div", null,
-        h("p", { class: "painel-quando" }, `Votação de ${diaLegivel(p.data)}: ${p.aprovacao === 0 ? "texto rejeitado" : "texto aprovado"}`),
+        h("p", { class: "painel-quando" }, `Votação da Câmara, ${diaLegivel(p.data)}: ${p.aprovacao === 0 ? "texto rejeitado" : "texto aprovado"}`),
         h("h2", { id: "painel-titulo", class: "titulo-md" }, h("a", { href: `#/proposta/${p.idProp}` }, manchete(p.ementa) || p.cod)),
         h("p", { class: "painel-nota" }, `${p.cod}. Cada marca é um deputado.`)),
       h("div", null, seletor, resposta)),

@@ -1,0 +1,81 @@
+name: Trazer mandatos antigos
+
+# Roda quando alguém pede ou quando este arquivo é enviado para a branch dados-antigos. Cada mandato é baixado e tratado em uma máquina própria, ao mesmo
+# tempo; os arquivos brutos somem com a máquina e só o resultado entra no repositório.
+on:
+  push:
+    branches: [dados-antigos]
+    paths: [.github/workflows/mandatos-antigos.yml]
+  workflow_dispatch:
+    inputs:
+      mandatos:
+        description: "Números dos mandatos, em lista: 55 é 2015 a 2019, 54 é 2011 a 2015"
+        default: "[55, 54, 53, 52, 51, 50, 49]"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  tratar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false # um mandato com problema não derruba os outros
+      max-parallel: 2 # a Câmara corta a conexão quando muitos baixam juntos
+      matrix:
+        mandato: ${{ fromJSON(inputs.mandatos || '[55, 54, 53, 52, 51, 50, 49]') }}
+    env:
+      LEGISLATURA: ${{ matrix.mandato }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Baixar os arquivos da Câmara
+        run: python3 collector/fetch.py
+      - name: Gerar os dados da Câmara
+        id: camara
+        run: python3 collector/build.py
+      - name: Gerar os dados do Senado
+        run: env -u LEGISLATURA python3 collector/senado.py "$LEGISLATURA"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.camara.outcome == 'success' }} # falha no Senado aparece em vermelho, sem perder a Câmara
+        with:
+          name: mandato-${{ matrix.mandato }}
+          path: web/data/${{ matrix.mandato }}
+          retention-days: 7
+
+  juntar:
+    needs: tratar
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mandato-*
+          path: /tmp/mandatos
+      - name: Colocar no site o que ficou pronto
+        run: |
+          for pasta in /tmp/mandatos/mandato-*; do
+            [ -d "$pasta" ] || continue
+            n="${pasta##*-}"
+            rm -rf "web/data/$n"
+            mv "$pasta" "web/data/$n"
+          done
+          cd collector && python3 -c "import build; build.listar_guardados()"
+      - name: Commitar
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add web/data/
+          if git diff --cached --quiet; then
+            echo "Nenhum mandato novo."
+          else
+            git commit -m "dados: mandatos antigos"
+            git push
+          fi

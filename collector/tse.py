@@ -8,15 +8,15 @@ from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 
-from fetch import RAW, get
-from legislatura import ANO_INICIO, HOJE
+from fetch import get
+from legislatura import ANO_INICIO, HOJE, OUT, RAW
 
-OUT = RAW.parent.parent / "web" / "data"
 TSE = RAW / "tse"
 CDN = "https://cdn.tse.jus.br/estatistica/sead/odsele"
 # Até a apuração do fim do mandato, vale a eleição que abriu a legislatura.
 ANO = ANO_INICIO + 3 if HOJE >= date(ANO_INICIO + 3, 10, 31) else ANO_INICIO - 1
 ANTES = ANO - 4
+CIDADES = 5  # quantas mostrar por pessoa
 ORIGENS = {"Recursos de partido político": "partido", "Recursos de pessoas físicas": "pessoas",
            "Recursos de Financiamento Coletivo": "pessoas", "Recursos próprios": "proprio"}
 
@@ -80,6 +80,13 @@ def bens(ano, cands):
     return {i: round(total[r["SQ_CANDIDATO"]]) for i, r in cands.items()}
 
 
+def mais_votos(cidades):
+    """As cidades com mais votos; o DF é uma só e não diz nada."""
+    if len(cidades) < 2:
+        return {}
+    return {"n_cidades": len(cidades), "cidades": [list(c) for c in cidades.most_common(CIDADES)]}
+
+
 def pendente(dados):
     return any((d.get("resultado") or "").startswith("#") for d in dados["deputados"].values())
 
@@ -105,7 +112,8 @@ def main():
     destino = OUT / "tse.json"
     if destino.exists():
         atual = json.loads(destino.read_text())
-        if atual["ano"] == ANO and all(str(i) in atual["deputados"] for i in ids):
+        # Sem "cidades" é arquivo de antes desse campo: refaz uma vez.
+        if atual["ano"] == ANO and "cidades" in atual and all(str(i) in atual["deputados"] for i in ids):
             if not pendente(atual):
                 return print("tse.json já está completo")
             TSE.mkdir(parents=True, exist_ok=True)
@@ -123,9 +131,13 @@ def main():
 
     nome = f"votacao_candidato_munzona_{ANO}"
     votos = defaultdict(Counter)  # por turno
+    por_cidade = defaultdict(Counter)  # por (candidato, turno)
     for r in linhas(baixar("votacao_candidato_munzona", nome), f"{nome}_BRASIL.csv"):
         if r["SQ_CANDIDATO"] in sqs:
-            votos[r["SQ_CANDIDATO"]][int(r["NR_TURNO"])] += int(r["QT_VOTOS_NOMINAIS_VALIDOS"] or 0)
+            sq, turno, n = r["SQ_CANDIDATO"], int(r["NR_TURNO"]), int(r["QT_VOTOS_NOMINAIS_VALIDOS"] or 0)
+            votos[sq][turno] += n
+            if n:
+                por_cidade[sq, turno][r["NM_MUNICIPIO"]] += n
 
     receitas = defaultdict(Counter)
     zip_contas = baixar("prestacao_contas", f"prestacao_de_contas_eleitorais_candidatos_{ANO}")
@@ -142,12 +154,14 @@ def main():
             sq = r["SQ_CANDIDATO"]
             d |= {"cargo": r["DS_CARGO"], "resultado": r["DS_SIT_TOT_TURNO"], "bens": bens_agora[dep_id]}
             if votos[sq]:
-                d["votos"] = votos[sq][max(votos[sq])]
+                turno = max(votos[sq])
+                d["votos"] = votos[sq][turno]
+                d |= mais_votos(por_cidade[sq, turno])
             if receitas[sq]:
                 d["receitas"] = {k: round(v) for k, v in receitas[sq].items()}
         saida[str(dep_id)] = d
 
-    destino.write_text(json.dumps({"ano": ANO, "anterior": ANTES, "gerado_em": HOJE.isoformat(), "deputados": saida},
+    destino.write_text(json.dumps({"ano": ANO, "anterior": ANTES, "gerado_em": HOJE.isoformat(), "cidades": CIDADES, "deputados": saida},
                                   ensure_ascii=False, separators=(",", ":")))
     print(f"tse.json: {len(ids)} deputados, {len(agora)} candidatos em {ANO}, {len(antes)} em {ANTES}")
 
