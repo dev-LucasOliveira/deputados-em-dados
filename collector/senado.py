@@ -17,6 +17,7 @@ OUT = DATA / "senado"
 API = "https://legis.senado.leg.br/dadosabertos"
 CEAPS = "https://adm.senado.gov.br/adm-dadosabertos/api/v1/senadores/despesas_ceaps"
 ATE = min(HOJE.isoformat(), FIM)
+CEAPS_DESDE = 2008  # o Senado não publica gastos de antes
 GUARDADO = False  # True: mandato encerrado, em que "no cargo" quer dizer "chegou ao fim"
 
 # Uma letra por votação. Voto secreto só diz "Votou".
@@ -238,6 +239,8 @@ def gastos():
     por = defaultdict(lambda: (Counter(), Counter()))
     ate = ""
     for ano in YEARS:
+        if ano < CEAPS_DESDE:
+            continue
         for x in lista(ler(f"{CEAPS}/{ano}")):
             if ano == ANO_INICIO and x["mes"] < 2 or ano == ANO_INICIO + 4 and x["mes"] > 1:
                 continue
@@ -306,7 +309,7 @@ def main():
             "projetos": sum(not x["id"].startswith("PEC") for x in projetos), "pecs": sum(x["id"].startswith("PEC") for x in projetos),
             "leis": sum(bool(x["lei"]) for x in projetos), "leis_principal": sum(bool(x["lei"]) and x["principal"] for x in projetos),
             "relatorias": len(relatorias),
-            "cota_mensal": round(sum(por_ano.values()) / (p["dias"] / 30.44)) if p["dias"] >= 90 else None}
+            "cota_mensal": round(sum(por_ano.values()) / (p["dias"] / 30.44)) if p["dias"] >= 90 and ANO_INICIO >= CEAPS_DESDE else None}  # sem todos os anos, a média sairia menor
         fichas[cod] = {**p, "votos": votos, "votacoes": {
             "votou": sum(c[k] for k in VOTOU), "presente": c["P"], "atividade": c["M"], "licenca": c["L"], "faltou": c["F"], "presidiu": c["X"]},
             "projetos": projetos, "relatorias": relatorias,

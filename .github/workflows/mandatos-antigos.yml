@@ -24,7 +24,7 @@ jobs:
       fail-fast: false # um mandato com problema não derruba os outros
       max-parallel: 2 # a Câmara corta a conexão quando muitos baixam juntos
       matrix:
-        mandato: ${{ fromJSON(inputs.mandatos || '[55, 54, 53, 52, 51, 50, 49]') }}
+        mandato: ${{ fromJSON(inputs.mandatos || '[53, 52, 51, 50, 49]') }}
     env:
       LEGISLATURA: ${{ matrix.mandato }}
     steps:
@@ -32,15 +32,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      # No envio da branch, o que já está pronto da Câmara não é baixado de novo.
       - name: Baixar os arquivos da Câmara
+        if: ${{ github.event_name == 'workflow_dispatch' || hashFiles(format('web/data/{0}/meta.json', matrix.mandato)) == '' }}
         run: python3 collector/fetch.py
       - name: Gerar os dados da Câmara
         id: camara
+        if: ${{ github.event_name == 'workflow_dispatch' || hashFiles(format('web/data/{0}/meta.json', matrix.mandato)) == '' }}
         run: python3 collector/build.py
       - name: Gerar os dados do Senado
         run: env -u LEGISLATURA python3 collector/senado.py "$LEGISLATURA"
       - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() && steps.camara.outcome == 'success' }} # falha no Senado aparece em vermelho, sem perder a Câmara
+        if: ${{ !cancelled() && steps.camara.outcome != 'failure' }} # falha no Senado aparece em vermelho, sem perder a Câmara
         with:
           name: mandato-${{ matrix.mandato }}
           path: web/data/${{ matrix.mandato }}
