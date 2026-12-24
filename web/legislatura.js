@@ -28,9 +28,9 @@ base.then(({ atual, anteriores, arquivada }) => {
   if (!anteriores.length) return;
   const seletor = document.createElement("select");
   seletor.className = "leg-seletor";
-  seletor.setAttribute("aria-label", "Legislatura");
+  seletor.setAttribute("aria-label", "Mandato");
   for (const n of [atual, ...[...anteriores].reverse()]) {
-    seletor.add(new Option(`${periodoDe(n)} · ${n}ª Legislatura`, n, false, n === (arquivada || atual)));
+    seletor.add(new Option(`Mandato ${periodoDe(n)}`, n, false, n === (arquivada || atual)));
   }
   seletor.addEventListener("change", () => location.assign(enderecoDe(Number(seletor.value), atual)));
   rotulo.replaceWith(seletor);
@@ -40,7 +40,7 @@ base.then(({ atual, anteriores, arquivada }) => {
   faixa.className = "leg-faixa";
   const voltar = document.createElement("a");
   voltar.href = enderecoDe(atual, atual, "#/");
-  voltar.textContent = "Voltar para a atual";
-  faixa.append(`Você está vendo a Legislatura ${arquivada} (${periodoDe(arquivada)}), já encerrada. `, voltar);
+  voltar.textContent = "Voltar para o atual";
+  faixa.append(`Você está vendo o mandato ${periodoDe(arquivada)}, já encerrado. `, voltar);
   document.getElementById("app").before(faixa);
 }).catch(() => {}); // sem meta.json, a própria página mostra o erro

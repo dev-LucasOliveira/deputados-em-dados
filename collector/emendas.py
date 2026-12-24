@@ -15,13 +15,30 @@ URL = "https://portaldatransparencia.gov.br/download-de-dados/emendas-parlamenta
 ANOS = [str(a) for a in range(ANO_INICIO + 1, ANO_INICIO + 5)]
 # Repasses de saúde de 2024 aparecem em nome do próprio banco, sem o destino final.
 BANCO_DO_BRASIL = "00000000000191"
+# Nome oficial da função do orçamento → em português comum. As que faltam aqui saem como no arquivo.
+# "Encargos especiais" é onde o governo lança a emenda Pix, que não define a área.
+PIX = "Encargos especiais"
+AREAS = {
+    "Desporto e lazer": "Esporte e lazer", "Urbanismo": "Obras e serviços nas cidades",
+    "Direitos da cidadania": "Direitos e cidadania", "Gestão ambiental": "Meio ambiente",
+    "Segurança pública": "Segurança", "Defesa nacional": "Defesa", "Comércio e serviços": "Turismo e comércio",
+    "Ciência e Tecnologia": "Ciência e tecnologia", "Organização agrária": "Reforma agrária",
+    "Essencial à justiça": "Justiça",
+}
 # Quem o Portal grafa de um jeito que não bate nem com o nome parlamentar nem com o civil.
 APELIDOS = {220659: "DAYANY BITTENCOURT", 220660: "YURY DO PAREDAO", 227991: "DR. FLAVIO"}
 
 
+def funcoes():
+    """{código da emenda: área}. O arquivo por favorecido não diz a área; o geral, no mesmo zip, diz."""
+    with zipfile.ZipFile(RAW / "emendas.zip").open("EmendasParlamentares.csv") as f:
+        return {r["Código da Emenda"]: r["Nome Função"].strip() for r in csv.DictReader(io.TextIOWrapper(f, "latin-1"), delimiter=";")}
+
+
 def ler():
     """{autor: somas} das emendas individuais, e o mês mais recente com pagamento."""
-    autores = defaultdict(lambda: {"total": 0, "herdado": 0, "especial": 0, "sem_destino": 0, "cidades": Counter(), "anos": set(), "codigos": set()})
+    area = funcoes()
+    autores = defaultdict(lambda: {"total": 0, "herdado": 0, "especial": 0, "sem_destino": 0, "cidades": Counter(), "areas": Counter(), "anos": set(), "codigos": set()})
     ate = ""
     with zipfile.ZipFile(RAW / "emendas.zip").open("EmendasParlamentares_PorFavorecido.csv") as f:
         for r in csv.DictReader(io.TextIOWrapper(f, "latin-1"), delimiter=";"):
@@ -35,6 +52,7 @@ def ler():
             a["total"] += v
             if obs.startswith("EX-PARLAMENTAR"):
                 a["herdado"] += v
+            a["areas"][area.get(r["Código da Emenda"], "")] += v
             a["anos"].add(int(ano))
             a["codigos"].add(r["Código do Autor da Emenda"])
             if "Especiais" in tipo:
@@ -80,8 +98,15 @@ def abrevia(curto, civil):
 
 def somar(partes):
     soma = {k: sum(p[k] for p in partes) for k in ("total", "herdado", "especial", "sem_destino")}
-    soma["cidades"] = sum((p["cidades"] for p in partes), Counter())
+    for k in ("cidades", "areas"):
+        soma[k] = sum((p[k] for p in partes), Counter())
     return soma
+
+
+def areas(a):
+    """[[área, % do total]], da maior para a menor, só as de 1% ou mais e sem a emenda Pix (já vai em "especial")."""
+    return [[AREAS.get(n, n), pct] for n, v in a["areas"].most_common()
+            if n not in ("", PIX) and (pct := round(100 * v / a["total"])) >= 1][:5]
 
 
 def main():
@@ -106,6 +131,7 @@ def main():
             "sem_destino": round(a["sem_destino"]),
             "n_cidades": len(a["cidades"]),
             "cidades": [[c, uf, round(v)] for (c, uf), v in a["cidades"].most_common(5)],
+            "areas": areas(a),
         }
 
     anos = sorted({ano for usados in nomes.values() for n in usados for ano in autores[n]["anos"]})
