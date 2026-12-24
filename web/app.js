@@ -2,9 +2,10 @@
 // Quadro Político — Aplicativo Editorial Completo (Câmara dos Deputados)
 // ============================================================================
 
-import { paginaPautas, secaoVotosDe } from "./pautas.js";
+import { lerMaterias, paginaPautas, secaoVotosDe } from "./pautas.js";
 import { paginaProposta } from "./proposta.js";
 import { caminho, enderecoDe, legislaturas, periodoDe } from "./legislatura.js";
+import { tituloSimples } from "./pautas-regras.js";
 
 const $app = document.getElementById("app");
 const abaAberta = new Map(); // id do deputado -> aba, para o "voltar" cair no mesmo lugar
@@ -41,6 +42,29 @@ function h(tag, attrs = {}, ...kids) {
   return el;
 }
 
+// O <br> separa palavras na tela, mas não no textContent.
+const textoCorrido = (el) => [...el.childNodes].map((n) => (n.nodeName === "BR" ? " " : n.textContent)).join("").replace(/\s+/g, " ").trim();
+
+// Abas: só a escolhida entra na ordem do Tab; setas, Home e End andam entre elas.
+function marcarAba(lista, escolhida) {
+  for (const b of lista.querySelectorAll('[role="tab"]')) {
+    b.setAttribute("aria-selected", String(b === escolhida));
+    b.tabIndex = b === escolhida ? 0 : -1;
+  }
+}
+function teclasDeAbas(lista) {
+  lista.addEventListener("keydown", (e) => {
+    const abas = [...lista.querySelectorAll('[role="tab"]')];
+    const i = abas.indexOf(document.activeElement);
+    const n = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: abas.length - 1 }[e.key];
+    if (i < 0 || n == null) return;
+    e.preventDefault();
+    const alvo = abas[(n + abas.length) % abas.length];
+    alvo.focus();
+    alvo.click();
+  });
+}
+
 const fmtInt = (n) => (n == null ? "—" : Math.round(n).toLocaleString("pt-BR"));
 const fmtDec = (n) => (n == null ? "—" : n.toLocaleString("pt-BR", { maximumFractionDigits: 1 }));
 const fmtPct = (n) => (n == null ? "—" : `${n.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`);
@@ -52,73 +76,70 @@ const fichaProp = (id) => `https://www.camara.leg.br/proposicoesWeb/fichadetrami
 
 // ---------- Definições de Métricas e Rankings ----------
 const METRICAS = [
-  { k: "projetos_peso", rot: "Projetos de peso apresentados", dica: "PL, PLP e PEC de autoria ou coautoria nesta legislatura.", fmt: fmtInt },
-  { k: "projetos_peso_por_ano", rot: "Projetos de peso por ano", dica: "Projetos apresentados por ano em exercício (licenças não contam).", fmt: fmtDec },
-  { k: "leis_principal", rot: "Leis como primeiro autor", dica: "Proposições legislativas que viraram norma jurídica e têm o parlamentar como primeiro signatário.", fmt: fmtInt },
-  { k: "leis_coautor", rot: "Leis que assinou junto", dica: "Outras leis em que o parlamentar assina como coautor, sem ser o primeiro signatário.", fmt: fmtInt },
-  { k: "participacao_votos", rot: "Participação em votações nominais", dica: "% das votações nominais do Plenário em que registrou voto enquanto estava em exercício (licenças não contam).", fmt: fmtPct, pct: true },
-  { k: "presenca_plenario", rot: "Presença em sessões do Plenário", dica: "% das sessões deliberativas com presença registrada enquanto estava em exercício (licenças não contam).", fmt: fmtPct, pct: true },
-  { k: "alinhamento_governo", rot: "Alinhamento com o Governo", dica: "% de votos Sim/Não iguais à orientação da liderança do Governo (mede posição, não qualidade).", fmt: fmtPct, pct: true },
-  { k: "alinhamento_partido", rot: "Alinhamento com o partido", dica: "% de votos iguais à orientação do partido ou federação em que estava no dia de cada votação. Só aparece com pelo menos 20 votações orientadas.", fmt: fmtPct, pct: true },
-  { k: "cota_mensal", rot: "Cota parlamentar média mensal", dica: "Despesa líquida com a CEAP por mês em exercício. O teto varia conforme o estado de origem.", fmt: fmtBRL },
-  { k: "cota_teto_pct", rot: "Quanto usou do limite da cota", dica: "% do limite do seu estado usado nos dias em exercício. Permite comparar estados com limites diferentes. Pode passar de 100%: líderes e presidentes de comissão têm um adicional, e há passagens reembolsadas fora do limite.", fmt: fmtPct, pct: true },
-  { k: "cota_total", rot: "Cota parlamentar acumulada", dica: "Total líquido utilizado da cota parlamentar nesta legislatura.", fmt: fmtBRL },
+  { k: "participacao_votos", rot: "Votações em que votou", dica: "De cada 100 votações com nome registrado no Plenário, em quantas votou. O tempo de licença não conta.", fmt: fmtPct, pct: true },
+  { k: "presenca_plenario", rot: "Sessões em que esteve presente", dica: "De cada 100 sessões de votação do Plenário, em quantas registrou presença. O tempo de licença não conta.", fmt: fmtPct, pct: true },
+  { k: "alinhamento_governo", rot: "Votou como o governo pediu", dica: "De cada 100 votos Sim ou Não, quantos foram iguais ao que o líder do governo pediu. Mostra posição, não qualidade.", fmt: fmtPct, pct: true },
+  { k: "alinhamento_partido", rot: "Votou como o partido pediu", dica: "De cada 100 votos, quantos foram iguais ao que o partido (ou a federação) pediu no dia. Só aparece com pelo menos 20 votações desse tipo.", fmt: fmtPct, pct: true },
+  { k: "projetos_peso", rot: "Projetos que apresentou", dica: "Projetos de lei e propostas de mudança na Constituição que assinou, sozinho ou com outros deputados.", fmt: fmtInt },
+  { k: "projetos_peso_por_ano", rot: "Projetos por ano de mandato", dica: "O mesmo total dividido pelos anos em que esteve no cargo. O tempo de licença não conta.", fmt: fmtDec },
+  { k: "leis_principal", rot: "Leis em que é o primeiro autor", dica: "Propostas que viraram lei e que têm o deputado como o primeiro a assinar.", fmt: fmtInt },
+  { k: "leis_coautor", rot: "Leis que assinou junto", dica: "Outras leis em que assinou com colegas, sem ser o primeiro da lista.", fmt: fmtInt },
+  { k: "cota_mensal", rot: "Gasto médio por mês com a cota", dica: "A cota é o dinheiro público para passagens, combustível, escritório e divulgação. O limite muda conforme o estado.", fmt: fmtBRL },
+  { k: "cota_teto_pct", rot: "Quanto usou do limite da cota", dica: "Parte do limite do seu estado que foi usada. Serve para comparar estados com limites diferentes. Pode passar de 100%: líderes e presidentes de comissão têm um adicional, e há passagens pagas fora do limite.", fmt: fmtPct, pct: true },
 ];
 
+// "pontas" mostra os dois extremos: a métrica não tem um lado bom, e um só sugeriria nota.
 const RANKINGS = {
-  leis: {
-    aba: "Leis aprovadas",
-    titulo: "Quem é primeiro autor de mais leis?",
-    sub: "Leis em que o parlamentar é o primeiro a assinar a proposta. As que só assinou junto aparecem à parte.",
-    chave: "leis_principal",
-    desc: true,
-    val: (d) => fmtInt(d.m.leis_principal),
-    unid: (d) => `como 1º autor · ${textoCoautor(d.m)}`,
-  },
-  projetos: {
-    aba: "Projetos apresentados",
-    titulo: "Quem mais apresentou projetos de peso?",
-    sub: "Projetos de Lei (PL), Lei Complementar (PLP) e Emendas à Constituição (PEC).",
-    chave: "projetos_peso",
-    desc: true,
-    val: (d) => fmtInt(d.m.projetos_peso),
-    unid: () => "projetos",
-  },
-  faltas: {
-    aba: "Menor participação",
-    titulo: "Quem menos participou de votações?",
-    sub: "Menor taxa de registro em votações nominais do Plenário. Conta só o tempo em exercício, entre quem tem o tempo mínimo.",
+  participacao: {
+    aba: "Votações",
+    titulo: "Quem mais e quem menos vota?",
+    sub: "Em quantas das votações com nome registrado cada um votou. Licenças não contam como falta.",
     chave: "participacao_votos",
-    desc: false,
+    pontas: ["Votaram mais", "Votaram menos"],
     val: (d) => fmtPct(d.m.participacao_votos),
     unid: () => "das votações",
   },
+  governo: {
+    aba: "Governo",
+    titulo: "Quem mais e quem menos vota com o governo?",
+    sub: "Quantos votos foram iguais ao que o líder do governo pediu. Mostra posição, não qualidade.",
+    chave: "alinhamento_governo",
+    pontas: ["Mais votos iguais", "Menos votos iguais"],
+    val: (d) => fmtPct(d.m.alinhamento_governo),
+    unid: () => "dos votos iguais",
+  },
+  projetos: {
+    aba: "Projetos",
+    titulo: "Quem mais apresentou projetos?",
+    sub: "Projetos de lei e propostas de mudança na Constituição, sozinho ou com colegas. Quantidade não mede qualidade.",
+    chave: "projetos_peso",
+    val: (d) => fmtInt(d.m.projetos_peso),
+    unid: () => "projetos",
+  },
   gastos: {
-    aba: "Gastos da cota",
+    aba: "Gastos",
     titulo: "Quem mais usou do limite da cota?",
-    sub: "Quanto cada um usou do limite do seu estado, nos dias em exercício. O limite é maior para quem mora longe de Brasília.",
+    sub: "A cota paga passagens, combustível, escritório e divulgação. O limite é maior para quem mora longe de Brasília.",
     chave: "cota_teto_pct",
-    desc: true,
     val: (d) => fmtPct(d.m.cota_teto_pct),
     unid: () => "do limite",
   },
-  governo: {
-    aba: "Alinhamento com o governo",
-    titulo: "Quem mais votou junto com o Governo?",
-    sub: "Proporção de votos Sim/Não coincidentes com a orientação da liderança do Governo.",
-    chave: "alinhamento_governo",
-    desc: true,
-    val: (d) => fmtPct(d.m.alinhamento_governo),
-    unid: () => "alinhado",
+  leis: {
+    aba: "Leis",
+    titulo: "Quem é o primeiro autor de mais leis?",
+    sub: "Leis em que o deputado é o primeiro a assinar. A maioria não tem nenhuma: aprovar uma lei costuma levar anos.",
+    chave: "leis_principal",
+    val: (d) => fmtInt(d.m.leis_principal),
+    unid: (d) => `como primeiro autor; ${textoCoautor(d.m)}`,
   },
 };
 
 const RANKING_COTA_REAIS = {
-  titulo: "Quem mais utilizou a cota por mês?",
-  sub: "Média mensal líquida da Cota para o Exercício da Atividade Parlamentar (tetos variam por UF).",
+  titulo: "Quem mais gastou da cota por mês?",
+  sub: "Média por mês. A cota paga passagens, combustível, escritório e divulgação, e o limite muda conforme o estado.",
   chave: "cota_mensal",
   val: (d) => fmtBRL(d.m.cota_mensal),
-  unid: () => "/mês",
+  unid: () => "por mês",
 };
 
 // Comparações usam o % do limite do estado; sem ele, o valor em reais.
@@ -126,16 +147,7 @@ const chaveCota = () => (medianas.cota_teto_pct != null ? "cota_teto_pct" : "cot
 const fraseCota = (qual) => (chaveCota() === "cota_teto_pct" ? `usou a ${qual} parte do limite da cota do seu estado` : `teve a ${qual} média mensal de gasto da cota`);
 const textoCota = (m) => (m.cota_teto_pct != null ? `${fmtPct(m.cota_teto_pct)} do limite (${fmtBRL(m.cota_mensal)}/mês)` : `${fmtBRL(m.cota_mensal)}/mês`);
 
-const GRUPOS = {
-  legislativa: "Proposições legislativas (PL, PLP, PEC, PDL…)",
-  fiscalizacao: "Fiscalização e controle (RIC, PFC…)",
-  indicacao: "Indicações ao Executivo",
-  requerimento: "Requerimentos diversos",
-  parecer: "Pareceres de relatoria",
-  outros: "Outras (emendas, destaques etc.)",
-};
-
-const VOTO_ROT = { S: "Sim", N: "Não", A: "Abstenção", O: "Obstrução", P: "Art. 17 (Presidência)" };
+const VOTO_ROT = { S: "Sim", N: "Não", A: "Abstenção", O: "Obstrução", P: "Presidia a sessão" };
 
 const UFS = [
   "AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG",
@@ -160,10 +172,15 @@ const notaPautas = () => (legislatura() === 57 ? "" : " As pautas são da 57ª L
 
 // Quem está em exercício é quem chega à data mais recente dos dados. A semente é a data da
 // atualização: o sorteio é o mesmo para todos os visitantes e muda quando os dados mudam.
+function ativosAgora() {
+  const ultimo = indice.reduce((max, d) => (d.m.fim > max ? d.m.fim : max), "");
+  return new Set(indice.filter((d) => d.m.fim === ultimo).map((d) => d.id));
+}
+
 function sortearDestaques(n) {
-  const ultimo = ativos.reduce((max, d) => (d.m.fim > max ? d.m.fim : max), "");
+  const noCargo = ativosAgora();
   const rng = mulberry32(Number(meta.gerado_em.replace(/-/g, "")) + legislatura());
-  const resto = ativos.filter((d) => d.m.fim === ultimo);
+  const resto = ativos.filter((d) => noCargo.has(d.id));
   return Array.from({ length: Math.min(n, resto.length) }, () => resto.splice(Math.floor(rng() * resto.length), 1)[0]);
 }
 
@@ -184,11 +201,11 @@ async function carregarBase() {
     }
     if (!temTeste()) for (const a of document.querySelectorAll('[data-nav="afinidade"]')) a.remove();
     ativos = indice.filter((d) => d.m.dias >= minDias(365));
-    for (const el of document.querySelectorAll(".brand-leg")) el.textContent = `CÂMARA · LEG. ${legislatura()}`;
+    for (const el of document.querySelectorAll(".brand-leg")) el.textContent = `Câmara dos Deputados, ${periodo()}`;
     porId = new Map(indice.map((d) => [d.id, d]));
     const elMeta = document.getElementById("rodape-meta");
     if (elMeta) {
-      elMeta.textContent = `Legislatura ${legislatura()} (${periodo()}) · ${indice.length} parlamentares com exercício · atualizado em ${fmtData(meta.gerado_em)}.`;
+      elMeta.textContent = `Mandato ${periodo()} (${legislatura()}ª Legislatura), ${indice.length} deputados que ocuparam o cargo. Atualizado em ${fmtData(meta.gerado_em)}.`;
     }
   }
 }
@@ -234,26 +251,24 @@ function avisoLicencas(d, prefixo = "") {
   );
 }
 
-function cardDeputadoEditorial(d) {
+function cardDeputadoEditorial(d, nivel = "h3") {
   return h(
     "a",
     { class: "dep-card", href: `#/deputado/${d.id}` },
     h(
       "div",
       { class: "dep-photo-frame" },
-      imgDeputado(d),
-      h("span", { class: "dep-photo-badge" }, "foto oficial")
+      imgDeputado(d)
     ),
-    h("h3", { class: "dep-card-name" }, d.nome),
+    h(nivel, { class: "dep-card-name" }, d.nome),
     h("p", { class: "dep-card-party" }, `${d.siglaPartido} · ${d.siglaUf}`),
     h(
       "div",
       { class: "dep-card-metrics" },
-      h("div", {}, h("strong", {}, fmtPct0(d.m.presenca_plenario)), h("span", {}, "presença")),
-      h("div", {}, h("strong", {}, fmtInt(d.m.projetos_peso)), h("span", {}, "projetos")),
-      h("div", {}, h("strong", {}, fmtInt(d.m.leis_principal)), h("span", {}, "leis, 1º autor"))
-    ),
-    h("p", { class: "dep-card-party" }, textoCoautor(d.m).replace(/^./, (c) => c.toUpperCase()))
+      h("div", {}, h("strong", {}, fmtPct0(d.m.participacao_votos)), h("span", {}, "das votações")),
+      h("div", {}, h("strong", {}, fmtPct0(d.m.alinhamento_governo)), h("span", {}, "com o governo")),
+      h("div", {}, h("strong", {}, fmtInt(d.m.projetos_peso)), h("span", {}, "projetos"))
+    )
   );
 }
 
@@ -298,8 +313,10 @@ function iconeLupa() {
 
 // ---------- Motor de Cálculo de Afinidade & Espectro Político ----------
 function calcularAfinidade(respostas, pautasSel) {
-  // pautasSel: array de objetos pauta com campo .idx (posição original em afinidade.pautas)
   const pautas = pautasSel;
+  // A sequência de votos segue a ordem de afinidade.pautas. O campo .idx é a posição em
+  // votacoes.json e não serve aqui.
+  const posicao = pautas.map((p) => afinidade.pautas.indexOf(p));
   const qtdPerguntas = pautas.length;
 
   // 1. Afinidade individual com todos os 648 deputados
@@ -314,7 +331,7 @@ function calcularAfinidade(respostas, pautasSel) {
     for (let k = 0; k < qtdPerguntas; k++) {
       const resp = respostas[k];
       if (resp !== "S" && resp !== "N") continue;
-      const votoDep = seq[pautas[k].idx]; // usa o idx original para indexar votos
+      const votoDep = seq[posicao[k]];
       if (votoDep === "S" || votoDep === "N") {
         comuns++;
         if (votoDep === resp) iguais++;
@@ -425,6 +442,7 @@ function renderBlocoEducativoPauta(p, { aberto = true } = {}) {
 
 // ---------- Widget de Quiz (embutido na Home ou completo em #/afinidade) ----------
 function criarQuizWidget({ nivelInicial = "rapido", compacto = false } = {}) {
+  const nivelTitulo = compacto ? "h3" : "h2"; // na home o quiz fica dentro de uma seção
   let nivel = nivelInicial;
   let passo = 0;
   let respostas = [];
@@ -468,8 +486,8 @@ function criarQuizWidget({ nivelInicial = "rapido", compacto = false } = {}) {
 
       card.replaceChildren(
         steps,
-        h("p", { class: "quiz-meta" }, `Votação ${passo + 1} de ${total} · ${p.cod} · ${p.tema}`),
-        h("h3", { class: "quiz-title" }, p.titulo),
+        h("p", { class: "quiz-meta" }, `Votação ${passo + 1} de ${total}: ${p.tema} (${p.cod})`),
+        h(nivelTitulo, { class: "quiz-title" }, p.titulo),
         h("p", { class: "quiz-desc" }, p.resumo),
         renderBlocoEducativoPauta(p, { aberto: !compacto && window.innerWidth >= 768 }),
         h(
@@ -530,7 +548,7 @@ function criarQuizWidget({ nivelInicial = "rapido", compacto = false } = {}) {
                     render();
                   },
                 },
-                "← Voltar anterior"
+                "Voltar à anterior"
               )
             : null
         )
@@ -544,8 +562,7 @@ function criarQuizWidget({ nivelInicial = "rapido", compacto = false } = {}) {
 
     if (respondidas < 2 || !res.matches.length) {
       card.replaceChildren(
-        h("p", { class: "mono-kicker" }, "Respostas insuficientes"),
-        h("h3", { class: "quiz-title" }, "Responda ao menos 2 votações para calcular sua afinidade."),
+        h(nivelTitulo, { class: "quiz-title" }, respondidas < 2 ? "Responda pelo menos 2 votações para ver o resultado." : "Faltou resposta para comparar. Pule menos votações."),
         h("button", { type: "button", class: "btn-dark", onclick: () => reiniciar(nivel) }, "Recomeçar teste")
       );
       return;
@@ -554,8 +571,8 @@ function criarQuizWidget({ nivelInicial = "rapido", compacto = false } = {}) {
     if (compacto) {
       const top4 = res.matches.slice(0, 4);
       card.replaceChildren(
-        h("p", { class: "mono-kicker" }, `Resultado · ${res.perfilRotulo}`),
-        h("h3", { class: "quiz-title" }, "Deputados que mais votaram como você"),
+        h("p", { class: "quiz-meta" }, `Seus votos ficaram no campo: ${res.perfilRotulo}`),
+        h(nivelTitulo, { class: "quiz-title" }, "Deputados que mais votaram como você"),
         h(
           "ul",
           { class: "match-list", style: "margin-block: 1rem;" },
@@ -571,7 +588,7 @@ function criarQuizWidget({ nivelInicial = "rapido", compacto = false } = {}) {
                   "div",
                   {},
                   h("strong", { style: "display:block;" }, m.dep.nome),
-                  h("span", { class: "quiz-meta", style: "margin:0;" }, `${m.dep.siglaPartido} · ${m.dep.siglaUf} (${m.iguais}/${m.comuns} iguais)`)
+                  h("span", { class: "quiz-meta", style: "margin:0;" }, `${m.dep.siglaPartido}, ${m.dep.siglaUf}. ${m.iguais} de ${m.comuns} votos iguais`)
                 ),
                 h("span", { class: "match-pct" }, fmtPct0(m.pct))
               )
@@ -581,8 +598,8 @@ function criarQuizWidget({ nivelInicial = "rapido", compacto = false } = {}) {
         h(
           "div",
           { style: "display:flex; flex-wrap:wrap; gap:0.75rem; margin-block-start:1.25rem;" },
-          h("a", { class: "btn-dark btn-sm", href: "#/afinidade?nivel=medio" }, "Fazer teste médio (12 pautas) →"),
-          h("a", { class: "btn-outline btn-sm", href: "#/afinidade?nivel=completo" }, "Bússola completa (25 pautas)"),
+          h("a", { class: "btn-dark btn-sm", href: "#/afinidade?nivel=medio" }, "Responder 12 votações"),
+          h("a", { class: "btn-outline btn-sm", href: "#/afinidade?nivel=completo" }, "Responder 25 votações"),
           h("button", { type: "button", class: "quiz-skip", style: "margin:0 0 0 auto;", onclick: () => reiniciar(nivel) }, "Refazer")
         )
       );
@@ -608,10 +625,10 @@ function renderBussolaSVG(x, y) {
       <rect x="70" y="45" width="220" height="220" fill="#F7F5EE" stroke="#14191D" stroke-width="1"/>
       <line x1="180" y1="45" x2="180" y2="265" stroke="#B8B6AC" stroke-dasharray="3 3"/>
       <line x1="70" y1="155" x2="290" y2="155" stroke="#B8B6AC" stroke-dasharray="3 3"/>
-      <text x="180" y="30" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10" fill="#4A5156">CONSERVADOR / ORDEM</text>
-      <text x="180" y="288" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10" fill="#4A5156">PROGRESSISTA / DIREITOS</text>
-      <text x="62" y="158" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="10" fill="#4A5156">ESTADO</text>
-      <text x="298" y="158" text-anchor="start" font-family="IBM Plex Mono, monospace" font-size="10" fill="#4A5156">MERCADO</text>
+      <text x="180" y="30" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#14191D">Conservador</text>
+      <text x="180" y="288" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#14191D">Progressista</text>
+      <text x="62" y="158" text-anchor="end" font-family="Inter, sans-serif" font-size="13" fill="#14191D">Estado</text>
+      <text x="298" y="158" text-anchor="start" font-family="Inter, sans-serif" font-size="13" fill="#14191D">Mercado</text>
       <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="14" fill="rgba(14,105,60,0.18)"/>
       <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="6.5" fill="#0E693C" stroke="#FFFFFF" stroke-width="2"/>
     </svg>`,
@@ -631,7 +648,7 @@ function renderResultadoCompletoAfinidade(res, respostas, nivel, reiniciar) {
       h(
         "div",
         {},
-        h("p", { class: "mono-kicker" }, "Seu posicionamento nas votações"),
+        h("p", { class: "quiz-meta" }, "Pelas suas respostas, você está em:"),
         h("h2", { class: "serif-lg" }, res.perfilRotulo),
         h(
           "p",
@@ -650,7 +667,7 @@ function renderResultadoCompletoAfinidade(res, respostas, nivel, reiniciar) {
                 class: "btn-dark btn-sm",
                 onclick: () => reiniciar(nivel === "rapido" ? "medio" : "completo"),
               },
-              nivel === "rapido" ? "Expandir para Médio (12 pautas)" : "Expandir para Completo (25 pautas)"
+              nivel === "rapido" ? "Responder 12 votações" : "Responder 25 votações"
             )
           : null,
         h("button", { type: "button", class: "btn-outline btn-sm", onclick: () => reiniciar(nivel) }, "Refazer este teste")
@@ -664,7 +681,6 @@ function renderResultadoCompletoAfinidade(res, respostas, nivel, reiniciar) {
       h(
         "div",
         {},
-        h("p", { class: "mono-kicker" }, "Maior sintonia"),
         h("h3", { class: "serif-md", style: "margin-block-end:0.85rem;" }, "Deputados que votaram mais parecido com você"),
         h(
           "ul",
@@ -689,8 +705,7 @@ function renderResultadoCompletoAfinidade(res, respostas, nivel, reiniciar) {
           )
         ),
 
-        h("p", { class: "mono-kicker", style: "margin-block-start:2rem;" }, "Menor sintonia"),
-        h("h3", { class: "serif-md", style: "margin-block-end:0.85rem;" }, "Quem mais divergiu das suas escolhas"),
+        h("h3", { class: "serif-md", style: "margin-block:2rem 0.85rem;" }, "Quem votou mais diferente de você"),
         h(
           "ul",
           { class: "match-list" },
@@ -722,16 +737,15 @@ function renderResultadoCompletoAfinidade(res, respostas, nivel, reiniciar) {
         h(
           "div",
           { class: "spectrum-card" },
-          h("p", { class: "mono-kicker" }, "Bússola de votações"),
-          h("h3", { class: "serif-md" }, "Seus dois eixos temáticos"),
+          h("h3", { class: "serif-md" }, "Sua posição na bússola"),
           renderBussolaSVG(res.eixoEcon, res.eixoCost),
           h(
             "div",
             { style: "display:grid; gap:0.4rem; font-size:0.85rem; color:var(--ink-soft);" },
-            h("div", {}, h("strong", {}, "Eixo Econômico: "), res.eixoEcon < -15 ? "Mais favorável ao Estado e tributação progressiva" : res.eixoEcon > 15 ? "Mais favorável ao mercado e desoneração" : "Equilibrado entre Estado e mercado"),
-            h("div", {}, h("strong", {}, "Eixo Institucional / Costumes: "), res.eixoCost < -15 ? "Mais alinhado a pautas progressistas e direitos" : res.eixoCost > 15 ? "Mais alinhado a pautas conservadoras e rigor penal" : "Posição intermediária"),
+            h("div", {}, h("strong", {}, "Economia: "), res.eixoEcon < -15 ? "Mais favorável ao Estado e tributação progressiva" : res.eixoEcon > 15 ? "Mais favorável ao mercado e desoneração" : "Equilibrado entre Estado e mercado"),
+            h("div", {}, h("strong", {}, "Costumes e instituições: "), res.eixoCost < -15 ? "Mais alinhado a pautas progressistas e direitos" : res.eixoCost > 15 ? "Mais alinhado a pautas conservadoras e rigor penal" : "Posição intermediária"),
             res.govPct != null
-              ? h("div", {}, h("strong", {}, "Orientação do Governo Federal: "), `Você coincidiu em ${res.govPct}% das pautas com orientação.`)
+              ? h("div", {}, h("strong", {}, "Governo federal: "), `você concordou com o que o governo pediu em ${res.govPct}% das votações.`)
               : null
           )
         ),
@@ -739,8 +753,7 @@ function renderResultadoCompletoAfinidade(res, respostas, nivel, reiniciar) {
         h(
           "div",
           { class: "spectrum-card" },
-          h("p", { class: "mono-kicker" }, "Sintonia partidária"),
-          h("h3", { class: "serif-md" }, "Bancadas mais próximas das suas respostas"),
+          h("h3", { class: "serif-md" }, "Partidos mais próximos de você"),
           h(
             "div",
             { class: "party-bar-list" },
@@ -763,8 +776,8 @@ function renderResultadoCompletoAfinidade(res, respostas, nivel, reiniciar) {
       "div",
       { style: "margin-block-start:2.25rem;" },
       criarTabela({
-        legenda: "Suas respostas vs. placar real do Plenário da Câmara",
-        colunas: [{ rot: "Proposição" }, { rot: "Tema" }, { rot: "Seu voto" }, { rot: "Plenário (Sim × Não)", num: true }, { rot: "Governo" }],
+        legenda: "Suas respostas e o resultado na Câmara",
+        colunas: [{ rot: "Proposta" }, { rot: "Tema" }, { rot: "Seu voto" }, { rot: "Câmara (Sim × Não)", num: true }, { rot: "Governo pediu" }],
         linhas: res.pautas.map((p, i) => [
           `${p.cod} — ${p.titulo}`,
           p.tema,
@@ -786,7 +799,7 @@ async function paginaHome() {
   // --- 1. HERO ---
   const inputBusca = h("input", {
     type: "search",
-    placeholder: "Buscar deputado…",
+    placeholder: "Nome do deputado",
     autocomplete: "off",
     "aria-label": "Buscar deputado pelo nome",
   });
@@ -840,22 +853,38 @@ async function paginaHome() {
     if (!formBusca.contains(e.target)) dropdown.hidden = true;
   });
 
+  // Ninguém é escolhido à mão: o sorteio entre quem está em exercício muda junto com os dados.
+  const [depA, depB, ...sorteados] = sortearDestaques(14);
+  const vitrine = sorteados.slice(0, 4);
+  const mosaico = h(
+    "ul",
+    { class: "hero-rostos", "aria-label": "Alguns deputados sorteados" },
+    sorteados.slice(4).map((d) => {
+      const img = imgDeputado(d);
+      img.alt = "";
+      img.loading = "eager";
+      return h("li", {}, h("a", { href: `#/deputado/${d.id}` }, img, h("span", {}, h("strong", {}, d.nome), ` ${d.siglaPartido}, ${d.siglaUf}`)));
+    })
+  );
+
   const secHero = h(
     "section",
     { class: "container hero-section" },
-    h("p", { class: "mono-kicker" }, `Câmara dos Deputados · Legislatura ${legislatura()} · ${periodo()}`),
-    h("h1", { class: "serif-xl" }, "Conheça o que", h("br"), "seu deputado", h("br"), h("em", {}, "de fato"), " fez."),
-    h("p", { class: "lead-copy" }, "Projetos, votações, presença e gastos, direto dos registros oficiais.", h("br"), "Sem opinião, sem ruído de rede social."),
+    h(
+      "div",
+      { class: "hero-texto" },
+    h("h1", { class: "serif-xl" }, "O que o seu deputado fez?"),
+    h("p", { class: "lead-copy" }, "Veja como ele votou, se apareceu para trabalhar, o que propôs e quanto gastou. Tudo vem de registros oficiais, sem opinião."),
     formBusca,
     h(
       "div",
       { class: "hero-explore" },
-      h("span", {}, "Ou explore:"),
-      h("a", { class: "link-green", href: "#destaque" }, "Rankings →"),
-      h("a", { class: "link-green", href: "#/comparar" }, "Comparar dois deputados →"),
-      temTeste() && h("a", { class: "link-green", href: "#/afinidade" }, "Teste de afinidade →"),
-      h("a", { class: "link-green", href: "#/jogos" }, "Desafios políticos →")
+      h("span", {}, "Não sabe o nome?"),
+      h("a", { class: "link-green", href: "#estados" }, "Procure pelo seu estado"),
+      temTeste() && h("a", { class: "link-green", href: "#/afinidade" }, "Veja quem vota como você")
     )
+    ),
+    mosaico
   );
 
   // --- 2. FAIXA DE NÚMEROS ---
@@ -865,21 +894,21 @@ async function paginaHome() {
     h(
       "div",
       { class: "stats-strip" },
-      h("div", { class: "container", style: "display:contents;" }),
       ...[
-        [fmtInt(indice.length), "deputados analisados na legislatura"],
-        [fmtInt(meta.votacoes ?? 1147), "votações nominais de Plenário"],
-        ...(temTeste() ? [["25", "pautas-chave no teste de afinidade"]] : []),
-        ["100%", "dados públicos oficiais da Câmara"],
+        [fmtInt(indice.length), `deputados que passaram pela Câmara desde ${anoInicio()}`],
+        [fmtInt(meta.votacoes ?? 1147), "votações com o voto de cada um"],
+        ...(temTeste() ? [[fmtInt(afinidade.pautas.length), "votações no teste de afinidade"]] : []),
+        ["100%", "dados de fontes oficiais"],
       ].map(([val, rot]) => h("div", { class: "stat-cell" }, h("strong", {}, val), h("span", {}, rot)))
     )
   );
 
   // --- 3. SEÇÃO ESCURA: "EM DESTAQUE — O que os números mostram" ---
-  let rankAtivo = "leis";
+  let rankAtivo = Object.keys(RANKINGS)[0];
   const tituloRank = h("h3", { class: "rank-panel-title" });
   const subRank = h("p", { class: "rank-panel-sub" });
-  const listaRank = h("ol", { class: "rank-list" });
+  const listaRank = h("div", { class: "rank-listas" });
+  const painelRank = h("div", { role: "tabpanel", id: "painel-rank", tabindex: "0" }, tituloRank, subRank, listaRank);
   const menuRank = h("div", { class: "rank-menu", role: "tablist", "aria-label": "Categorias de ranking" });
 
   function renderRanking() {
@@ -889,31 +918,37 @@ async function paginaHome() {
 
     const ordenados = ativos
       .filter((d) => d.m[cfg.chave] != null)
-      .sort((a, b) => (cfg.desc ? b.m[cfg.chave] - a.m[cfg.chave] : a.m[cfg.chave] - b.m[cfg.chave]))
-      .slice(0, 6);
+      .sort((a, b) => b.m[cfg.chave] - a.m[cfg.chave])
+      .map((d, i) => ({ d, pos: i + 1 }));
 
-    const maxVal = Math.max(...ordenados.map((d) => Math.abs(d.m[cfg.chave])), 1);
-
-    listaRank.replaceChildren(
-      ...ordenados.map((d, idx) =>
+    const maxVal = Math.max(ordenados[0]?.d.m[cfg.chave] ?? 0, 1);
+    const linhas = (itens) =>
+      itens.map(({ d, pos }) =>
         h(
           "li",
           { class: "rank-row" },
           h(
             "a",
             { href: `#/deputado/${d.id}` },
-            h("span", { class: "rank-num" }, String(idx + 1).padStart(2, "0")),
+            h("span", { class: "rank-num" }, `${pos}º`),
             h("div", {}, h("span", { class: "rank-name" }, d.nome), h("span", { class: "rank-party" }, `${d.siglaPartido} · ${d.siglaUf}`)),
             h("div", { class: "rank-val" }, h("strong", {}, cfg.val(d)), h("small", {}, cfg.unid(d))),
-            h("div", { class: "rank-bar-track" }, h("div", { class: "rank-bar-fill", style: `inline-size:${Math.max(4, (100 * Math.abs(d.m[cfg.chave])) / maxVal).toFixed(1)}%` }))
+            h("div", { class: "rank-bar-track" }, h("div", { class: "rank-bar-fill", style: `inline-size:${Math.max(4, (100 * d.m[cfg.chave]) / maxVal).toFixed(1)}%` }))
           )
         )
-      )
+      );
+    const lista = (itens, rotulo) => [rotulo && h("p", { class: "rank-ponta" }, rotulo), h("ol", { class: "rank-list", "aria-label": rotulo || cfg.titulo }, linhas(itens))];
+
+    listaRank.replaceChildren(
+      ...(cfg.pontas
+        ? [...lista(ordenados.slice(0, 3), cfg.pontas[0]), ...lista(ordenados.slice(-3), cfg.pontas[1])]
+        : lista(ordenados.slice(0, 6))
+      ).filter(Boolean)
     );
 
-    for (const btn of menuRank.children) {
-      btn.setAttribute("aria-selected", String(btn.dataset.k === rankAtivo));
-    }
+    const aba = menuRank.querySelector(`[data-k="${rankAtivo}"]`);
+    marcarAba(menuRank, aba);
+    painelRank.setAttribute("aria-labelledby", aba.id);
   }
 
   for (const [k, cfg] of Object.entries(RANKINGS)) {
@@ -924,6 +959,8 @@ async function paginaHome() {
           type: "button",
           role: "tab",
           class: "rank-tab",
+          id: `aba-rank-${k}`,
+          "aria-controls": "painel-rank",
           "data-k": k,
           onclick: () => {
             rankAtivo = k;
@@ -935,6 +972,7 @@ async function paginaHome() {
       )
     );
   }
+  teclasDeAbas(menuRank);
   renderRanking();
 
   const secDark = h(
@@ -946,22 +984,19 @@ async function paginaHome() {
       h(
         "div",
         {},
-        h("p", { class: "mono-kicker on-dark" }, "Em destaque"),
-        h("h2", { class: "serif-lg", style: "color:#fff;" }, "O que os números", h("br"), "mostram"),
+        h("h2", { class: "serif-lg", style: "color:#fff;" }, "O que os números mostram"),
         menuRank,
         h(
           "p",
           { class: "dark-footnote" },
-          "Números são fatos com contexto, não notas. Períodos de licença não contam; missões oficiais e suplências ainda podem influenciar cada indicador. ",
-          h("a", { href: "#/metodologia" }, "Ver metodologia")
+          `Só entra quem ficou pelo menos ${rotuloMinimo()} no cargo. Os números não são notas: viagens oficiais, por exemplo, também reduzem a participação. `,
+          h("a", { href: "#/metodologia" }, "Entenda as contas")
         )
       ),
       h(
         "div",
         {},
-        tituloRank,
-        subRank,
-        listaRank,
+        painelRank,
         h(
           "div",
           { style: "margin-block-start:1.25rem;" },
@@ -972,7 +1007,7 @@ async function paginaHome() {
               style: "color:var(--green-bright);",
               href: `#/deputados`,
             },
-            "Explorar todos os deputados e ordenar por qualquer métrica →"
+            "Ver a lista completa de deputados"
           )
         )
       )
@@ -980,8 +1015,6 @@ async function paginaHome() {
   );
 
   // --- 4. EXPLORAR: "Conheça quem está lá" (4 cartões editoriais) ---
-  // Ninguém é escolhido à mão: o sorteio entre quem está em exercício muda junto com os dados.
-  const [depA, depB, ...vitrine] = sortearDestaques(6);
   const { arquivada } = await legislaturas();
 
   const secExplorar = h(
@@ -990,10 +1023,10 @@ async function paginaHome() {
     h(
       "div",
       { class: "section-head" },
-      h("div", {}, h("p", { class: "mono-kicker" }, "Explorar"), h("h2", { class: "serif-lg" }, arquivada ? "Conheça quem esteve lá" : "Conheça quem está lá"), h("p", { class: "quiz-meta", style: "margin:0.5rem 0 0;" }, arquivada ? "Sorteados entre quem estava em exercício no fim da legislatura." : "Sorteados entre quem está em exercício. A cada atualização dos dados, um novo sorteio.")),
-      h("a", { class: "link-green", href: "#/deputados" }, `Ver todos os ${indice.length} →`)
+      h("div", {}, h("h2", { class: "serif-lg" }, arquivada ? "Conheça quem esteve lá" : "Conheça quem está lá"), h("p", { class: "quiz-meta", style: "margin:0.5rem 0 0;" }, arquivada ? "Quatro deputados sorteados entre os que terminaram o mandato." : "Quatro deputados sorteados entre os que estão no cargo. O sorteio muda quando os dados são atualizados.")),
+      h("a", { class: "link-green", href: "#/deputados" }, `Ver todos os ${indice.length}`)
     ),
-    h("div", { class: "dep-grid-4" }, vitrine.map(cardDeputadoEditorial))
+    h("div", { class: "dep-grid-4" }, vitrine.map((d) => cardDeputadoEditorial(d)))
   );
 
   // --- 5. FAIXA VERDE-SÁLVIA: "TESTE DE AFINIDADE — Quem votou mais parecido com você?" ---
@@ -1007,24 +1040,23 @@ async function paginaHome() {
       h(
         "div",
         {},
-        h("p", { class: "mono-kicker" }, "Teste de afinidade"),
-        h("h2", { class: "serif-lg" }, "Quem votou mais", h("br"), "parecido com você?"),
+        h("h2", { class: "serif-lg" }, "Quem vota mais parecido com você?"),
         h(
           "p",
           { class: "lead-copy", style: "max-inline-size:42ch;" },
-          "Responda a cinco votações reais do Plenário e veja os deputados mais próximos da sua posição. Nada é salvo."
+          "Diga como você votaria em cinco votações reais da Câmara e veja quais deputados votaram igual. Suas respostas não são salvas."
         ),
         h(
           "p",
           { class: "quiz-meta", style: "margin-block-start:1.5rem;" },
-          `Compara em tempo real com todos os ${indice.length} deputados. Quer ir além?`
+          "Quer um resultado mais preciso? Escolha quantas votações responder:"
         ),
         h(
           "div",
           { style: "display:flex; flex-wrap:wrap; gap:0.65rem; margin-block-start:0.85rem;" },
-          h("a", { class: "btn-outline btn-sm", href: "#/afinidade?nivel=rapido" }, "Rápido (5 pautas)"),
-          h("a", { class: "btn-outline btn-sm", href: "#/afinidade?nivel=medio" }, "Médio (12 pautas)"),
-          h("a", { class: "btn-dark btn-sm", href: "#/afinidade?nivel=completo" }, "Completo + Bússola (25 pautas)")
+          h("a", { class: "btn-outline btn-sm", href: "#/afinidade?nivel=rapido" }, "5 votações"),
+          h("a", { class: "btn-outline btn-sm", href: "#/afinidade?nivel=medio" }, "12 votações"),
+          h("a", { class: "btn-dark btn-sm", href: "#/afinidade?nivel=completo" }, "25 votações e bússola")
         )
       ),
       quizHome.el
@@ -1037,7 +1069,7 @@ async function paginaHome() {
     return h(
       "div",
       { class: "mini-bar-row" },
-      h("div", { class: "mini-bar-head" }, h("span", {}, rot), h("span", {}, `mediana ${fmt(md)}`)),
+      h("div", { class: "mini-bar-head" }, h("span", {}, rot), h("span", {}, `o comum: ${fmt(md)}`)),
       h(
         "div",
         { class: "mini-bar-pair" },
@@ -1062,23 +1094,22 @@ async function paginaHome() {
         h(
           "div",
           {},
-          h("p", { class: "mono-kicker" }, "Comparador lado a lado"),
-          h("h2", { class: "serif-md" }, "Compare dois deputados com a mediana da Câmara"),
-          h("p", { style: "color:var(--ink-soft); font-size:0.95rem; margin:0.5rem 0 1.25rem;" }, `Exemplo sorteado: ${depA.nome} (${depA.siglaPartido}-${depA.siglaUf}) vs. ${depB.nome} (${depB.siglaPartido}-${depB.siglaUf})`),
+          h("h2", { class: "serif-md" }, "Compare dois deputados"),
+          h("p", { style: "color:var(--ink-soft); font-size:0.95rem; margin:0.5rem 0 1.25rem;" }, `Exemplo sorteado: ${depA.nome} (${depA.siglaPartido}-${depA.siglaUf}), em preto, e ${depB.nome} (${depB.siglaPartido}-${depB.siglaUf}), em verde. O traço marca o comum entre os deputados.`),
           h(
             "div",
             { class: "mini-bars" },
-            miniRow("Presença no Plenário", depA.m.presenca_plenario, depB.m.presenca_plenario, medianas.presenca_plenario, fmtPct0),
-            miniRow("Projetos de peso", depA.m.projetos_peso, depB.m.projetos_peso, medianas.projetos_peso, fmtInt),
+            miniRow("Votações em que votou", depA.m.participacao_votos, depB.m.participacao_votos, medianas.participacao_votos, fmtPct0),
+            miniRow("Projetos que apresentou", depA.m.projetos_peso, depB.m.projetos_peso, medianas.projetos_peso, fmtInt),
             medianas.cota_teto_pct != null
               ? miniRow("Limite da cota usado", depA.m.cota_teto_pct, depB.m.cota_teto_pct, medianas.cota_teto_pct, fmtPct0)
-              : miniRow("Cota mensal média", depA.m.cota_mensal, depB.m.cota_mensal, medianas.cota_mensal, fmtBRL)
+              : miniRow("Gasto da cota por mês", depA.m.cota_mensal, depB.m.cota_mensal, medianas.cota_mensal, fmtBRL)
           )
         ),
         h(
           "div",
           { style: "display:flex; flex-wrap:wrap; gap:0.75rem;" },
-          h("a", { class: "btn-dark btn-sm", href: `#/comparar?a=${depA.id}&b=${depB.id}` }, "Ver confronto completo →"),
+          h("a", { class: "btn-dark btn-sm", href: `#/comparar?a=${depA.id}&b=${depB.id}` }, "Ver comparação completa"),
           h("a", { class: "btn-outline btn-sm", href: "#/comparar" }, "Escolher outros dois")
         )
       ),
@@ -1090,20 +1121,19 @@ async function paginaHome() {
         h(
           "div",
           {},
-          h("p", { class: "mono-kicker on-dark" }, "Desafios interativos"),
-          h("h2", { class: "serif-md", style: "color:#fff;" }, "Mini-jogos para conhecer os políticos sem viés de rede social"),
+          h("h2", { class: "serif-md", style: "color:#fff;" }, "Aprenda política jogando"),
           h(
             "ul",
             { style: "padding-inline-start:1.1rem; color:#B8C0C5; font-size:0.94rem; line-height:1.65; margin-block:1rem 0;" },
-            h("li", {}, h("strong", { style: "color:#fff;" }, "Painel 10 (??): "), "10 políticos ocultos para adivinhar números e votos no estilo Reels/Podcast, com Modo Estúdio."),
-            h("li", {}, h("strong", { style: "color:#fff;" }, "Trivia Infinita: "), "perguntas rápidas de educação política e desafios gerados sobre os deputados."),
-            h("li", {}, h("strong", { style: "color:#fff;" }, "Duelo, Plenário & Escolha às Cegas: "), "compare currículos reais sem ver nome nem partido.")
+            h("li", {}, h("strong", { style: "color:#fff;" }, "Painel 10: "), "adivinhe os números e os votos de dez deputados."),
+            h("li", {}, h("strong", { style: "color:#fff;" }, "Perguntas: "), "teste o que você sabe sobre como a Câmara funciona."),
+            h("li", {}, h("strong", { style: "color:#fff;" }, "Escolha às cegas: "), "compare dois deputados sem ver o nome nem o partido.")
           )
         ),
         h(
           "div",
           {},
-          h("a", { class: "btn-outline btn-sm", style: "background:#fff; color:var(--ink); border-color:#fff;", href: "#/jogos" }, "Jogar os desafios →")
+          h("a", { class: "btn-outline btn-sm", style: "background:#fff; color:var(--ink); border-color:#fff;", href: "#/jogos" }, "Ver todos os jogos")
         )
       )
     )
@@ -1115,12 +1145,11 @@ async function paginaHome() {
 
   const secEstados = h(
     "section",
-    { class: "container section-pad section-border" },
+    { class: "container section-pad section-border", id: "estados" },
     h(
       "div",
       { class: "section-head" },
-      h("div", {}, h("p", { class: "mono-kicker" }, "Por estado"), h("h2", { class: "serif-lg" }, "Encontre a bancada do seu estado")),
-      h("span", { style: "font-size:0.9rem; color:var(--ink-soft);" }, "Selecione um estado")
+      h("h2", { class: "serif-lg" }, "Quem representa o seu estado?")
     ),
     h(
       "div",
@@ -1128,17 +1157,17 @@ async function paginaHome() {
       ...UFS.map((uf) =>
         h(
           "a",
-          { class: "uf-cell", href: `#/deputados?uf=${uf}`, "aria-label": `${uf}: ${contagemUF[uf] || 0} deputados` },
+          { class: "uf-cell", href: `#/deputados?uf=${uf}&todos=1`, "aria-label": `${uf}: ${contagemUF[uf] || 0} deputados` },
           h("span", { class: "uf-sigla" }, uf),
           h("span", { class: "uf-count" }, fmtInt(contagemUF[uf] || 0))
         )
       ),
       h("div", { class: "uf-filler", "aria-hidden": "true" })
     ),
-    h("p", { class: "uf-caption" }, "Número de deputados que exerceram mandato por estado na legislatura, incluindo suplentes.")
+    h("p", { class: "uf-caption" }, "Quantos deputados de cada estado ocuparam o cargo neste mandato, contando os suplentes que assumiram.")
   );
 
-  return h("div", {}, secHero, secStats, secDark, secExplorar, secAfinidade, secDual, secEstados);
+  return h("div", {}, secHero, secStats, secEstados, secDark, secExplorar, secAfinidade, secDual);
 }
 
 // ============================================================================
@@ -1148,7 +1177,7 @@ async function paginaDeputados(params) {
   await carregarBase();
   const partidos = [...new Set(indice.map((d) => d.siglaPartido))].sort();
 
-  const inpNome = h("input", { type: "search", placeholder: "Ex.: Tabata, Nikolas, Lira…", value: params.get("q") || "" });
+  const inpNome = h("input", { type: "search", placeholder: "Nome do deputado", value: params.get("q") || "" });
   const selUf = h(
     "select",
     {},
@@ -1169,7 +1198,7 @@ async function paginaDeputados(params) {
   );
   const chkAtivos = h("input", { type: "checkbox", checked: params.get("todos") !== "1" });
 
-  const statusTxt = h("p", { class: "mono-kicker", "aria-live": "polite" });
+  const statusTxt = h("p", { class: "lista-status", role: "status" });
   const grade = h("div", { class: "dep-grid-4" });
   const maisWrap = h("div", { class: "load-more-wrap" });
   let limite = 48;
@@ -1184,7 +1213,7 @@ async function paginaDeputados(params) {
 
     let lista = indice.filter(
       (d) =>
-        (!so1ano || d.m.dias >= minDias(365)) &&
+        (!so1ano || q || d.m.dias >= minDias(365)) && // quem busca pelo nome quer achar qualquer um
         (!q || norm(d.nome).includes(q)) &&
         (!uf || d.siglaUf === uf) &&
         (!pt || d.siglaPartido === pt)
@@ -1201,8 +1230,10 @@ async function paginaDeputados(params) {
     }
 
     const visiveis = lista.slice(0, limite);
-    statusTxt.textContent = `${lista.length} parlamentar(es) encontrados (exibindo ${visiveis.length})`;
-    grade.replaceChildren(...visiveis.map(cardDeputadoEditorial));
+    statusTxt.textContent = lista.length
+      ? `${fmtInt(lista.length)} ${lista.length === 1 ? "deputado encontrado" : "deputados encontrados"}`
+      : "Nenhum deputado encontrado. Confira o nome ou retire algum filtro.";
+    grade.replaceChildren(...visiveis.map((d) => cardDeputadoEditorial(d, "h2")));
 
     if (visiveis.length < lista.length) {
       maisWrap.replaceChildren(
@@ -1216,7 +1247,7 @@ async function paginaDeputados(params) {
               renderLista(false);
             },
           },
-          `Carregar mais deputados (${lista.length - visiveis.length} restantes)`
+          `Mostrar mais (faltam ${lista.length - visiveis.length})`
         )
       );
     } else {
@@ -1230,17 +1261,25 @@ async function paginaDeputados(params) {
   return h(
     "div",
     { class: "container section-pad" },
-    h("p", { class: "mono-kicker" }, `Diretório completo · Legislatura ${legislatura()}`),
     h("h1", { class: "serif-lg" }, "Deputados federais"),
-    h("p", { class: "lead-copy" }, "Filtre por estado ou partido e ordene por qualquer indicador objetivo de produção, presença ou uso da cota parlamentar."),
+    h("p", { class: "lead-copy" }, `Quem ocupou o cargo entre ${anoInicio()} e ${anoInicio() + 4}. Busque pelo nome ou filtre por estado e partido.`),
     h(
       "div",
       { class: "filter-bar" },
       h("label", { class: "filter-field" }, h("span", {}, "Buscar nome"), inpNome),
-      h("label", { class: "filter-field" }, h("span", {}, "Estado (UF)"), selUf),
-      h("label", { class: "filter-field" }, h("span", {}, "Partido"), selPart),
-      h("label", { class: "filter-field" }, h("span", {}, "Ordenar por"), selOrd),
-      h("label", { class: "filter-check" }, chkAtivos, `Apenas com ≥ ${rotuloMinimo()} em exercício`)
+      h(
+        "details",
+        { class: "filter-mais", open: matchMedia("(min-width: 640px)").matches || ["uf", "partido", "ord"].some((k) => params.get(k)) },
+        h("summary", {}, "Filtrar e ordenar"),
+        h(
+          "div",
+          { class: "filter-mais-campos" },
+          h("label", { class: "filter-field" }, h("span", {}, "Estado"), selUf),
+          h("label", { class: "filter-field" }, h("span", {}, "Partido"), selPart),
+          h("label", { class: "filter-field" }, h("span", {}, "Ordenar por"), selOrd),
+          h("label", { class: "filter-check" }, chkAtivos, `Só quem ficou pelo menos ${rotuloMinimo()} no cargo`)
+        )
+      )
     ),
     statusTxt,
     grade,
@@ -1256,8 +1295,8 @@ async function deputadoAusente(id) {
     "div",
     { class: "container section-pad" },
     h("h1", { class: "serif-lg" }, "Deputado não encontrado"),
-    h("p", { class: "lead-copy" }, `Não há registro deste deputado na Legislatura ${legislatura()}.`),
-    outras.map((n) => h("p", {}, h("a", { class: "btn-outline btn-sm", href: enderecoDe(n, atual, `#/deputado/${id}`) }, `Procurar na Legislatura ${n} (${periodoDe(n)})`)))
+    h("p", { class: "lead-copy" }, `Esta pessoa não foi deputada entre ${anoInicio()} e ${anoInicio() + 4}.`),
+    outras.map((n) => h("p", {}, h("a", { class: "btn-outline btn-sm", href: enderecoDe(n, atual, `#/deputado/${id}`) }, `Procurar no mandato ${periodoDe(n)}`)))
   );
 }
 
@@ -1276,11 +1315,6 @@ function ladoDoGoverno(a) {
   if (a > 40) return "Dividido: ora com o governo, ora contra.";
   if (a > 20) return "Mais contra o governo do que a favor.";
   return "Quase sempre contra o governo.";
-}
-
-function comecoDaEmenta(ementa) {
-  const t = (ementa || "").replace(/^[\s\S]*NOVA EMENTA:/i, "").replace(/\s+/g, " ").trim();
-  return t.length <= 110 ? t : `${t.slice(0, 110).replace(/\s+\S*$/, "")}…`;
 }
 
 function blocoPergunta(pergunta, resposta, ...detalhes) {
@@ -1343,6 +1377,26 @@ function blocoEleicao(t, tse) {
   );
 }
 
+function barrasDePct(pares) {
+  return h("div", { class: "bens cota-barras" }, pares.map(([rot, p]) =>
+    h("div", { class: "bens-linha" },
+      h("span", {}, rot),
+      h("span", { class: "bens-trilho", "aria-hidden": "true" }, h("span", { class: "bens-barra", style: `inline-size:${Math.min(p, 100)}%` })),
+      h("strong", {}, `${p}%`)
+    )
+  ));
+}
+
+// Régua de 0 a 100: onde o deputado está e onde fica o comum. O texto ao lado já diz os números.
+function regua(valor, comum, [esq, dir]) {
+  return h(
+    "div",
+    { class: "regua", "aria-hidden": "true" },
+    h("div", { class: "regua-trilho" }, h("span", { class: "regua-cheio", style: `inline-size:${valor}%` }), h("span", { class: "regua-comum", style: `inset-inline-start:${comum}%` })),
+    h("div", { class: "regua-pontas" }, h("span", {}, esq), h("span", { class: "regua-legenda" }, "traço: o comum"), h("span", {}, dir))
+  );
+}
+
 // Emenda só vale na legislatura que a apresentou: arquivo de outra não aparece.
 function blocoEmendas(e, emendas) {
   if (!e || emendas.anos[0] <= anoInicio()) return null;
@@ -1355,6 +1409,8 @@ function blocoEmendas(e, emendas) {
     h("p", { class: "pergunta-resposta" }, `${milhar(e.total)} em emendas pagas${primeiro === ultimo ? ` em ${primeiro}` : `, de ${primeiro} a ${ultimo}`}.`),
     h("p", {}, "Emenda é a parte do orçamento federal que cada deputado escolhe onde aplicar."),
     e.herdado > 0 && h("p", {}, `${e.herdado >= e.total ? "Todo esse valor é" : `Desse total, ${milhar(e.herdado)} são`} de emendas que eram de um ex-parlamentar e passaram para o nome de quem assumiu.`),
+    e.areas?.length > 0 && h("h3", {}, "Para que áreas foi"),
+    e.areas?.length > 0 && barrasDePct([...e.areas, ...(parte(e.especial) >= 1 ? [["Emenda Pix, sem área definida", parte(e.especial)]] : [])].sort((a, b) => b[1] - a[1])),
     e.cidades.length > 0 && h("h3", {}, e.n_cidades > e.cidades.length ? `Cidades que mais receberam, entre ${fmtInt(e.n_cidades)}` : "Cidades que receberam"),
     e.cidades.length > 0 && h("ul", {}, e.cidades.map(([cidade, uf, v]) => h("li", {}, `${nomeDeCidade(cidade)} (${uf}): ${milhar(v)}`))),
     e.cidades.length > 0 && h("p", {}, "Conta a cidade de quem recebeu: prefeituras, órgãos, entidades e empresas."),
@@ -1382,7 +1438,7 @@ function blocoCusto(m, c, custo, verGastos) {
   };
   const resposta = completo
     ? `Cerca de ${milhar(custo.salario + c.mensal + m.cota_mensal)} por mês.`
-    : m.cota_mensal == null ? "Ficou pouco tempo em exercício para calcular a média." : `${fmtBRL(m.cota_mensal)} por mês de cota parlamentar.`;
+    : m.cota_mensal == null ? "Ficou pouco tempo no cargo para calcular a média." : `${fmtBRL(m.cota_mensal)} por mês de cota parlamentar.`;
   const parte = (nome, ...t) => h("li", {}, h("strong", {}, `${nome}: `), ...t);
 
   return blocoPergunta(
@@ -1417,7 +1473,7 @@ function linhasDoPlenario(dias, comum) {
   const nDias = (n) => `${fmtInt(n)} ${n === 1 ? "dia" : "dias"}`;
   const item = (nome, n) => h("li", {}, h("strong", {}, `${nome}: `), nDias(n));
   return [
-    h("p", {}, `Dias com sessão no Plenário enquanto era deputado: ${fmtInt(dias.total)}.`),
+    h("p", {}, `Dias com sessão no Plenário durante o mandato: ${fmtInt(dias.total)}.`),
     h("ul", {}, item("Presente", dias.presente), item("Faltou com justificativa", dias.justificadas), item("Faltou sem justificativa", dias.sem)),
     h("p", {}, `O comum, a cada 100 dias: ${comum.presente} presente e ${comum.sem_justificativa} de falta sem justificativa.`),
     h("p", { class: "pergunta-fonte" }, "Fonte: Câmara dos Deputados, que decide quais justificativas aceita (doença e missão oficial, por exemplo)."),
@@ -1432,7 +1488,8 @@ function perguntasDoPerfil(d, verGastos, tse, emendas, custo, presenca) {
   const dias = diasNoPlenario(presenca, d.id);
   const aparece = blocoPergunta(
     "Aparece para votar?",
-    m.participacao_votos == null ? "Ficou pouco tempo em exercício para medir." : `Votou em ${de100(m.participacao_votos)} votações.`,
+    m.participacao_votos == null ? "Ficou pouco tempo no cargo para medir." : `Votou em ${de100(m.participacao_votos)} votações.`,
+    m.participacao_votos != null && medianas.participacao_votos != null && regua(m.participacao_votos, medianas.participacao_votos, ["nenhuma", "todas"]),
     comparecimento && linha(`${comparecimento}, que é ${Math.round(medianas.participacao_votos)}.`),
     // Sem os dias separados, fica a porcentagem de sessões.
     ...(dias
@@ -1443,19 +1500,20 @@ function perguntasDoPerfil(d, verGastos, tse, emendas, custo, presenca) {
   const lado = blocoPergunta(
     "De que lado vota?",
     m.alinhamento_governo == null ? "Há poucos votos para dizer." : ladoDoGoverno(m.alinhamento_governo),
-    m.alinhamento_governo != null && linha(`Votou como o governo orientou em ${de100(m.alinhamento_governo)} vezes.`),
-    m.alinhamento_partido != null && m.alinhamento_partido < 80 && linha(`Diverge do próprio partido mais que o comum: seguiu a orientação em ${de100(m.alinhamento_partido)} vezes.`)
+    m.alinhamento_governo != null && regua(m.alinhamento_governo, medianas.alinhamento_governo, ["contra", "com o governo"]),
+    m.alinhamento_governo != null && linha(`Votou como o líder do governo pediu em ${de100(m.alinhamento_governo)} vezes. O comum é ${Math.round(medianas.alinhamento_governo)}.`),
+    m.alinhamento_partido != null && linha(`Votou como o próprio partido pediu em ${de100(m.alinhamento_partido)} vezes.`)
   );
 
   const temas = d.temas.slice(0, 3).map(([t]) => t);
   const leis = d.proposicoes.filter((p) => p.lei && p.principal).slice(0, 2);
   const trabalho = blocoPergunta(
     "Pelo que trabalha?",
-    temas.length ? `Temas mais frequentes: ${temas.join("; ")}.` : "Sem temas registrados nos projetos.",
-    linha(`Assinou ${fmtInt(m.projetos_peso)} projetos de lei ou de mudança na Constituição, como autor ou coautor (o comum: ${fmtInt(medianas.projetos_peso)}).`),
+    temas.length ? `${temas.join("; ")}.` : "Os projetos não têm tema registrado.",
+    linha(`Assinou ${fmtInt(m.projetos_peso)} projetos de lei ou de mudança na Constituição, sozinho ou com colegas (o comum: ${fmtInt(medianas.projetos_peso)}).`),
     linha(fraseLeis(m)),
     leis.length > 0 &&
-      h("ul", {}, leis.map((p) => h("li", {}, h("a", { class: "table-link", href: p.url || fichaProp(p.id), target: "_blank", rel: "noopener" }, `${p.tipo} ${p.numero}/${p.ano}`), `: ${comecoDaEmenta(p.ementa)}`)))
+      h("ul", {}, leis.map((p) => h("li", {}, h("a", { class: "table-link", href: p.url || fichaProp(p.id), target: "_blank", rel: "noopener" }, `${p.tipo} ${p.numero}/${p.ano}`), `: ${tituloSimples(p.ementa, 110).titulo}`)))
   );
 
   const quanto = blocoCusto(m, custo?.deputados[d.id], custo, verGastos);
@@ -1478,8 +1536,8 @@ async function paginaDeputado(id) {
     getJSON("data/presenca.json").catch(() => null),
   ]);
 
-  const painel = h("div", { role: "tabpanel" });
-  const barraAbas = h("div", { class: "tabs-bar", role: "tablist" });
+  const painel = h("div", { role: "tabpanel", id: "painel-perfil" });
+  const barraAbas = h("div", { class: "tabs-bar", role: "tablist", "aria-label": "Informações do deputado" });
 
   const dep = { id: Number(d.id), nome: d.nome };
   let abaVotos;
@@ -1502,31 +1560,20 @@ async function paginaDeputado(id) {
           METRICAS.map((m) =>
             h(
               "div",
-              { class: "kpi-cell", title: m.dica },
+              { class: "kpi-cell" },
               h("div", { class: "kpi-label" }, m.rot),
               h("div", { class: "kpi-value" }, m.fmt(d.m[m.k])),
-              h("div", { class: "kpi-median" }, `Mediana Câmara: ${m.fmt(medianas[m.k])}`)
+              h("div", { class: "kpi-median" }, `O comum: ${m.fmt(medianas[m.k])}`),
+              h("p", { class: "kpi-dica" }, m.dica)
             )
           )
         ),
-        h(
-          "div",
-          { class: "results-grid", style: "margin-block-start:2.25rem;" },
-          criarTabela({
-            legenda: "Produção por categoria de proposição (autoria ou coautoria)",
-            colunas: [{ rot: "Grupo" }, { rot: "Quantidade", num: true }],
-            linhas: Object.entries(d.m.por_grupo)
-              .sort((a, b) => b[1] - a[1])
-              .map(([g, n]) => [GRUPOS[g] || g, fmtInt(n)]),
-          }),
-          d.temas.length
-            ? criarTabela({
-                legenda: "Áreas temáticas mais frequentes nos projetos",
-                colunas: [{ rot: "Tema oficial da Câmara" }, { rot: "Projetos", num: true }],
-                linhas: d.temas.map(([t, n]) => [t, fmtInt(n)]),
-              })
-            : h("div", {})
-        )
+          d.temas.length > 0 &&
+            h("div", { style: "margin-block-start:2rem;" }, criarTabela({
+              legenda: "Assuntos dos projetos que assinou",
+              colunas: [{ rot: "Assunto" }, { rot: "Projetos", num: true }],
+              linhas: d.temas.map(([t, n]) => [t, fmtInt(n)]),
+            }))
         )
       ),
     proposicoes: () => renderAbaProposicoes(d),
@@ -1538,25 +1585,28 @@ async function paginaDeputado(id) {
   const abas = [
     ["resumo", "Visão geral"],
     ["votos", "Como votou"],
-    ["proposicoes", `Proposições (${d.proposicoes.length})`],
+    ["proposicoes", `Propostas (${fmtInt(d.proposicoes.length)})`],
     ["gastos", "Gastos"],
   ];
 
   function ativarAba(k) {
     abaAberta.set(id, k);
-    for (const b of barraAbas.children) b.setAttribute("aria-selected", String(b.dataset.k === k));
+    marcarAba(barraAbas, barraAbas.querySelector(`[data-k="${k}"]`));
+    painel.setAttribute("aria-labelledby", `aba-${k}`);
     painel.replaceChildren(secoes[k]());
   }
 
   for (const [k, rot] of abas) {
-    barraAbas.append(h("button", { type: "button", role: "tab", class: "tab-btn", "data-k": k, onclick: () => ativarAba(k) }, rot));
+    barraAbas.append(h("button", { type: "button", role: "tab", id: `aba-${k}`, "aria-controls": "painel-perfil", class: "tab-btn", "data-k": k, onclick: () => ativarAba(k) }, rot));
   }
+  teclasDeAbas(barraAbas);
   ativarAba(abaAberta.get(id) || "resumo");
+  const noCargo = !(await legislaturas()).arquivada && ativosAgora().has(Number(d.id));
 
   return h(
     "div",
     { class: "container section-pad" },
-    h("p", { style: "margin:0 0 1rem;" }, h("a", { class: "link-green", href: "#/deputados" }, "← Todos os deputados")),
+    h("p", { style: "margin:0 0 1rem;" }, h("a", { class: "link-green", href: "#/deputados" }, "Voltar para todos os deputados")),
     h(
       "div",
       { class: "profile-hero" },
@@ -1567,9 +1617,9 @@ async function paginaDeputado(id) {
         h(
           "div",
           { style: "min-inline-size:0;" },
-          h("p", { class: "mono-kicker" }, `${d.siglaPartido} · ${d.siglaUf}`),
           h("h1", { class: "serif-lg" }, d.nome),
-          h("p", { class: "quiz-meta", style: "margin:0.35rem 0 0;" }, d.m.dias ? `Em exercício entre ${fmtData(d.m.inicio)} e ${fmtData(d.m.fim)} · ${fmtInt(d.m.dias)} dias` : "Sem período em exercício registrado")
+          h("p", { class: "perfil-partido" }, `${d.siglaPartido}, ${d.siglaUf}`),
+          h("p", { class: "quiz-meta", style: "margin:0.35rem 0 0;" }, d.m.dias ? `${noCargo ? `No cargo desde ${fmtData(d.m.inicio)}` : `No cargo entre ${fmtData(d.m.inicio)} e ${fmtData(d.m.fim)}`}. Ao todo, ${fmtInt(d.m.dias)} dias.` : "Sem período no cargo registrado")
         )
       ),
       h(
@@ -1578,13 +1628,14 @@ async function paginaDeputado(id) {
         h(
           "div",
           { style: "display:flex; flex-wrap:wrap; gap:0.65rem;" },
-          h("a", { class: "btn-dark btn-sm", href: `#/comparar?a=${d.id}` }, "Comparar deputado"),
-          h("a", { class: "btn-outline btn-sm", href: d.pagina_camara, target: "_blank", rel: "noopener" }, "Ficha na Câmara ↗")
+          h("a", { class: "btn-dark btn-sm", href: `#/comparar?a=${d.id}` }, "Comparar com outro"),
+          noCargo && d.email && h("a", { class: "btn-outline btn-sm", href: `mailto:${d.email}` }, "Escrever para o gabinete"),
+          h("a", { class: "btn-outline btn-sm", href: d.pagina_camara, target: "_blank", rel: "noopener" }, "Página na Câmara")
         )
       )
     ),
     avisoLicencas(d),
-    d.m.avisos.map((av) => h("p", { class: "notice-banner", role: "note" }, "Nota de contexto: ", av)),
+    d.m.avisos.map((av) => h("p", { class: "notice-banner", role: "note" }, "Atenção: ", av)),
     barraAbas,
     painel
   );
@@ -1593,10 +1644,10 @@ async function paginaDeputado(id) {
 function renderAbaProposicoes(d) {
   const tipos = [...new Set(d.proposicoes.map((p) => p.tipo))].sort();
   const selTipo = h("select", {}, h("option", { value: "" }, "Todos os tipos"), tipos.map((t) => h("option", { value: t }, t)));
-  const inpBusca = h("input", { type: "search", placeholder: "Palavra-chave na ementa…" });
+  const inpBusca = h("input", { type: "search", placeholder: "Ex.: escola, imposto, saúde" });
   const chkLei = h("input", { type: "checkbox" });
   const area = h("div", {});
-  let lim = 30;
+  let lim = 10;
 
   function atualizar(resetar = true) {
     if (resetar) lim = 30;
@@ -1606,19 +1657,19 @@ function renderAbaProposicoes(d) {
     );
     const visiveis = filtradas.slice(0, lim);
     area.replaceChildren(
-      h("p", { class: "mono-kicker" }, `${filtradas.length} proposição(ões) encontradas (exibindo ${visiveis.length})`),
-      criarTabela({
-        legenda: "Proposições legislativas e de fiscalização (com link para o inteiro teor)",
-        colunas: [{ rot: "Proposição" }, { rot: "Data", num: true }, { rot: "Ementa" }, { rot: "Situação" }],
+      h("p", { class: "lista-status", role: "status" }, filtradas.length ? `${fmtInt(filtradas.length)} ${filtradas.length === 1 ? "proposta encontrada" : "propostas encontradas"}` : "Nenhuma proposta encontrada. Tente outra palavra ou retire um filtro."),
+      visiveis.length > 0 && criarTabela({
+        legenda: "Propostas que assinou. O número abre a página da Câmara com o texto completo.",
+        colunas: [{ rot: "Proposta" }, { rot: "Data", num: true }, { rot: "O que diz" }, { rot: "Situação" }],
         linhas: visiveis.map((p) => [
           h(
             "a",
             { class: "table-link", href: p.url || fichaProp(p.id), target: "_blank", rel: "noopener" },
             `${p.tipo} ${p.numero}/${p.ano}`,
-            p.principal ? "" : " (coautor)"
+            p.principal ? "" : " (assinou junto)"
           ),
           fmtData(p.data),
-          p.ementa,
+          tituloSimples(p.ementa, 220).titulo,
           h("span", { class: "badge" + (p.lei ? " lei" : "") }, p.lei ? "Virou lei" : p.situacao || "Em tramitação"),
         ]),
       }),
@@ -1637,7 +1688,7 @@ function renderAbaProposicoes(d) {
                     atualizar(false);
                   },
                 },
-                `Mostrar mais proposições (${filtradas.length - visiveis.length} restantes)`
+                `Mostrar mais (faltam ${fmtInt(filtradas.length - visiveis.length)})`
               )
             ),
           ]
@@ -1655,18 +1706,11 @@ function renderAbaProposicoes(d) {
       "div",
       { class: "filter-bar", style: "margin-block-start:0;" },
       h("label", { class: "filter-field" }, h("span", {}, "Tipo"), selTipo),
-      h("label", { class: "filter-field" }, h("span", {}, "Buscar na ementa"), inpBusca),
-      h("label", { class: "filter-check" }, chkLei, "Somente as que viraram lei")
+      h("label", { class: "filter-field" }, h("span", {}, "Buscar por palavra"), inpBusca),
+      h("label", { class: "filter-check" }, chkLei, "Só as que viraram lei")
     ),
     area
   );
-}
-
-function tituloVotacao(v) {
-  return v.prop ? `${v.prop} — ${v.descricao}` : v.descricao;
-}
-function linkVotacao(v) {
-  return v.idProp ? fichaProp(v.idProp) : `https://dadosabertos.camara.leg.br/api/v2/votacoes/${v.id}`;
 }
 
 // Nomes da cota como a Câmara publica → em português comum. Categoria nova cai na limpeza do texto cru.
@@ -1762,14 +1806,14 @@ function renderAbaGastos(d, c) {
     h(
       "p",
       { style: "margin:0; color:var(--ink-soft);" },
-      "Total líquido acumulado na legislatura: ",
+      "Total gasto com a cota no mandato: ",
       h("strong", { style: "color:var(--ink);" }, fmtBRL(total)),
-      ` · Média mensal: ${fmtBRL(d.m.cota_mensal)} (mediana da Câmara: ${fmtBRL(medianas.cota_mensal)}).`,
-      d.m.cota_teto_pct != null ? ` Usou ${fmtPct(d.m.cota_teto_pct)} do limite do seu estado (mediana: ${fmtPct(medianas.cota_teto_pct)}).` : null
+      `, já com os descontos.${d.m.cota_mensal != null ? ` Média de ${fmtBRL(d.m.cota_mensal)} por mês (o comum: ${fmtBRL(medianas.cota_mensal)}).` : ""}`,
+      d.m.cota_teto_pct != null ? ` Usou ${fmtPct(d.m.cota_teto_pct)} do limite do seu estado (o comum: ${fmtPct(medianas.cota_teto_pct)}).` : null
     ),
     c?.total > 0 &&
       criarTabela({
-        legenda: "Equipe do gabinete (verba de gabinete) por ano",
+        legenda: "Gasto com a equipe do gabinete, por ano",
         colunas: [{ rot: "Ano" }, { rot: "Valor gasto", num: true }, { rot: "Meses publicados", num: true }],
         // Mesmos meses da média: os anteriores à legislatura são de outro mandato.
         linhas: Object.entries(c.anos)
@@ -1779,8 +1823,8 @@ function renderAbaGastos(d, c) {
           .map(([ano, lista]) => [ano, fmtBRL(lista.reduce((s, v) => s + v, 0)), fmtInt(lista.length)]),
       }),
     criarTabela({
-      legenda: "Despesas da Cota Parlamentar por categoria",
-      colunas: [{ rot: "Categoria de despesa" }, { rot: "Valor líquido", num: true }, { rot: "% do total", num: true }],
+      legenda: "Em que gastou a cota",
+      colunas: [{ rot: "Tipo de gasto" }, { rot: "Valor", num: true }, { rot: "Parte do total", num: true }],
       // Percentual de valor negativo (ou sobre total zerado) não diz nada: fica o traço.
       linhas: d.cota_categorias.map(([cat, val]) => [nomeCategoria(cat), fmtBRL(val), fmtPct(total > 0 && val >= 0 ? (100 * val) / total : null)]),
     }),
@@ -1794,8 +1838,8 @@ function renderAbaGastos(d, c) {
       "div",
       { class: "results-grid", style: "margin-block-start:0;" },
       criarTabela({
-        legenda: "Principais fornecedores contratados",
-        colunas: [{ rot: "Fornecedor" }, { rot: "Total recebido", num: true }],
+        legenda: "Empresas e pessoas que mais receberam",
+        colunas: [{ rot: "Quem recebeu" }, { rot: "Total recebido", num: true }],
         linhas: juntarFornecedores(d.cota_fornecedores).map(([f, val]) => [f, fmtBRL(val)]),
       }),
       graficoCota(d.cota_mensal_serie)
@@ -1811,11 +1855,12 @@ async function paginaComparar(params) {
   const rotulo = (d) => `${d.nome} (${d.siglaPartido}-${d.siglaUf})`;
   const datalist = h("datalist", { id: "dl-deputados" }, indice.map((d) => h("option", { value: rotulo(d) })));
 
-  const padraoA = porId.get(Number(params.get("a"))) || ativos.find((d) => d.nome === "Tabata Amaral") || ativos[0];
-  const padraoB = porId.get(Number(params.get("b"))) || (params.get("a") ? null : ativos.find((d) => d.nome === "Nikolas Ferreira") || ativos[1]);
+  const [sorteadoA, sorteadoB] = sortearDestaques(2);
+  const padraoA = porId.get(Number(params.get("a"))) || sorteadoA;
+  const padraoB = porId.get(Number(params.get("b"))) || (params.get("a") ? null : sorteadoB);
 
-  const inpA = h("input", { type: "search", list: "dl-deputados", placeholder: "Digite o nome do Deputado A…", value: padraoA ? rotulo(padraoA) : "" });
-  const inpB = h("input", { type: "search", list: "dl-deputados", placeholder: "Digite o nome do Deputado B…", value: padraoB ? rotulo(padraoB) : "" });
+  const inpA = h("input", { type: "search", list: "dl-deputados", placeholder: "Digite um nome", value: padraoA ? rotulo(padraoA) : "" });
+  const inpB = h("input", { type: "search", list: "dl-deputados", placeholder: "Digite outro nome", value: padraoB ? rotulo(padraoB) : "" });
   const saida = h("div", { "aria-live": "polite" });
 
   function resolver(txt) {
@@ -1828,17 +1873,18 @@ async function paginaComparar(params) {
     const a = resolver(inpA.value);
     const b = resolver(inpB.value);
     if (!a || !b) {
-      saida.replaceChildren(h("p", { style: "color:var(--ink-muted);" }, "Selecione o segundo deputado acima para exibir a comparação completa."));
+      saida.replaceChildren(h("p", { class: "lead-copy" }, "Escolha dois deputados para ver a comparação."));
       return;
     }
     history.replaceState(null, "", `#/comparar?a=${a.id}&b=${b.id}`);
-    saida.replaceChildren(h("p", { class: "mono-kicker" }, "Cruzando histórico de votações e produção…"));
-    const [da, db, vots] = await Promise.all([
+    saida.replaceChildren(h("p", { class: "lista-status" }, "Carregando a comparação…"));
+    const [da, db, vots, materias] = await Promise.all([
       getJSON(`data/deputados/${a.id}.json`),
       getJSON(`data/deputados/${b.id}.json`),
       getJSON("data/votacoes.json"),
+      lerMaterias(),
     ]);
-    saida.replaceChildren(renderConfronto(da, db, vots));
+    saida.replaceChildren(renderConfronto(da, db, vots, materias));
   }
 
   [inpA, inpB].forEach((el) => el.addEventListener("change", atualizarComparacao));
@@ -1848,20 +1894,19 @@ async function paginaComparar(params) {
     "div",
     { class: "container section-pad" },
     datalist,
-    h("p", { class: "mono-kicker" }, "Comparador objetivo"),
-    h("h1", { class: "serif-lg" }, "Dois deputados, frente a frente"),
-    h("p", { class: "lead-copy" }, "Compare produção, presença, alinhamento e cota parlamentar. O traço âmbar em cada barra marca a mediana da Câmara."),
+    h("h1", { class: "serif-lg" }, "Compare dois deputados"),
+    h("p", { class: "lead-copy" }, "Veja lado a lado como votam, o que propõem e quanto gastam. O traço laranja em cada barra marca o comum entre os deputados."),
     h(
       "div",
       { class: "comp-pickers" },
-      h("label", { class: "filter-field" }, h("span", {}, "Deputado A (barra escura)"), inpA),
-      h("label", { class: "filter-field" }, h("span", {}, "Deputado B (barra verde)"), inpB)
+      h("label", { class: "filter-field" }, h("span", {}, "Primeiro deputado (barra escura)"), inpA),
+      h("label", { class: "filter-field" }, h("span", {}, "Segundo deputado (barra verde)"), inpB)
     ),
     saida
   );
 }
 
-function renderConfronto(a, b, vots) {
+function renderConfronto(a, b, vots, materias) {
   const mapaB = new Map(b.votos);
   let iguais = 0;
   const divergencias = [];
@@ -1884,13 +1929,13 @@ function renderConfronto(a, b, vots) {
         "div",
         { class: "comp-dep-box" },
         imgDeputado(a),
-        h("div", {}, h("strong", { class: "serif-md", style: "display:block;" }, a.nome), h("span", { class: "quiz-meta" }, `${a.siglaPartido} · ${a.siglaUf}`), h("div", {}, h("a", { class: "link-green", href: `#/deputado/${a.id}` }, "Abrir perfil →")))
+        h("div", {}, h("strong", { class: "serif-md", style: "display:block;" }, a.nome), h("span", { class: "quiz-meta" }, `${a.siglaPartido} · ${a.siglaUf}`), h("div", {}, h("a", { class: "link-green", href: `#/deputado/${a.id}` }, "Ver perfil")))
       ),
       h(
         "div",
         { class: "comp-dep-box side-b" },
         imgDeputado(b),
-        h("div", {}, h("strong", { class: "serif-md", style: "display:block;" }, b.nome), h("span", { class: "quiz-meta" }, `${b.siglaPartido} · ${b.siglaUf}`), h("div", {}, h("a", { class: "link-green", href: `#/deputado/${b.id}` }, "Abrir perfil →")))
+        h("div", {}, h("strong", { class: "serif-md", style: "display:block;" }, b.nome), h("span", { class: "quiz-meta" }, `${b.siglaPartido} · ${b.siglaUf}`), h("div", {}, h("a", { class: "link-green", href: `#/deputado/${b.id}` }, "Ver perfil")))
       )
     ),
     avisoLicencas(a, `${a.nome}: `),
@@ -1903,7 +1948,7 @@ function renderConfronto(a, b, vots) {
       ? h(
           "div",
           { class: "kpi-grid", style: "margin-block-end:1.75rem;" },
-          h("div", { class: "kpi-cell" }, h("div", { class: "kpi-label" }, "Votações nominais em comum"), h("div", { class: "kpi-value" }, fmtInt(comuns))),
+          h("div", { class: "kpi-cell" }, h("div", { class: "kpi-label" }, "Votações em que os dois votaram"), h("div", { class: "kpi-value" }, fmtInt(comuns))),
           h("div", { class: "kpi-cell" }, h("div", { class: "kpi-label" }, "Votaram igual"), h("div", { class: "kpi-value" }, fmtPct((100 * iguais) / comuns))),
           h("div", { class: "kpi-cell" }, h("div", { class: "kpi-label" }, "Votaram diferente"), h("div", { class: "kpi-value" }, fmtInt(divergencias.length)))
         )
@@ -1918,7 +1963,7 @@ function renderConfronto(a, b, vots) {
       return h(
         "div",
         { class: "comp-row" },
-        h("div", { class: "comp-row-head" }, h("h3", {}, m.rot), h("span", {}, `Mediana da Câmara: ${m.fmt(md)}`)),
+        h("div", { class: "comp-row-head" }, h("h2", {}, m.rot), h("span", {}, `O comum: ${m.fmt(md)}`)),
         h(
           "div",
           { class: "comp-bar-line" },
@@ -1947,23 +1992,35 @@ function renderConfronto(a, b, vots) {
     }),
 
     // Tabela de divergências paginada
-    divergencias.length ? renderTabelaDivergencias(a, b, divergencias) : null
+    divergencias.length ? renderTabelaDivergencias(a, b, divergencias, materias) : null
   );
 }
 
-function renderTabelaDivergencias(a, b, divergencias) {
+// Título da proposta em linguagem simples, com link para a página dela aqui no site.
+function celulaVotacao(v, materias) {
+  const m = materias[v.id.split("-")[0]];
+  if (!m?.[4]) return [v.prop && `${v.prop}: `, v.descricao.slice(0, 210)];
+  const [sigla, numero, ano, id, ementa] = m;
+  const titulo = tituloSimples(ementa).titulo;
+  return [
+    id ? h("a", { class: "table-link", href: `#/proposta/${id}` }, titulo) : titulo,
+    h("small", { class: "celula-nota" }, `${sigla} ${numero}/${ano}. ${v.descricao.slice(0, 140)}`),
+  ];
+}
+
+function renderTabelaDivergencias(a, b, divergencias, materias) {
   const wrap = h("div", { style: "margin-block-start:2.25rem;" });
-  let lim = 30;
+  let lim = 10;
   function pintar() {
     const visiveis = divergencias.slice(0, lim);
     wrap.replaceChildren(
       h("h2", { class: "serif-md", style: "margin-block-end:0.85rem;" }, "Onde os dois votaram diferente"),
       criarTabela({
-        legenda: `${divergencias.length} divergências em votações nominais do Plenário (exibindo ${visiveis.length})`,
-        colunas: [{ rot: "Data", num: true }, { rot: "Votação" }, { rot: a.nome }, { rot: b.nome }, { rot: "Governo" }],
+        legenda: `${fmtInt(divergencias.length)} ${divergencias.length === 1 ? "votação" : "votações"} em que um votou de um jeito e o outro de outro`,
+        colunas: [{ rot: "Data", num: true }, { rot: "Votação" }, { rot: a.nome }, { rot: b.nome }, { rot: "Governo pediu" }],
         linhas: visiveis.map(([v, ca, cb]) => [
           fmtData(v.data),
-          h("a", { class: "table-link", href: linkVotacao(v), target: "_blank", rel: "noopener" }, tituloVotacao(v).slice(0, 210)),
+          h("div", {}, celulaVotacao(v, materias)),
           h("span", { class: `voto-${ca}` }, VOTO_ROT[ca] || ca),
           h("span", { class: `voto-${cb}` }, VOTO_ROT[cb] || cb),
           v.gov || "—",
@@ -1984,7 +2041,7 @@ function renderTabelaDivergencias(a, b, divergencias) {
                     pintar();
                   },
                 },
-                `Mostrar mais divergências (${divergencias.length - visiveis.length} restantes)`
+                `Mostrar mais (faltam ${fmtInt(divergencias.length - visiveis.length)})`
               )
             ),
           ]
@@ -2005,19 +2062,19 @@ async function paginaAfinidade(params) {
       "section",
       { class: "container section-pad" },
       h("h1", { class: "serif-lg" }, "Teste de afinidade"),
-      h("p", { class: "lead-copy" }, `Não há teste para a Legislatura ${legislatura()}.`)
+      h("p", { class: "lead-copy" }, `Não há teste para o mandato ${periodo()}.`)
     );
   }
   const nivelParam = params.get("nivel");
   let nivel = ["rapido", "medio", "completo"].includes(nivelParam) ? nivelParam : "medio";
 
   const widget = criarQuizWidget({ nivelInicial: nivel, compacto: false });
-  const seletor = h("div", { class: "tier-selector", role: "group", "aria-label": "Duração do formulário de afinidade" });
+  const seletor = h("div", { class: "tier-selector", role: "group", "aria-label": "Quantas votações responder" });
 
   const opcoes = [
-    ["rapido", "Rápido · 5 pautas (~1 min)"],
-    ["medio", "Médio · 12 pautas (~3 min)"],
-    ["completo", "Completo · 25 pautas + Bússola (~6 min)"],
+    ["rapido", "5 votações (1 min)"],
+    ["medio", "12 votações (3 min)"],
+    ["completo", "25 votações e bússola (6 min)"],
   ];
 
   function trocarNivel(novo) {
@@ -2052,12 +2109,11 @@ async function paginaAfinidade(params) {
       h(
         "div",
         { class: "container" },
-        h("p", { class: "mono-kicker" }, "Teste de afinidade & Bússola política"),
-        h("h1", { class: "serif-lg" }, "Com quais deputados e lados políticos você realmente concorda?"),
+        h("h1", { class: "serif-lg" }, "Quem vota mais parecido com você?"),
         h(
           "p",
           { class: "lead-copy" },
-          "Escolha a extensão do formulário abaixo. Suas respostas em pautas reais votadas na Câmara são comparadas com os votos nominais de todos os 648 parlamentares e posicionam você nos eixos Econômico e Institucional/Costumes."
+          `Diga como você votaria em votações reais da Câmara. Comparamos suas respostas com os votos de ${fmtInt(indice.length)} deputados. Nada do que você responde é salvo ou enviado.`
         ),
         seletor
       )
@@ -2071,43 +2127,38 @@ async function paginaAfinidade(params) {
 // ============================================================================
 async function paginaJogos(params) {
   await carregarBase();
-  const palco = h("div", { class: "game-stage", "aria-live": "polite" });
-  const nav = h("div", { class: "games-nav", role: "tablist" });
+  const palco = h("div", { class: "game-stage", id: "palco-jogo", role: "tabpanel", "aria-live": "polite" });
+  const nav = h("div", { class: "games-nav", role: "tablist", "aria-label": "Jogos" });
 
   const jogos = [
     {
       id: "trivia",
-      kicker: "Jogo 01 · +15.000 perguntas",
-      titulo: "Trivia Política Infinita",
-      desc: "Polêmicas, votos inesperados, gastos e educação política sobre deputados sorteados — com avanço automático de 7s.",
+      titulo: "Perguntas e respostas",
+      desc: "Votos, gastos e como a Câmara funciona. A próxima pergunta aparece sozinha depois de 7 segundos.",
       render: () => jogoTriviaInfinita(),
     },
     {
       id: "painel10",
-      kicker: "Jogo 02 · Formato Reels / Podcast",
-      titulo: "Painel 10 (??)",
-      desc: "10 políticos ocultos com ??. Adivinhe os números ou votos de cada um e revele um por um — com Modo Estúdio para gravar conteúdo.",
+      titulo: "Painel 10",
+      desc: "Adivinhe os números ou os votos de dez deputados e revele um por um. O Modo Estúdio serve para gravar vídeos.",
       render: () => jogoPainel10(params),
     },
     {
       id: "duelo",
-      kicker: "Jogo 03 · Frente a frente",
-      titulo: "Duelo de Trabalho",
-      desc: "Dois deputados reais frente a frente: adivinhe quem é primeiro autor de mais leis, teve maior presença ou usou menos da cota.",
+      titulo: "Duelo",
+      desc: "Dois deputados frente a frente: quem foi mais ao Plenário, assinou mais leis ou usou menos da cota?",
       render: () => jogoDueloTrabalho(),
     },
     {
       id: "plenario",
-      kicker: "Jogo 04 · Pulsação da Câmara",
       titulo: "Como o Plenário votou?",
-      desc: "Veja uma pauta importante da legislatura e tente acertar qual foi a parcela de votos Sim.",
+      desc: "Veja uma proposta importante e tente acertar quantos votaram Sim.",
       render: () => jogoComoPlenarioVotou(),
     },
     {
       id: "cegas",
-      kicker: "Jogo 05 · Sem viés de imagem",
       titulo: "Escolha às Cegas",
-      desc: "Compare três currículos reais de mandato sem foto, nome nem partido. Escolha o que você prefere e revele quem é.",
+      desc: "Veja os números de três deputados sem foto, nome nem partido. Escolha um e descubra quem é.",
       render: () => jogoEscolhaAsCegas(),
     },
   ].filter((j) => j.id !== "plenario" || temTeste()); // usa as pautas do teste
@@ -2115,8 +2166,9 @@ async function paginaJogos(params) {
   const modoInicial = jogos.some((j) => j.id === params.get("modo")) ? params.get("modo") : "trivia";
 
   function abrirJogo(id) {
-    for (const b of nav.children) b.setAttribute("aria-selected", String(b.dataset.id === id));
     const j = jogos.find((x) => x.id === id) || jogos[0];
+    marcarAba(nav, nav.querySelector(`[data-id="${j.id}"]`));
+    palco.setAttribute("aria-labelledby", `aba-jogo-${j.id}`);
     palco.replaceChildren(j.render());
   }
 
@@ -2124,21 +2176,20 @@ async function paginaJogos(params) {
     nav.append(
       h(
         "button",
-        { type: "button", role: "tab", class: "game-tab-card", "data-id": j.id, onclick: () => abrirJogo(j.id) },
-        h("p", { class: "mono-kicker", style: "margin-block-end:0.35rem;" }, j.kicker),
+        { type: "button", role: "tab", id: `aba-jogo-${j.id}`, "aria-controls": "palco-jogo", class: "game-tab-card", "data-id": j.id, onclick: () => abrirJogo(j.id) },
         h("h2", { class: "serif-md", style: "margin-block-end:0.4rem;" }, j.titulo),
         h("p", { style: "margin:0; font-size:0.88rem; color:var(--ink-soft);" }, j.desc)
       )
     );
   }
+  teclasDeAbas(nav);
   abrirJogo(modoInicial);
 
   return h(
     "div",
     { class: "container section-pad" },
-    h("p", { class: "mono-kicker" }, "Desafios cívicos & gerador de conteúdo"),
-    h("h1", { class: "serif-lg" }, "Conheça os políticos pelo que fizeram"),
-    h("p", { class: "lead-copy" }, `${jogos.length === 5 ? "Cinco" : "Quatro"} mini-jogos construídos 100% sobre os registros oficiais da Câmara — feitos tanto para testar seus conhecimentos quanto para gravar vídeos, quizzes em grupo e debates.`),
+    h("h1", { class: "serif-lg" }, "Aprenda política jogando"),
+    h("p", { class: "lead-copy" }, `${jogos.length === 5 ? "Cinco" : "Quatro"} jogos feitos com os dados oficiais da Câmara. Jogue sem conta e sem cadastro, só ou em grupo.`),
     nav,
     palco
   );
@@ -2163,11 +2214,11 @@ function jogoPainel10(params) {
   const TEMAS_PAINEL = [
     { id: "leis", tipo: "metrica", rot: "Leis como 1º autor", titulo: "DE QUANTAS LEIS CADA UM É O PRIMEIRO AUTOR?", sub: "Propostas que viraram lei em que o deputado assina primeiro. Ao revelar, aparecem também as que só assinou junto.", val: (d) => d.m.leis_principal, fmt: (v, d) => `${fmtInt(v)} ${v === 1 ? "LEI" : "LEIS"} (+${fmtInt(d.m.leis_coautor)} JUNTO)` },
     { id: "cota_mensal", tipo: "metrica", rot: "Uso da cota", titulo: chaveCota() === "cota_teto_pct" ? "QUANTO DO LIMITE DA COTA ELES USAM?" : "QUANTO GASTAM DA COTA POR MÊS?", sub: chaveCota() === "cota_teto_pct" ? "Parte usada do limite do estado de cada um, nos dias em exercício." : "Média mensal da Cota Parlamentar, nos meses em exercício.", val: (d) => d.m[chaveCota()], fmt: (v) => (chaveCota() === "cota_teto_pct" ? fmtPct(v) : fmtBRL(v)) },
-    { id: "presenca", tipo: "metrica", rot: "Presença no Plenário", titulo: "QUAL A PRESENÇA DELES NAS SESSÕES?", sub: "% de sessões deliberativas do Plenário com presença registrada.", val: (d) => d.m.presenca_plenario, fmt: (v) => fmtPct(v) },
-    { id: "projetos", tipo: "metrica", rot: "Projetos de peso", titulo: "QUANTOS PROJETOS DE PESO APRESENTARAM?", sub: `Soma de PL, PLP e PEC apresentados desde ${anoInicio()}.`, val: (d) => d.m.projetos_peso, fmt: (v) => `${fmtInt(v)} PROJ.` },
-    { id: "votos", tipo: "metrica", rot: "Participação em votações", titulo: "EM QUANTOS % DAS VOTAÇÕES ELES VOTARAM?", sub: "Taxa de registro em votações nominais do Plenário.", val: (d) => d.m.participacao_votos, fmt: (v) => fmtPct(v) },
-    { id: "governo", tipo: "metrica", rot: "Alinhamento com o Governo", titulo: "QUANTO ELES VOTAM COM O GOVERNO?", sub: "% de votos Sim/Não coincidentes com a orientação do Governo.", val: (d) => d.m.alinhamento_governo, fmt: (v) => fmtPct(v) },
-    { id: "cota_total", tipo: "metrica", rot: "Cota total na legislatura", titulo: `QUANTO JÁ GASTARAM DA COTA DESDE ${anoInicio()}?`, sub: `Soma líquida acumulada na Cota Parlamentar na ${legislatura()}ª Legislatura.`, val: (d) => d.m.cota_total, fmt: (v) => fmtBRL(v) },
+    { id: "presenca", tipo: "metrica", rot: "Presença no Plenário", titulo: "QUAL A PRESENÇA DELES NAS SESSÕES?", sub: "De cada 100 sessões de votação do Plenário, em quantas esteve presente.", val: (d) => d.m.presenca_plenario, fmt: (v) => fmtPct(v) },
+    { id: "projetos", tipo: "metrica", rot: "Projetos", titulo: "QUANTOS PROJETOS APRESENTARAM?", sub: `Projetos de lei e de mudança na Constituição assinados desde ${anoInicio()}.`, val: (d) => d.m.projetos_peso, fmt: (v) => `${fmtInt(v)} PROJ.` },
+    { id: "votos", tipo: "metrica", rot: "Participação em votações", titulo: "EM QUANTOS % DAS VOTAÇÕES ELES VOTARAM?", sub: "De cada 100 votações do Plenário, em quantas votou.", val: (d) => d.m.participacao_votos, fmt: (v) => fmtPct(v) },
+    { id: "governo", tipo: "metrica", rot: "Alinhamento com o Governo", titulo: "QUANTO ELES VOTAM COM O GOVERNO?", sub: "De cada 100 votos Sim ou Não, quantos foram iguais ao que o governo pediu.", val: (d) => d.m.alinhamento_governo, fmt: (v) => fmtPct(v) },
+    { id: "cota_total", tipo: "metrica", rot: "Cota no mandato todo", titulo: `QUANTO JÁ GASTARAM DA COTA DESDE ${anoInicio()}?`, sub: "Tudo o que gastaram da cota no mandato, já com os descontos.", val: (d) => d.m.cota_total, fmt: (v) => fmtBRL(v) },
     ...afinidade.pautas.map((p, idxPauta) => ({
       id: `pauta_${idxPauta}`,
       tipo: "voto",
@@ -2454,7 +2505,7 @@ function jogoTriviaInfinita() {
     { style: "inline-size:100%; max-inline-size:360px;" },
     h("option", { value: "polemicas", selected: true }, "Polêmicas & Contrastes (Padrão)"),
     h("option", { value: "tudo" }, "Tudo misturado (Polêmicas + Gerais + Deputados)"),
-    h("option", { value: "deputados" }, "Só Desafios sobre Deputados Reais"),
+    h("option", { value: "deputados" }, "Só perguntas sobre deputados"),
     h("option", { value: "geral" }, "Só Educação Política & Cargos")
   );
   const hudStats = h("div", { class: "mono-kicker", style: "margin:0;" });
@@ -2779,7 +2830,7 @@ function jogoTriviaInfinita() {
           op: ["Verdadeiro", "Falso"],
           c: verdade ? 0 : 1,
           dep: alvo,
-          exp: `${verdade ? "Verdadeiro" : "Falso"}: o gasto líquido acumulado de ${alvo.nome} na legislatura é de ${fmtBRL(alvo.m.cota_total)} (média de ${fmtBRL(alvo.m.cota_mensal)}/mês).`,
+          exp: `${verdade ? "Verdadeiro" : "Falso"}: ${alvo.nome} gastou no mandato, já com os descontos, ${fmtBRL(alvo.m.cota_total)} (média de ${fmtBRL(alvo.m.cota_mensal)}/mês).`,
         };
       }
       const zeroLei = alvo.m.leis_principal === 0;
@@ -3299,7 +3350,7 @@ function jogoEscolhaAsCegas() {
                   {},
                   h("span", { class: "quiz-meta", style: "margin:0;" }, `Perfil ${["A", "B", "C"][j]}`),
                   h("strong", { style: "display:block;" }, c.nome),
-                  h("span", { style: "font-size:0.8rem; color:var(--ink-muted);" }, `${c.siglaPartido} · ${c.siglaUf}`)
+                  h("span", { style: "font-size:0.8125rem; color:var(--ink-muted);" }, `${c.siglaPartido} · ${c.siglaUf}`)
                 )
               )
             )
@@ -3342,39 +3393,39 @@ async function paginaMetodologia() {
     h(
       "div",
       { class: "prose" },
-      h("p", { class: "mono-kicker" }, "Transparência & rigor"),
-      h("h1", { class: "serif-lg" }, "Metodologia e fontes oficiais"),
+      h("h1", { class: "serif-lg" }, "De onde vêm os números"),
       h(
         "p",
         {},
-        "Todos os registros exibidos no Quadro Político são coletados automaticamente dos pacotes oficiais da API de Dados Abertos da Câmara dos Deputados (dadosabertos.camara.leg.br) e dos arquivos públicos da Cota para o Exercício da Atividade Parlamentar (camara.leg.br/cotas), cobrindo a " + `${legislatura()}ª Legislatura (iniciada em fevereiro de ${anoInicio()}).`
+        `Tudo aqui é coletado automaticamente de fontes oficiais: ${atual ? "a Câmara dos Deputados (votos, presença, propostas e gastos), o Portal da Transparência (emendas) e o Tribunal Superior Eleitoral (eleição e bens)" : "os dados abertos da Câmara dos Deputados"}. Os números cobrem a ${legislatura()}ª Legislatura, que começou em fevereiro de ${anoInicio()}. Legislatura é o período de quatro anos entre uma eleição e outra.`
       ),
-      titulo("Fatos com contexto, nunca uma nota opaca"),
+      titulo("Por que não damos nota"),
       h(
         "p",
         {},
-        "O trabalho parlamentar tem naturezas distintas: há deputados focados em relatoria de grandes textos, outros em fiscalização do Executivo, articulação de bancada ou atuação regional. Por isso este site não atribui um “índice único de melhor político”. Em vez disso, apresenta cada indicador ao lado da mediana dos deputados com pelo menos 1 ano em exercício."
+        "Deputados trabalham de jeitos diferentes: uns escrevem projetos, outros fiscalizam o governo, negociam acordos ou cuidam da sua região. Nenhuma nota única mostraria isso. Por isso cada número aparece ao lado do “comum”."
       ),
-      titulo("Definição de cada métrica"),
+      h("p", {}, h("strong", {}, "O que é “o comum”: "), `colocamos em fila todos os deputados com pelo menos ${rotuloMinimo()} no cargo, do menor para o maior número. O comum é o de quem está no meio da fila: metade tem mais, metade tem menos. Os estatísticos chamam de mediana.`),
+      titulo("O que cada número quer dizer"),
       h("ul", {}, METRICAS.map((m) => h("li", {}, h("strong", {}, `${m.rot}: `), m.dica))),
       ...(temTeste() ? [
-        titulo("Teste de afinidade e bússola em dois eixos"),
+        titulo("Como funciona o teste de afinidade"),
         h(
           "p",
           {},
-          "Selecionamos 25 votações nominais de texto principal em Plenário com ampla participação e dissenso real entre bancadas, distribuídas em três níveis de profundidade: Rápido (5 pautas), Médio (12 pautas) e Completo (25 pautas). Para cada parlamentar, a taxa de afinidade é a proporção de votos coincidentes (Sim com Sim, Não com Não) nas pautas em que tanto você quanto o deputado se posicionaram." + notaPautas()
+          `Escolhemos ${afinidade.pautas.length} votações do Plenário com muita participação e em que os partidos discordaram de verdade. Você pode responder 5, 12 ou todas. A afinidade é a parte dos votos iguais (Sim com Sim, Não com Não) nas votações em que você e o deputado se posicionaram.` + notaPautas()
         ),
         h(
           "p",
           {},
-          "Na Bússola Política, cada pauta é classificada em dois eixos clássicos — Econômico (papel do Estado e tributação vs. mercado e desoneração) e Institucional/Costumes (pautas progressistas e direitos vs. pautas conservadoras e rigor penal). Nenhuma resposta do usuário é enviada a servidores externos: todo o cálculo roda localmente no seu navegador."
+          "Na bússola, cada votação conta em um de dois eixos: economia (mais Estado e impostos, ou mais mercado e menos impostos) e costumes e instituições (posições progressistas ou conservadoras). A conta é feita no seu aparelho: suas respostas não são enviadas a ninguém."
         )
       ] : []),
-      titulo("Limitações conhecidas dos dados abertos"),
+      titulo("O que os números não mostram"),
       h(
         "ul",
         {},
-        h("li", {}, "Apenas votações nominais registram o voto individual de cada deputado; votações simbólicas não entram no cálculo."),
+        h("li", {}, "Só entram votações em que o voto de cada um fica registrado (as “nominais”). Muita coisa é aprovada sem esse registro, por acordo, e não aparece aqui."),
         h("li", {}, "Períodos de licença registrados no histórico da Câmara são descontados. Ausência pontual, justificada ou não (atestado, missão oficial), continua contando nas porcentagens de presença e de participação em votações."),
         ...(presenca?.legislatura === legislatura() ? [
           h("li", {}, "No perfil, os dias de presença, falta justificada e falta sem justificativa no Plenário vêm da página de cada deputado no site da Câmara, que decide quais justificativas aceita. Lá a conta é por dia, não por sessão, e por ano completo de calendário: os números podem diferir um pouco da porcentagem de presença, e o primeiro ano pode incluir dias de janeiro, ainda da legislatura anterior."),
@@ -3398,7 +3449,7 @@ async function paginaMetodologia() {
         h(
           "p",
           {},
-          "O destino das emendas vem do Portal da Transparência do governo federal (portaldatransparencia.gov.br). Somamos o que já foi pago das emendas individuais dos orçamentos desta legislatura, a partir do segundo ano: o primeiro foi emendado pela legislatura anterior. A cidade é a de quem recebeu o dinheiro, que nem sempre é onde ele foi usado. Quando um deputado assume emendas de um ex-parlamentar, elas entram no total dele, e o perfil mostra quanto é."
+          "O destino das emendas vem do Portal da Transparência do governo federal (portaldatransparencia.gov.br). Somamos o que já foi pago das emendas individuais dos orçamentos desta legislatura, a partir do segundo ano: o primeiro foi emendado pela legislatura anterior. A cidade é a de quem recebeu o dinheiro, que nem sempre é onde ele foi usado. Quando um deputado assume emendas de um ex-parlamentar, elas entram no total dele, e o perfil mostra quanto é. A área (saúde, educação e outras) é a que o governo registra para cada emenda; a “emenda Pix” não tem área definida."
         ),
         titulo("Eleição, campanha e bens"),
         h(
@@ -3437,7 +3488,17 @@ if ($menuBtn && $siteNav) {
   });
 }
 
+// O alvo do link é a própria página: mudar o hash trocaria de rota.
+document.querySelector(".skip-link")?.addEventListener("click", (e) => {
+  e.preventDefault();
+  $app.focus();
+  $app.scrollIntoView();
+});
+
+let rotaAtual = 0; // descarta a página que termina de carregar depois de outra navegação
+
 async function rotear() {
+  const rota = ++rotaAtual;
   fecharMenuMobile();
   const hashLimpo = location.hash.replace(/^#/, "") || "/";
   const [caminho, query = ""] = hashLimpo.split("?");
@@ -3475,13 +3536,14 @@ async function rotear() {
     else if (partes[0] === "metodologia") view = await paginaMetodologia();
     else view = await paginaHome();
 
-    $app.replaceChildren(view);
+    if (rota !== rotaAtual) return;
     const h1 = view.querySelector("h1");
+    $app.replaceChildren(view);
     document.title =
-      partes[0] && h1 ? `${h1.textContent.replace(/\s+/g, " ").trim()} — Quadro Político` : "Quadro Político — Transparência e Produção Parlamentar";
+      mapaNav[rotaRaiz] && partes[0] && h1 ? `${textoCorrido(h1)} | Quadro Político` : "Quadro Político: o que faz o seu deputado federal";
 
     // Se houver âncora de seção interna na home (ex: #destaque)
-    if (!partes.length && hashLimpo && !hashLimpo.startsWith("/")) {
+    if (!hashLimpo.startsWith("/")) {
       const alvo = document.getElementById(hashLimpo);
       if (alvo) {
         alvo.scrollIntoView({ behavior: "smooth" });
@@ -3490,10 +3552,16 @@ async function rotear() {
     }
     document.documentElement.style.scrollBehavior = "auto";
     window.scrollTo(0, 0);
+    // Leitor de tela e teclado começam pela página nova, não pelo menu.
+    if (rota > 1 && h1) {
+      h1.tabIndex = -1;
+      h1.focus({ preventScroll: true });
+    }
     requestAnimationFrame(() => {
       document.documentElement.style.scrollBehavior = "";
     });
   } catch (err) {
+    if (rota !== rotaAtual) return;
     $app.replaceChildren(
       h(
         "div",

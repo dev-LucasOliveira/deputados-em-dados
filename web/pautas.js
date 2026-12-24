@@ -439,7 +439,7 @@ function cartaoDecisao(a) {
 }
 
 // ---------- Histórico de um deputado ----------
-const NOME_VOTO = { S: "Sim", N: "Não", A: "Abstenção", O: "Obstrução", P: "Artigo 17" };
+const NOME_VOTO = { S: "Sim", N: "Não", A: "Abstenção", O: "Obstrução", P: "Presidia a sessão" };
 const POR_PAGINA = 10;
 const idBaseDe = (id) => String(id).split("-")[0];
 
@@ -557,7 +557,7 @@ function daColeta(g, m) {
 }
 
 /** Ementas salvas pela coleta; sem o arquivo, tudo vem da API. */
-const lerMaterias = () => caminho("data/materias.json").then((u) => fetch(u)).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+export const lerMaterias = () => caminho("data/materias.json").then((u) => fetch(u)).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
 
 /** Texto em que a busca procura: título simples, ementa, número e termos de indexação da Câmara. */
 function textoBusca(g, materias) {
@@ -774,6 +774,14 @@ export async function paginaPautas() {
   const resumo = h("p", { class: "pt-resumo" }, "Consultando a agenda da Câmara…");
   const proximas = h("div", null, h("p", { class: "pt-carregando" }, "Carregando…"));
   const comissoes = h("div", { class: "pt-lista" });
+  const blocoComissoes = h(
+    "div",
+    null,
+    h("h2", null, "Nas comissões"),
+    h("p", { class: "pt-nota" }, "Grupos menores de deputados que analisam os projetos antes do Plenário."),
+    comissoes
+  );
+  const blocoProximas = h("div", null, h("h2", null, "Vai ser votado"), proximas);
   const rodape = h("p", { class: "pt-nota" });
   let assinatura = "";
 
@@ -800,6 +808,9 @@ export async function paginaPautas() {
         : primeira
           ? `Próxima votação de todos os deputados: ${diaLegivel(primeira.dataHoraInicio)}, às ${horaDe(primeira.dataHoraInicio)}.`
           : "Não há votação de todos os deputados marcada para os próximos 14 dias.";
+      // Sem nada marcado (recesso), a frase acima já diz tudo: os blocos vazios saem.
+      blocoProximas.hidden = !primeira;
+      blocoComissoes.hidden = !eventos.some((e) => !isPlenario(e));
 
       if (primeira) {
         const outras = plenario.filter((e) => e !== primeira);
@@ -830,6 +841,7 @@ export async function paginaPautas() {
     } catch {
       if (assinatura) return; // mantém o que já está na tela
       resumo.textContent = "Não conseguimos consultar a agenda agora.";
+      blocoComissoes.hidden = true;
       proximas.replaceChildren(aviso("A Câmara não respondeu.", carregarAgenda));
     }
   }
@@ -847,14 +859,11 @@ export async function paginaPautas() {
     { class: "container section-pad pt" },
     h("h1", null, "O que a Câmara está decidindo"),
     resumo,
-    h("h2", null, "Vai ser votado"),
-    proximas,
+    blocoProximas,
     h("h2", null, "Acabou de ser decidido"),
     seletorDeputado(decididos.redesenhar),
     decididos.el,
-    h("h2", null, "Nas comissões"),
-    h("p", { class: "pt-nota" }, "Grupos menores de deputados que analisam os projetos antes do Plenário."),
-    comissoes,
+    blocoComissoes,
     rodape
   );
 }
