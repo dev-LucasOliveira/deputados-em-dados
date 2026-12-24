@@ -7,7 +7,7 @@ const div = (style, children) => ({ type: "div", props: { style: { display: "fle
 export async function GET(request) {
   const { codigo, titulo } = await carregar(request);
   const texto = titulo || "O que está sendo votado na Câmara";
-  return new ImageResponse(
+  const imagem = new ImageResponse(
     div(
       { width: "100%", height: "100%", flexDirection: "column", justifyContent: "space-between", padding: 72, background: "#efe6d6", color: "#141414" },
       [
@@ -16,6 +16,11 @@ export async function GET(request) {
         div({ fontSize: 34, borderTop: "3px solid #a87a26", paddingTop: 28 }, "Quadro Político"),
       ]
     ),
-    { width: 1200, height: 630, headers: { "Cache-Control": cache(!!codigo) } }
+    { width: 1200, height: 630 }
   );
+  // Espera a imagem ficar pronta e responde com cabeçalhos próprios: os da
+  // biblioteca mandam guardar por 1 ano, até a imagem genérica.
+  return new Response(await imagem.arrayBuffer(), {
+    headers: { "Content-Type": "image/png", "Cache-Control": cache(!!codigo) },
+  });
 }
