@@ -24,7 +24,7 @@ jobs:
       fail-fast: false # um mandato com problema não derruba os outros
       max-parallel: 2 # a Câmara corta a conexão quando muitos baixam juntos
       matrix:
-        mandato: ${{ fromJSON(inputs.mandatos || '[53, 52, 51, 50, 49]') }}
+        mandato: ${{ fromJSON(inputs.mandatos || '[53, 49]') }}
     env:
       LEGISLATURA: ${{ matrix.mandato }}
     steps:

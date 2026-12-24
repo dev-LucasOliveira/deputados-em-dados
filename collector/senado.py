@@ -125,10 +125,16 @@ def chapa_de(cod, nome, mandato):
 def pessoas():
     """Quem ocupou o cargo no mandato mostrado (a lista oficial inclui suplentes que nunca assumiram)."""
     todos = ler(f"{API}/senador/lista/legislatura/{LEG}.json")["ListaParlamentarLegislatura"]["Parlamentares"]["Parlamentar"]
+    def cobre(m):
+        return str(LEG) in (m["PrimeiraLegislaturaDoMandato"]["NumeroLegislatura"], m["SegundaLegislaturaDoMandato"]["NumeroLegislatura"])
+    def titular_sem_exercicios(m):
+        return GUARDADO and m["DescricaoParticipacao"] == "Titular" and cobre(m) and not lista((m.get("Exercicios") or {}).get("Exercicio"))
     if GUARDADO:
         # Quem renunciou nos últimos dias, já eleito para outro cargo, não chegou ao fim.
+        # Antes da 50ª legislatura, o Senado não publica os exercícios de todos os titulares.
         hoje = {int(p["IdentificacaoParlamentar"]["CodigoParlamentar"]): {} for p in todos
-                if any((e.get("DataFim") or "9999") >= FIM for m in lista(p["Mandatos"]["Mandato"]) for e in exercicios(m))}
+                if any((e.get("DataFim") or "9999") >= FIM for m in lista(p["Mandatos"]["Mandato"]) for e in exercicios(m))
+                or any(titular_sem_exercicios(m) for m in lista(p["Mandatos"]["Mandato"]))}
     else:
         atual = ler(f"{API}/senador/lista/atual.json")["ListaParlamentarEmExercicio"]["Parlamentares"]["Parlamentar"]
         hoje = {int(p["IdentificacaoParlamentar"]["CodigoParlamentar"]): p["IdentificacaoParlamentar"] for p in atual}
@@ -146,7 +152,9 @@ def pessoas():
             if do_mandato:
                 ex += do_mandato
                 mandato = m
-        if not ex:
+            elif titular_sem_exercicios(m) and not mandato:
+                mandato = m
+        if not mandato:
             continue
         titular = mandato["DescricaoParticipacao"] == "Titular"
         email = (hoje.get(cod) or {}).get("EmailParlamentar")
@@ -158,7 +166,7 @@ def pessoas():
             "suplente_de": None if titular else (mandato.get("Titular") or {}).get("NomeParlamentar"),
             "chapa": chapa_de(cod, i["NomeParlamentar"], mandato),
             "suplente": not titular, "dias": dias_no_cargo(ex),
-            "desde": max(e["DataInicio"] for e in ex) if cod in hoje else None,
+            "desde": max(e["DataInicio"] for e in ex) if cod in hoje and ex else None,
             "email": email, "pagina": f"https://www25.senado.leg.br/web/senadores/senador/-/perfil/{cod}",
         }
         saida[cod]["saida"] = None if cod in hoje else saida_de(mandato)
@@ -315,7 +323,7 @@ def main():
             "projetos": projetos, "relatorias": relatorias,
             "gastos": [[k, round(v)] for k, v in por_tipo.most_common()], "gastos_ano": [[a, round(por_ano[a])] for a in sorted(por_ano)]}
 
-    base = [p["m"] for p in gente.values() if p["dias"] >= minimo]
+    base = [p["m"] for p in gente.values() if p["dias"] >= minimo] or [p["m"] for p in gente.values()]
     comum = {k: round(median(x), 1) for k in base[0] if (x := [m[k] for m in base if m[k] is not None])}
     meta = {"gerado_em": HOJE.isoformat(), "legislatura": LEG, "votacoes": len(vots), "abertas": len(abertas),
             "cota_ate": cota_ate, "comum": comum}
