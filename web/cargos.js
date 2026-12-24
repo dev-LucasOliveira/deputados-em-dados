@@ -1,0 +1,313 @@
+// Cadastro de cargos do Quadro Político: tudo o que muda de um cargo para outro mora aqui.
+// Não importa app.js (evita ciclo). Cargo novo entra em CARGOS só quando tiver dados.
+import { arquivoDe, caminho, legislaturas, mandatoAcabou } from "./legislatura.js";
+import { h } from "./pautas.js";
+import { chaveMateria, classificar, tituloSimples } from "./pautas-regras.js";
+import { fmtBRL, fmtDec, fmtInt, fmtPct, fmtPct0 } from "./formato.js";
+import { CARGOS_TSE } from "./eleitos-dados.js";
+import { conhecidosPrimeiro, ehConhecido, elencoDosJogos, temConhecidos } from "./conhecidos.js";
+
+// ---------- Leitura de JSON com cache e normalização de nomes ----------
+const cache = new Map();
+
+// Parte dos nomes do mandato 2019–2023 vem da Câmara toda em maiúsculas.
+const nomeLegivel = (nome) =>
+  nome !== nome.toUpperCase()
+    ? nome
+    : nome.toLowerCase().replace(/(^|[\s.'’-])(\p{L})/gu, (_, antes, letra) => antes + letra.toUpperCase()).replace(/ (D[aeo]s?|E) /g, (p) => p.toLowerCase());
+
+/** Lê do mandato em tela ou, com `n`, de um mandato específico. */
+export function getJSON(url, n) {
+  const chave = n ? `${n} ${url}` : url;
+  if (!cache.has(chave)) {
+    cache.set(
+      chave,
+      (n ? arquivoDe(url, n) : caminho(url)).then((real) => fetch(real)).then((r) => {
+        if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
+        return r.json();
+      }).then((dado) => {
+        for (const d of Array.isArray(dado) ? dado : [dado]) if (typeof d?.nome === "string") d.nome = nomeLegivel(d.nome);
+        return dado;
+      })
+    );
+  }
+  return cache.get(chave);
+}
+
+export { fmtInt, fmtDec, fmtPct, fmtPct0, fmtBRL };
+
+const projetosTxt = (v) => `${fmtInt(v)} ${v === 1 ? "projeto" : "projetos"}`;
+const leisTxt = (v) => `${fmtInt(v)} ${v === 1 ? "lei" : "leis"}`;
+export function textoCoautor(m) {
+  const n = m.leis_coautor;
+  if (!n) return m.leis_principal ? "não assinou junto nenhuma outra" : "não assinou junto nenhuma";
+  const outras = m.leis_principal ? (n === 1 ? "outra " : "outras ") : "";
+  return `assinou junto ${outras}${fmtInt(n)}`;
+}
+export const textoLeis = (d) => `1º autor de ${fmtInt(d.m.leis_principal)}, ${textoCoautor(d.m)}`;
+
+// ---------- Rótulos de voto ----------
+export const VOTO_CAMARA = { S: "Sim", N: "Não", A: "Abstenção", O: "Obstrução", P: "Presidia a sessão" };
+export const VOTO_SENADO = { S: "Sim", N: "Não", A: "Abstenção", P: "Presente, não votou", M: "Em atividade do Senado", L: "De licença", F: "Faltou", X: "Presidia a sessão" };
+
+const contou = (v) => ["S", "N", "A", "O"].includes(v);
+const DECIDE_NO_SENADO = /^votação (nominal )?(d[aoe]s? )?(projetos?|propostas?|substitutivo|medida|plp?|pec|mpv|pdl|pls|plc|prs)\b/i;
+
+// ---------- Métricas da Câmara ----------
+export const METRICAS_CAMARA = [
+  { k: "participacao_votos", rot: "Votações em que votou", dica: "De cada 100 votações com nome registrado no Plenário, em quantas votou. O tempo de licença não conta.", fmt: fmtPct, pct: true },
+  { k: "presenca_plenario", rot: "Sessões em que esteve presente", dica: "De cada 100 sessões de votação do Plenário, em quantas registrou presença. O tempo de licença não conta.", fmt: fmtPct, pct: true },
+  { k: "alinhamento_governo", rot: "Votou como o governo pediu", dica: "De cada 100 votos Sim ou Não, quantos foram iguais ao que o líder do governo pediu. Mostra posição, não qualidade.", fmt: fmtPct, pct: true },
+  { k: "alinhamento_partido", rot: "Votou como o partido pediu", dica: "De cada 100 votos, quantos foram iguais ao que o partido (ou a federação) pediu no dia. Só aparece com pelo menos 20 votações desse tipo.", fmt: fmtPct, pct: true },
+  { k: "projetos_peso", rot: "Projetos que apresentou", dica: "Projetos de lei e propostas de mudança na Constituição que assinou, sozinho ou com outros deputados.", fmt: fmtInt },
+  { k: "projetos_peso_por_ano", rot: "Projetos por ano de mandato", dica: "O mesmo total dividido pelos anos em que esteve no cargo. O tempo de licença não conta.", fmt: fmtDec },
+  { k: "leis_principal", rot: "Leis em que é o primeiro autor", dica: "Propostas que viraram lei e que têm o deputado como o primeiro a assinar.", fmt: fmtInt },
+  { k: "leis_coautor", rot: "Leis que assinou junto", dica: "Outras leis em que assinou com colegas, sem ser o primeiro da lista.", fmt: fmtInt },
+  { k: "cota_mensal", rot: "Gasto médio por mês com a cota", dica: "A cota é o dinheiro público para passagens, combustível, escritório e divulgação. O limite muda conforme o estado.", fmt: fmtBRL },
+  { k: "cota_teto_pct", rot: "Quanto usou do limite da cota", dica: "Parte do limite do seu estado que foi usada. Serve para comparar estados com limites diferentes. Pode passar de 100%: líderes e presidentes de comissão têm um adicional, e há passagens pagas fora do limite.", fmt: fmtPct, pct: true },
+];
+
+const MEDIDAS_SENADO = [
+  { k: "votou_pct", rot: "Votações em que votou", fmt: fmtPct, pct: true },
+  { k: "governo_pct", rot: "Votou como o governo pediu", fmt: fmtPct, pct: true },
+  { k: "projetos", rot: "Projetos de lei que assinou", fmt: fmtInt, total: true },
+  { k: "pecs", rot: "Mudanças na Constituição que assinou", fmt: fmtInt, total: true },
+  { k: "leis_principal", rot: "Leis em que é o primeiro autor", fmt: fmtInt },
+  { k: "leis", rot: "Leis que assinou, sozinho ou com colegas", fmt: fmtInt },
+  { k: "relatorias", rot: "Propostas que relatou", fmt: fmtInt, total: true },
+  { k: "cota_mensal", rot: "Gasto médio por mês com a cota", fmt: fmtBRL },
+];
+
+// Sorteio determinístico por data da coleta, para vitrine sem viés.
+function sorteioDeterministico(lista, n, semente = "") {
+  const passo = [...semente].reduce((s, c) => (s * 31 + c.charCodeAt(0)) >>> 0, 1);
+  return [...lista]
+    .map((x) => [(((x.id * 2654435761) ^ passo) >>> 0), x])
+    .sort((a, b) => a[0] - b[0])
+    .slice(0, n)
+    .map(([, x]) => x);
+}
+
+const comFotoSenado = (s) => ({ ...s, urlFoto: `https://legis.senado.leg.br/senadores/fotos-oficiais/${s.id}` });
+
+// ---------- Cadastro dos cargos ----------
+export const CARGOS = {
+  senador: {
+    um: "senador",
+    varios: "senadores",
+    titulo: "Senadores",
+    casa: "Senado",
+    rota: "senador",
+    rotasAntigas: ["senadores"],
+    pasta: "senado/senadores",
+    esfera: "federal",
+    poder: "legislativo",
+    lugar: "uf",
+    recursos: ["votos", "gastos", "projetos", "relatorias", "contato"],
+    temAfinidade: false,
+    temConhecidos: false,
+    explica: "Cada estado tem três, com mandato de oito anos. Votam as leis do país e aprovam nomes para cargos como o de ministro do Supremo. Se um deles sai ou tira licença longa, o suplente assume.",
+    numeros: (m) => [["Votações em que votou", fmtPct0(m.votou_pct)], ["Votou com o governo", fmtPct0(m.governo_pct)], ["Projetos de lei assinados", fmtInt(m.projetos)]],
+    ordens: () => [["votou_pct", "Votações em que votou"], ["governo_pct", "Votou como o governo pediu"], ["projetos", "Projetos de lei que assinou"], ["leis_principal", "Leis em que é o primeiro autor"], ["cota_mensal", "Gasto médio por mês com a cota"]],
+    async lerLista(n) {
+      try {
+        const [lista, senado, camara] = await Promise.all(["senado/senadores", "senado/meta", "meta"].map((arq) => getJSON(`data/${arq}.json`, n)));
+        if (senado.legislatura !== camara.legislatura) return [];
+        return lista.map((s) => ({ ...comFotoSenado(s), cargo: "senador", noCargo: s.no_cargo, dias: s.dias }));
+      } catch {
+        return [];
+      }
+    },
+    lerPerfil: (id, n) => getJSON(`data/senado/senadores/${id}.json`, n),
+    lerComum: (n) => getJSON("data/senado/meta.json", n).then((m) => m.comum),
+    lerMeta: (n) => getJSON("data/senado/meta.json", n).catch(() => null),
+    async lerVotacoes(n) {
+      return { vots: await getJSON("data/senado/votacoes.json", n), materias: {} };
+    },
+    async votacoesDecisivas(n) {
+      const porProposta = new Map();
+      (await getJSON("data/senado/votacoes.json", n)).forEach((v, idx) => {
+        if (!v.placar || !DECIDE_NO_SENADO.test(v.o_que) || /destac|requerimento|urgência/i.test(v.o_que)) return;
+        const titulo = tituloSimples(v.ementa).titulo;
+        const antes = porProposta.get(v.id);
+        if (titulo && v.placar[0] + v.placar[1] > 0 && !(antes && antes.data >= v.data)) {
+          porProposta.set(v.id, { idx, cod: v.id, data: v.data, titulo, placar: v.placar, gov: { S: "Sim", N: "Não" }[v.gov] });
+        }
+      });
+      return [...porProposta.values()];
+    },
+    votosDe: (d) => new Map([...d.votos].map((v, i) => [i, v]).filter(([, v]) => contou(v))),
+    rotulosVoto: VOTO_SENADO,
+    rotuloGoverno: (v) => VOTO_SENADO[v.gov] || "Sem registro",
+    rotuloVotacoesComuns: "Votações abertas em que os dois votaram",
+    celulaVotacao(v) {
+      const titulo = tituloSimples(v.ementa, 160).titulo || v.id;
+      return [v.url ? h("a", { class: "table-link", href: v.url, target: "_blank", rel: "noopener" }, titulo) : titulo, h("small", { class: "celula-nota" }, `${v.id}. ${v.o_que.slice(0, 140)}`)];
+    },
+    medidasComparar(lados, periodosDiferentes, comumDe) {
+      const diasDe = (p) => p.dias ?? p.m.dias;
+      return MEDIDAS_SENADO.map((m) => {
+        if (!(periodosDiferentes && m.total)) return [m.rot, m.fmt, m.pct, lados.map((l) => l.d.m[m.k]), lados.map((l) => l.comum[m.k])];
+        const porAno = (p) => (diasDe(p) ? (p.m[m.k] * 365) / diasDe(p) : null);
+        return [`${m.rot}, por ano`, fmtDec, false, lados.map((l) => porAno(l.p)), lados.map((l) => comumDe(l.lista, porAno))];
+      });
+    },
+    medidasJogos(desde) {
+      return [
+        { k: "leis_principal", rot: "Leis", quem: "é primeiro autor de mais leis", dif: 0, txt: (s) => `1º autor de ${fmtInt(s.m.leis_principal)}, de ${leisTxt(s.m.leis)} que assinou`,
+          tema: { id: "leis", rot: "Leis como 1º autor", titulo: "De quantas leis cada um é o primeiro autor?", sub: "Propostas que viraram lei em que o senador assina primeiro.", fmt: (s) => leisTxt(s.m.leis_principal) } },
+        { k: "cota_mensal", rot: "Gasto da cota por mês", menor: true, dif: 1000, quem: "teve a menor média mensal de gasto da cota", txt: (s) => `${fmtBRL(s.m.cota_mensal)}/mês`,
+          tema: { id: "cota_mensal", rot: "Uso da cota", titulo: "Quanto gastam da cota por mês?", sub: "Média mensal. A cota paga passagens, escritório e divulgação, e o limite muda conforme o estado.", fmt: (s) => fmtBRL(s.m.cota_mensal) } },
+        { k: "projetos", rot: "Projetos de lei que assinou", quem: "assinou mais projetos de lei", dif: 5, txt: (s) => projetosTxt(s.m.projetos),
+          tema: { id: "projetos", rot: "Projetos", titulo: "Quantos projetos de lei assinaram?", sub: `Projetos de lei assinados desde ${desde}, sozinho ou com colegas.` } },
+        { k: "votou_pct", rot: "Participação em votações", quem: "participou de mais votações do Plenário", dif: 5, txt: (s) => fmtPct(s.m.votou_pct),
+          tema: { id: "votos", rot: "Participação em votações", titulo: "Em que parte das votações eles votaram?", sub: "De cada 100 votações do Plenário, em quantas votou, contando as secretas." } },
+        { k: "governo_pct", rot: "Votos com o governo", quem: "votou mais vezes como o governo pediu", dif: 5, txt: (s) => fmtPct(s.m.governo_pct),
+          tema: { id: "governo", rot: "Votos com o governo", titulo: "Quanto eles votam com o governo?", sub: "De cada 100 votos Sim ou Não, quantos foram iguais ao que o governo pediu." } },
+        { k: "relatorias", rot: "Propostas que relatou", quem: "foi relator de mais propostas", dif: 5, txt: (s) => `${fmtInt(s.m.relatorias)} ${s.m.relatorias === 1 ? "proposta" : "propostas"}`,
+          tema: { id: "relatorias", rot: "Propostas que relatou", titulo: "De quantas propostas cada um foi relator?", sub: "O relator estuda a proposta e recomenda aprovar, mudar ou rejeitar." } },
+      ];
+    },
+    rankings: () => ({
+      participacao: { aba: "Votações", titulo: "Quem mais e quem menos vota?", sub: "Em quantas votações do Plenário cada um votou, contando as secretas. Licenças não contam como falta.", chave: "votou_pct", pontas: ["Votaram mais", "Votaram menos"], val: (s) => fmtPct(s.m.votou_pct), unid: () => "das votações" },
+      governo: { aba: "Governo", titulo: "Quem mais e quem menos vota com o governo?", sub: "Quantos votos foram iguais ao que o líder do governo pediu. Mostra posição, não qualidade.", chave: "governo_pct", pontas: ["Mais votos iguais", "Menos votos iguais"], val: (s) => fmtPct(s.m.governo_pct), unid: () => "dos votos iguais" },
+      projetos: { aba: "Projetos", titulo: "Quem mais apresentou projetos?", sub: "Projetos de lei que assinou, sozinho ou com colegas. Quantidade não mede qualidade.", chave: "projetos", val: (s) => fmtInt(s.m.projetos), unid: () => "projetos" },
+      gastos: { aba: "Gastos", titulo: "Quem mais gastou da cota por mês?", sub: "Média por mês. A cota paga passagens, escritório e divulgação, e o limite muda conforme o estado.", chave: "cota_mensal", val: (s) => fmtBRL(s.m.cota_mensal), unid: () => "por mês" },
+      leis: { aba: "Leis", titulo: "Quem é o primeiro autor de mais leis?", sub: "Leis em que o senador é o primeiro a assinar. Aprovar uma lei costuma levar anos.", chave: "leis_principal", val: (s) => fmtInt(s.m.leis_principal), unid: () => "como primeiro autor" },
+    }),
+    vitrine(noCargo, meta) {
+      return { pessoas: sorteioDeterministico(noCargo, 4, meta?.gerado_em || ""), nota: "Quatro nomes sorteados. O sorteio muda quando os dados são atualizados." };
+    },
+  },
+
+  deputado: {
+    um: "deputado federal",
+    varios: "deputados federais",
+    titulo: "Deputados federais",
+    casa: "Câmara",
+    rota: "deputado",
+    rotasAntigas: ["deputados"],
+    pasta: "deputados",
+    padrao: true,
+    esfera: "federal",
+    poder: "legislativo",
+    lugar: "uf",
+    recursos: ["votos", "presenca", "gastos", "projetos", "relatorias", "emendas", "eleicao", "bens", "contato"],
+    temAfinidade: true,
+    temConhecidos: true,
+    explica: "Votam as leis do país e o orçamento, com mandato de quatro anos. Cada estado tem de 8 a 70, conforme a população.",
+    numeros: (m) => [["Votações em que votou", fmtPct0(m.participacao_votos)], ["Votou com o governo", fmtPct0(m.alinhamento_governo)], ["Projetos assinados", fmtInt(m.projetos_peso)]],
+    ordens: (camara) => camara.metricas.map((m) => [m.k, m.rot]),
+    async lerLista(n) {
+      const lista = await getJSON("data/deputados.json", n);
+      const ultimoDia = lista.reduce((max, d) => (d.m.fim > max ? d.m.fim : max), "");
+      return lista.map((d) => ({ ...d, cargo: "deputado", noCargo: d.m.fim === ultimoDia, dias: d.m.dias }));
+    },
+    lerPerfil: (id, n) => getJSON(`data/deputados/${id}.json`, n),
+    lerComum: (n) => getJSON("data/medianas.json", n),
+    lerMeta: (n) => getJSON("data/meta.json", n).catch(() => null),
+    async lerVotacoes(n) {
+      const [vots, materias] = await Promise.all([
+        getJSON("data/votacoes.json", n),
+        arquivoDe("data/materias.json", n).then((u) => fetch(u)).then((r) => (r.ok ? r.json() : {})).catch(() => ({})),
+      ]);
+      return { vots, materias };
+    },
+    async votacoesDecisivas(n) {
+      const [votacoes, materias] = await Promise.all([getJSON("data/votacoes.json", n), getJSON("data/materias.json", n)]);
+      const porProposta = new Map();
+      votacoes.forEach((v, idx) => {
+        const materia = materias[v.id.split("-")[0]];
+        const placar = v.descricao.match(/sim: (\d+); não: (\d+)/i);
+        if (!materia?.[4] || !placar || classificar(v.descricao, v.aprovacao).peso < 8) return;
+        const [sigla, numero, ano, , ementa] = materia;
+        const cod = chaveMateria({ sigla, numero, ano });
+        const titulo = tituloSimples(ementa).titulo;
+        const p = [Number(placar[1]), Number(placar[2])];
+        const antes = porProposta.get(cod);
+        if (titulo && p[0] + p[1] > 0 && !(antes && antes.data >= v.data)) {
+          porProposta.set(cod, { idx, cod, data: v.data, titulo, placar: p, gov: v.gov });
+        }
+      });
+      return [...porProposta.values()];
+    },
+    votosDe: (d) => new Map(d.votos),
+    rotulosVoto: VOTO_CAMARA,
+    rotuloGoverno: (v) => v.gov || "Sem registro",
+    rotuloVotacoesComuns: "Votações em que os dois votaram",
+    celulaVotacao(v, materias, endereco) {
+      const m = materias[v.id.split("-")[0]];
+      if (!m?.[4]) return [v.prop && `${v.prop}: `, v.descricao.slice(0, 210)];
+      const [sigla, numero, ano, id, ementa] = m;
+      const titulo = tituloSimples(ementa).titulo;
+      return [
+        id ? h("a", { class: "table-link", href: endereco(`#/proposta/${id}`) }, titulo) : titulo,
+        h("small", { class: "celula-nota" }, `${sigla} ${numero}/${ano}. ${v.descricao.slice(0, 140)}`),
+      ];
+    },
+    medidasComparar(lados, periodosDiferentes) {
+      return METRICAS_CAMARA
+        .filter((m) => !(periodosDiferentes && m.k === "projetos_peso"))
+        .map((m) => [m.rot, m.fmt, m.pct, lados.map((l) => l.d.m[m.k]), lados.map((l) => l.comum[m.k])])
+        .filter(([, , , , comuns]) => comuns.every((c) => c != null));
+    },
+    medidasJogos(desde, pessoas) {
+      const teto = pessoas.some((d) => d.m.cota_teto_pct != null);
+      return [
+        { k: "leis_principal", rot: "Leis", quem: "é primeiro autor de mais leis", dif: 0, txt: textoLeis,
+          tema: { id: "leis", rot: "Leis como 1º autor", titulo: "De quantas leis cada um é o primeiro autor?", sub: "Propostas que viraram lei em que o deputado assina primeiro. Ao revelar, aparecem também as que só assinou junto.", fmt: (d) => `${leisTxt(d.m.leis_principal)} (+${fmtInt(d.m.leis_coautor)} em conjunto)` } },
+        { k: teto ? "cota_teto_pct" : "cota_mensal", rot: "Uso da cota parlamentar", menor: true, dif: teto ? 5 : 1000,
+          quem: teto ? "usou a menor parte do limite da cota do seu estado" : "teve a menor média mensal de gasto da cota",
+          txt: (d) => (teto ? `${fmtPct(d.m.cota_teto_pct)} do limite (${fmtBRL(d.m.cota_mensal)}/mês)` : `${fmtBRL(d.m.cota_mensal)}/mês`),
+          tema: { id: "cota_mensal", rot: "Uso da cota", titulo: teto ? "Quanto do limite da cota eles usam?" : "Quanto gastam da cota por mês?", sub: teto ? "Parte usada do limite do estado de cada um, nos dias em exercício." : "Média mensal da Cota Parlamentar, nos meses em exercício.", fmt: (d) => (teto ? fmtPct(d.m.cota_teto_pct) : fmtBRL(d.m.cota_mensal)) } },
+        { k: "presenca_plenario", rot: "Presença no Plenário", quem: "registrou a maior presença nas sessões de votação do Plenário", dif: 5, txt: (d) => fmtPct(d.m.presenca_plenario),
+          tema: { id: "presenca", rot: "Presença no Plenário", titulo: "Qual a presença deles nas sessões?", sub: "De cada 100 sessões de votação do Plenário, em quantas esteve presente." } },
+        { k: "projetos_peso", rot: "Projetos apresentados", quem: "apresentou mais projetos de lei ou de mudança na Constituição", dif: 5, txt: (d) => projetosTxt(d.m.projetos_peso),
+          tema: { id: "projetos", rot: "Projetos", titulo: "Quantos projetos apresentaram?", sub: `Projetos de lei e de mudança na Constituição assinados desde ${desde}.` } },
+        { k: "participacao_votos", rot: "Participação em votações", quem: "participou de mais votações do Plenário", dif: 5, txt: (d) => fmtPct(d.m.participacao_votos),
+          tema: { id: "votos", rot: "Participação em votações", titulo: "Em que parte das votações eles votaram?", sub: "De cada 100 votações do Plenário, em quantas votou." } },
+        { k: "alinhamento_governo", rot: "Votos com o governo", quem: "votou mais vezes como o governo pediu", dif: 5, txt: (d) => fmtPct(d.m.alinhamento_governo),
+          tema: { id: "governo", rot: "Votos com o governo", titulo: "Quanto eles votam com o governo?", sub: "De cada 100 votos Sim ou Não, quantos foram iguais ao que o governo pediu." } },
+        { k: "cota_total", soTema: true, txt: (d) => fmtBRL(d.m.cota_total),
+          tema: { id: "cota_total", rot: "Cota no mandato todo", titulo: `Quanto gastaram da cota desde ${desde}?`, sub: "Tudo o que gastaram da cota no mandato, já com os descontos." } },
+        { k: "alinhamento_partido", rot: "Votos com o partido", quem: "votou mais vezes como o próprio partido pediu", dif: 5, txt: (d) => fmtPct(d.m.alinhamento_partido) },
+        { k: "projetos_peso_por_ano", rot: "Projetos por ano de mandato", quem: "apresentou mais projetos por ano de mandato", dif: 5, txt: (d) => `${fmtDec(d.m.projetos_peso_por_ano)} por ano` },
+      ];
+    },
+    rankings(pessoas) {
+      const temTeto = pessoas.some((d) => d.m.cota_teto_pct != null);
+      return {
+        participacao: { aba: "Votações", titulo: "Quem mais e quem menos vota?", sub: "Em quantas das votações com nome registrado cada um votou. Licenças não contam como falta.", chave: "participacao_votos", pontas: ["Votaram mais", "Votaram menos"], val: (d) => fmtPct(d.m.participacao_votos), unid: () => "das votações" },
+        governo: { aba: "Governo", titulo: "Quem mais e quem menos vota com o governo?", sub: "Quantos votos foram iguais ao que o líder do governo pediu. Mostra posição, não qualidade.", chave: "alinhamento_governo", pontas: ["Mais votos iguais", "Menos votos iguais"], val: (d) => fmtPct(d.m.alinhamento_governo), unid: () => "dos votos iguais" },
+        projetos: { aba: "Projetos", titulo: "Quem mais apresentou projetos?", sub: "Projetos de lei e propostas de mudança na Constituição, sozinho ou com colegas. Quantidade não mede qualidade.", chave: "projetos_peso", val: (d) => fmtInt(d.m.projetos_peso), unid: () => "projetos" },
+        gastos: temTeto
+          ? { aba: "Gastos", titulo: "Quem mais usou do limite da cota?", sub: "A cota paga passagens, combustível, escritório e divulgação. O limite é maior para quem mora longe de Brasília.", chave: "cota_teto_pct", val: (d) => fmtPct(d.m.cota_teto_pct), unid: () => "do limite" }
+          : { aba: "Gastos", titulo: "Quem mais gastou da cota por mês?", sub: "Média por mês. A cota paga passagens, combustível, escritório e divulgação, e o limite muda conforme o estado.", chave: "cota_mensal", val: (d) => fmtBRL(d.m.cota_mensal), unid: () => "por mês" },
+        leis: { aba: "Leis", titulo: "Quem é o primeiro autor de mais leis?", sub: "Leis em que o deputado é o primeiro a assinar. A maioria não tem nenhuma: aprovar uma lei costuma levar anos.", chave: "leis_principal", val: (d) => fmtInt(d.m.leis_principal), unid: (d) => `como primeiro autor; ${textoCoautor(d.m)}` },
+      };
+    },
+    vitrine(noCargo) {
+      const escolhidos = conhecidosPrimeiro(noCargo).slice(0, 4);
+      const todosConhecidos = escolhidos.length > 0 && escolhidos.every(ehConhecido);
+      return { pessoas: escolhidos, nota: todosConhecidos ? "Quatro dos nomes mais conhecidos da Câmara." : "Quatro nomes, com sorteio para completar." };
+    },
+    exemploComparar(noCargo) {
+      const [b, , , a] = conhecidosPrimeiro(noCargo).slice(0, 4);
+      return [a, b];
+    },
+    elencoJogos: (lista) => elencoDosJogos(lista),
+    temConhecidosEm: (lista) => temConhecidos(lista),
+  },
+  ...CARGOS_TSE,
+};
+
+export const cargoPadrao = () => Object.keys(CARGOS).find((c) => CARGOS[c].padrao) || Object.keys(CARGOS)[0];
+export const cargoPorRota = (rota) => Object.keys(CARGOS).find((c) => !CARGOS[c].tse && CARGOS[c].rota === rota);
+export const cargoPorRotaAntiga = (rota) => Object.keys(CARGOS).find((c) => CARGOS[c].rotasAntigas?.includes(rota));
+export const temRecurso = (cargo, recurso) => Boolean(CARGOS[cargo]?.recursos?.includes(recurso));
+
+/** Formata ["deputados federais", "senadores"] -> "deputados federais e senadores". */
+export function juntarLista(itens) {
+  if (itens.length <= 1) return itens[0] || "";
+  return `${itens.slice(0, -1).join(", ")} e ${itens.at(-1)}`;
+}

@@ -1,35 +1,23 @@
 // O que vale para qualquer cargo: cartão, lista (#/politicos) e página do estado (#/estado/{UF}).
-// Cargo novo entra em CARGOS e em lerPoliticos; só quando tiver dados.
+// Cargo novo entra em CARGOS, só quando tiver dados. Os que vêm da Justiça Eleitoral têm lista própria em eleitos.js.
 // app.js e este arquivo se importam: nada daqui pode usar app.js antes de uma página abrir.
 import { h } from "./pautas.js";
+import { CARGOS, juntarLista } from "./cargos.js";
+import { cargosDoEstado, chipsDeCargo, listaDeEleitos } from "./eleitos.js";
+import { cargosComDados, ehTse, eleicoesDe } from "./eleitos-dados.js";
 import { botaoComparar } from "./comparar.js";
 import { escolhaDeMandato, legislaturas, mandatoAcabou, periodoPorExtenso } from "./legislatura.js";
-import { lerSenadores } from "./senado.js";
 import { icone } from "./icones.js";
-import { baseCamara, fmtData, fmtInt, fmtPct0, getJSON, imgDeputado, NOME_UF, norm, UFS } from "./app.js";
+import { baseCamara, fmtData, fmtInt, imgDeputado, NOME_UF, norm, UFS } from "./app.js";
 
-// `ordens`: só dentro do mesmo cargo, porque as contas de cada Casa são diferentes.
-export const CARGOS = {
-  senador: {
-    um: "senador", varios: "senadores", titulo: "Senadores", casa: "Senado", rota: "senador",
-    explica: "Cada estado tem três, com mandato de oito anos. Votam as leis do país e aprovam nomes para cargos como o de ministro do Supremo. Se um deles sai ou tira licença longa, o suplente assume.",
-    numeros: (m) => [["Votações em que votou", fmtPct0(m.votou_pct)], ["Votou com o governo", fmtPct0(m.governo_pct)], ["Projetos de lei assinados", fmtInt(m.projetos)]],
-    ordens: () => [["votou_pct", "Votações em que votou"], ["governo_pct", "Votou como o governo pediu"], ["projetos", "Projetos de lei que assinou"], ["leis_principal", "Leis em que é o primeiro autor"], ["cota_mensal", "Gasto médio por mês com a cota"]],
-  },
-  deputado: {
-    um: "deputado federal", varios: "deputados federais", titulo: "Deputados federais", casa: "Câmara", rota: "deputado",
-    explica: "Votam as leis do país e o orçamento, com mandato de quatro anos. Cada estado tem de 8 a 70, conforme a população.",
-    numeros: (m) => [["Votações em que votou", fmtPct0(m.participacao_votos)], ["Votou com o governo", fmtPct0(m.alinhamento_governo)], ["Projetos assinados", fmtInt(m.projetos_peso)]],
-    ordens: (camara) => camara.metricas.map((m) => [m.k, m.rot]),
-  },
-};
+export { CARGOS };
 
 export const partidoDe = (p) => {
   const sigla = p.siglaPartido ?? p.partido;
   return !sigla || sigla === "S/Partido" || sigla === "Sem registro" || sigla === "S.PART." ? "Sem partido" : sigla;
 };
 export const ufDe = (p) => p.siglaUf ?? p.uf;
-export const linkDe = (p) => `#/${CARGOS[p.cargo].rota}/${p.id}`;
+export const linkDe = (p) => p.href || `#/${CARGOS[p.cargo].rota}/${p.id}`;
 export const contar = (n, cargo) => `${fmtInt(n)} ${n === 1 ? CARGOS[cargo].um : CARGOS[cargo].varios}`;
 
 const porNome = (a, b) => a.nome.localeCompare(b.nome, "pt-BR");
@@ -43,6 +31,7 @@ function comoSaiu([motivo, dia], suplente) {
 }
 // Quem saiu, ou entrou como suplente, tem de ser reconhecido sem abrir o perfil.
 function etiquetaDe(p, encerrado) {
+  if (p.tse) return null; // a fonte só conta a eleição
   if (!p.noCargo) return encerrado ? "Saiu antes do fim do mandato" : afastado(p) ? "Fora do cargo hoje" : "Não está mais no cargo";
   if (!entrouSuplente(p)) return null;
   return p.suplente_de ? `Suplente, no lugar de ${p.suplente_de}` : "Suplente em exercício";
@@ -53,7 +42,7 @@ export function avisoSituacao(p, { encerrado = false, comPerfil = new Set() } = 
   const suplente = entrouSuplente(p);
   const [titular] = p.chapa || [];
   const minha = p.chapa?.find(([, id]) => id === p.id);
-  const comLink = ([, id, nome]) => (comPerfil.has(id) ? h("a", { class: "link", href: `#/senador/${id}` }, nome) : nome);
+  const comLink = ([, id, nome]) => (comPerfil.has(id) ? h("a", { class: "link", href: `#/${CARGOS[p.cargo]?.rota || p.cargo}/${id}` }, nome) : nome);
   const caixa = (titulo, ...texto) => h("div", { class: "situacao" }, h("p", { class: "situacao-titulo" }, titulo), texto.filter(Boolean).map((t) => h("p", null, t)));
 
   if (!p.noCargo) {
@@ -80,19 +69,20 @@ export function avisoSituacao(p, { encerrado = false, comPerfil = new Set() } = 
   return p.entrou === "efetivado" ? caixa("Entrou como suplente", "Não ficou entre os eleitos no começo. Era suplente, entrou quando uma vaga abriu e ficou com ela de vez.") : null;
 }
 
-/** Todas as pessoas do mandato em tela, em ordem alfabética, com `cargo`, `noCargo` e `etiqueta`. */
+/** Todas as pessoas do mandato em tela, menos as dos cargos que só abrem por estado, em ordem alfabética, com `cargo`, `noCargo` e `etiqueta`. */
 export async function lerPoliticos() {
   await baseCamara();
-  return (await Promise.all(Object.keys(CARGOS).map((c) => lerPessoas(c)))).flat().sort(porNome);
+  return (await Promise.all(Object.keys(CARGOS).filter((c) => !CARGOS[c].porEstado).map((c) => lerPessoas(c)))).flat().sort(porNome);
 }
 
-/** O mesmo, de um cargo só; `n` escolhe outro mandato que não o da tela. */
-export async function lerPessoas(cargo, n) {
-  const [lista, { atual, arquivada }] = await Promise.all([cargo === "senador" ? lerSenadores(n) : getJSON("data/deputados.json", n), legislaturas()]);
+/** O mesmo, de um cargo só; `n` escolhe outro mandato (ou eleição) que não o da tela; `uf`, nos cargos que abrem por estado. */
+export async function lerPessoas(cargo, n, uf) {
+  const info = CARGOS[cargo];
+  if (!info) return [];
+  const [lista, { atual, arquivada }] = await Promise.all([info.lerLista(n, uf), legislaturas()]);
   const mandato = n || arquivada || atual;
   const encerrado = mandato !== atual || mandatoAcabou(atual);
-  const ultimoDia = cargo === "deputado" && lista.reduce((max, d) => (d.m.fim > max ? d.m.fim : max), "");
-  return lista.map((p) => ({ ...p, cargo, noCargo: ultimoDia ? p.m.fim === ultimoDia : p.no_cargo, dias: p.dias ?? p.m.dias }))
+  return lista.map((p) => ({ ...p, cargo, dias: p.dias ?? p.m?.dias ?? 0 }))
     .map((p) => ({ ...p, etiqueta: etiquetaDe(p, encerrado) })).sort(porNome);
 }
 
@@ -102,13 +92,13 @@ export function cartao(p, { nivel = "h3", comCasa = false } = {}) {
   return h("a", { class: "dep-card", href: linkDe(p) },
     h("div", { class: "dep-photo-frame" }, imgDeputado(p)),
     h(nivel, { class: "dep-card-name" }, p.nome),
-    h("p", { class: "dep-card-party" }, [comCasa && cargo.casa, partidoDe(p), ufDe(p)].filter(Boolean).join(", ")),
+    h("p", { class: "dep-card-party" }, [comCasa && cargo.casa, partidoDe(p), p.municipio, ufDe(p)].filter(Boolean).join(", ")),
     p.etiqueta && h("p", { class: "etiqueta" }, p.etiqueta),
     h("dl", { class: "dep-card-metrics" }, cargo.numeros(p.m).map(([rotulo, valor]) => h("div", null, h("dt", null, rotulo), h("dd", null, valor)))));
 }
 
 /** Grade com "Mostrar mais" e o botão de comparar em cada cartão; o foco segue para o primeiro cartão novo. */
-function gradeDe(pessoas, mandato, opcoes, passo) {
+export function gradeDe(pessoas, mandato, opcoes, passo) {
   const grade = h("div", { class: "dep-grid-4" });
   const botao = h("button", { type: "button", class: "btn-outline" });
   const mais = h("div", { class: "load-more-wrap" }, botao);
@@ -125,12 +115,14 @@ function gradeDe(pessoas, mandato, opcoes, passo) {
   return [grade, mais];
 }
 
-const opcoesDeEstado = (atual) => UFS.map((u) => [u, NOME_UF[u]]).sort((a, b) => a[1].localeCompare(b[1], "pt-BR"))
+export const opcoesDeEstado = (atual) => UFS.map((u) => [u, NOME_UF[u]]).sort((a, b) => a[1].localeCompare(b[1], "pt-BR"))
   .map(([u, nome]) => h("option", { value: u, selected: atual === u }, nome));
 
 // ---------- Lista ----------
 export async function paginaPoliticos(params) {
+  if (ehTse(params.get("cargo")) && (await eleicoesDe(params.get("cargo"))).length) return listaDeEleitos(params.get("cargo"), params);
   const [todos, camara, { atual, arquivada }, mandato] = await Promise.all([lerPoliticos(), baseCamara(), legislaturas(), escolhaDeMandato()]);
+  const eleitos = await cargosComDados(Object.keys(CARGOS).filter(ehTse));
   const cargos = Object.keys(CARGOS).filter((c) => todos.some((p) => p.cargo === c));
   const pedido = params.get("cargo");
   let cargo = cargos.includes(pedido) ? pedido : "";
@@ -150,12 +142,18 @@ export async function paginaPoliticos(params) {
   const doEstado = h("p", { class: "lista-status", hidden: true });
   const area = h("div");
 
-  const chips = [["", "Todos"], ...cargos.map((c) => [c, CARGOS[c].titulo])].map(([valor, rotulo]) =>
-    h("button", { type: "button", class: "pt-chip", "data-cargo": valor, onclick: () => { cargo = valor; prepararOrdem(); mostrar(); } }, rotulo));
+  const chips = chipsDeCargo([...new Set([...cargos, ...eleitos])], cargo, (valor) => {
+    if (ehTse(valor)) return (location.hash = `#/politicos?cargo=${valor}`); // tem lista própria, por eleição
+    cargo = valor;
+    prepararOrdem();
+    mostrar();
+  });
 
   // Com cargos misturados só há ordem alfabética: os números de cada Casa não se comparam.
   function prepararOrdem(escolhida = "nome") {
-    const opcoes = cargo || cargos.length === 1 ? CARGOS[cargo || cargos[0]].ordens(camara) : [];
+    const alvo = cargo || (cargos.length === 1 ? cargos[0] : "");
+    const doCargo = alvo ? todos.filter((p) => p.cargo === alvo) : [];
+    const opcoes = alvo ? CARGOS[alvo].ordens(camara).filter(([k]) => doCargo.some((p) => p.m[k] != null)) : [];
     ordem.replaceChildren(h("option", { value: "nome" }, "Ordem alfabética"), ...opcoes.map(([k, rot]) => h("option", { value: k, selected: k === escolhida }, rot)));
     campoOrdem.hidden = !opcoes.length;
   }
@@ -166,7 +164,7 @@ export async function paginaPoliticos(params) {
     const passam = todos.filter((p) =>
       (!cargo || p.cargo === cargo) &&
       (!q || norm(p.nome).includes(q)) && (!uf.value || ufDe(p) === uf.value) && (!partido.value || partidoDe(p) === partido.value));
-    let lista = passam.filter((p) => !soCargo.checked || q || p.noCargo); // quem busca pelo nome quer achar qualquer um
+    let lista = passam.filter((p) => !soCargo.checked || q || p.noCargo || p.tse); // quem busca pelo nome quer achar qualquer um
     const escondidos = passam.length - lista.length;
     if (ord !== "nome") {
       // Pouco tempo no cargo distorce médias e porcentagens: vai para o fim, sem sumir.
@@ -176,10 +174,12 @@ export async function paginaPoliticos(params) {
     notaOrdem.hidden = ord === "nome";
     notaOrdem.textContent = `Do maior para o menor. Não é nota nem avaliação. Quem ficou menos de ${camara.rotuloMinimo()} no cargo aparece no fim.`;
 
+    const vencedores = cargo ? [] : cargos.filter((x) => ehTse(x) && lista.some((p) => p.cargo === x));
     const c = cargo || (cargos.length === 1 ? cargos[0] : "");
     status.textContent = !lista.length ? "Ninguém encontrado. Confira o nome ou retire algum filtro."
-      : (c ? contar(lista.length, c) : cargos.map((x) => contar(lista.filter((p) => p.cargo === x).length, x)).join(" e "))
-        + (escondidos ? (encerrado ? ` no fim do mandato de ${periodoPorExtenso(emTela)}` : " no cargo hoje") : ` de ${periodoPorExtenso(emTela)}`);
+      : (c ? contar(lista.length, c) : juntarLista(cargos.filter((x) => !ehTse(x)).map((x) => contar(lista.filter((p) => p.cargo === x).length, x))))
+        + (escondidos ? (encerrado ? ` no fim do mandato de ${periodoPorExtenso(emTela)}` : " no cargo hoje") : ` de ${periodoPorExtenso(emTela)}`)
+        + (vencedores.length ? `. Também ${juntarLista(vencedores.map((x) => contar(lista.filter((p) => p.cargo === x).length, x)))}, pela eleição de ${lista.find((p) => p.tse).ano}` : "");
     quemSaiu.hidden = !escondidos;
     quemSaiu.textContent = `Mostrar também quem ${encerrado ? "saiu antes do fim" : "já saiu ou se afastou"} (${fmtInt(escondidos)})`;
     doEstado.hidden = !uf.value;
@@ -200,7 +200,7 @@ export async function paginaPoliticos(params) {
     h("p", { class: "lead-copy" }, cargos.length > 1 ? "Escolha o cargo e o período para ver quem estava lá. Toque em “Comparar” em duas pessoas para colocar uma ao lado da outra." : "Neste mandato, temos os dados dos deputados federais. Toque em “Comparar” em duas pessoas para colocar uma ao lado da outra."),
     pedido && !cargo && h("p", { class: "notice-banner", role: "note" }, `Não temos dados de ${CARGOS[pedido]?.varios || "outros cargos"} para este mandato.`),
     h("div", { class: "lista-topo" },
-      cargos.length > 1 && h("div", { class: "pt-filtros", role: "group", "aria-label": "Cargo" }, chips),
+      chips.length > 2 && h("div", { class: "pt-filtros", role: "group", "aria-label": "Cargo" }, chips),
       mandato),
     h("div", { class: "filter-bar" },
       h("label", { class: "filter-field" }, h("span", null, "Buscar nome"), nome),
@@ -215,7 +215,7 @@ export async function paginaPoliticos(params) {
 }
 
 // ---------- Estado ----------
-const DE_UF = { AC: "do", AL: "de", AM: "do", AP: "do", BA: "da", CE: "do", DF: "do", ES: "do", GO: "de", MA: "do", MG: "de", MS: "de", MT: "de", PA: "do", PB: "da", PE: "de", PI: "do", PR: "do", RJ: "do", RN: "do", RO: "de", RR: "de", RS: "do", SC: "de", SE: "de", SP: "de", TO: "do" };
+export const DE_UF = { AC: "do", AL: "de", AM: "do", AP: "do", BA: "da", CE: "do", DF: "do", ES: "do", GO: "de", MA: "do", MG: "de", MS: "de", MT: "de", PA: "do", PB: "da", PE: "de", PI: "do", PR: "do", RJ: "do", RN: "do", RO: "de", RR: "de", RS: "do", SC: "de", SE: "de", SP: "de", TO: "do" };
 const O_UF = { do: "o ", da: "a ", de: "" };
 
 export async function paginaEstado(sigla) {
@@ -235,7 +235,8 @@ export async function paginaEstado(sigla) {
     return agora ? ` Na vaga agora: ${agora.nome}.` : "";
   };
 
-  const secoes = Object.entries(CARGOS).map(([cargo, info]) => {
+  const { governador, outros } = await cargosDoEstado(u);
+  const secoes = Object.entries(CARGOS).filter(([c]) => !ehTse(c)).map(([cargo, info]) => {
     const pessoas = daqui.filter((p) => p.cargo === cargo);
     if (!pessoas.length) return null;
     const agora = pessoas.filter((p) => p.noCargo);
@@ -256,9 +257,9 @@ export async function paginaEstado(sigla) {
   return h("div", { class: "container section-pad" },
     h("p", { class: "voltar" }, h("a", { class: "link", href: "#estados" }, icone("voltar", 16), "Mapa dos estados")),
     h("h1", { class: "titulo-lg" }, `Quem ${encerrado ? "representou" : "representa"} ${O_UF[DE_UF[u]]}${NOME_UF[u]}`),
-    h("p", { class: "lead-copy" }, `${encerrado ? "Quem estava no cargo no fim do mandato" : "Quem está no cargo hoje, em Brasília"}. Toque em um nome para ver o que a pessoa fez no cargo.`),
+    h("p", { class: "lead-copy" }, `${encerrado ? "Quem estava no cargo no fim do mandato" : "Quem está no cargo hoje"}. Toque em um nome para saber mais.`),
     h("div", { class: "lista-topo" }, h("label", { class: "mandato-escolha" }, h("span", null, "Estado"), troca), mandato),
-    secoes);
+    governador, secoes, outros);
 }
 
 /** Caminho de volta no topo do perfil, igual para todos os cargos. */

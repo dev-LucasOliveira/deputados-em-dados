@@ -70,10 +70,10 @@ export async function escolhaDeMandato() {
 }
 
 /** Outros mandatos em que a mesma pessoa aparece no mesmo cargo, para o perfil só oferecer link que existe. */
-export async function outrosMandatos(id, cargo = "deputado") {
+export async function outrosMandatos(id, rota, pasta) {
   const { atual, anteriores, arquivada } = await base;
   const outros = [atual, ...anteriores].filter((n) => n !== (arquivada || atual));
   const tem = await Promise.all(outros.map((n) =>
-    fetch(`data/${n === atual ? "" : `${n}/`}${cargo === "senador" ? "senado/senadores" : "deputados"}/${id}.json`, { method: "HEAD" }).then((r) => r.ok, () => false)));
-  return outros.filter((_, i) => tem[i]).map((n) => ({ n, periodo: periodoPorExtenso(n), href: enderecoDe(n, atual, `#/${cargo}/${id}`) }));
+    fetch(`data/${n === atual ? "" : `${n}/`}${pasta}/${id}.json`, { method: "HEAD" }).then((r) => r.ok, () => false)));
+  return outros.filter((_, i) => tem[i]).map((n) => ({ n, periodo: periodoPorExtenso(n), href: enderecoDe(n, atual, `#/${rota}/${id}`) }));
 }

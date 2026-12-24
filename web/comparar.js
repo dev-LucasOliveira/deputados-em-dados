@@ -3,11 +3,11 @@
 // em sessionStorage porque trocar de período recarrega a página.
 // app.js, politicos.js e este arquivo se importam: nada daqui pode usar os outros antes de uma página abrir.
 import { h } from "./pautas.js";
-import { tituloSimples } from "./pautas-regras.js";
-import { arquivoDe, enderecoDe, legislaturas, periodoPorExtenso } from "./legislatura.js";
-import { CARGOS, lerPessoas, partidoDe, ufDe } from "./politicos.js";
-import { VOTO } from "./senado.js";
-import { avisoLicencas, baseCamara, criarTabela, destaquesNoCargo, fmtBRL, fmtData, fmtDec, fmtInt, fmtPct, getJSON, imgDeputado, METRICAS_TODAS, norm, VOTO_ROT } from "./app.js";
+import { CARGOS, cargoPadrao } from "./cargos.js";
+import { cargosComDados, ehTse, eleicaoEmTela, nomePeriodo, periodosDe } from "./eleitos-dados.js";
+import { enderecoDe, legislaturas } from "./legislatura.js";
+import { lerPessoas, linkDe, opcoesDeEstado, partidoDe, ufDe } from "./politicos.js";
+import { avisoLicencas, criarTabela, fmtData, fmtInt, fmtPct, imgDeputado, norm } from "./app.js";
 
 const enderecoComparar = (cargo, lados) =>
   `#/comparar?cargo=${cargo}${lados.map((l, i) => (l?.id ? `&${"ab"[i]}=${l.id}.${l.n}` : "")).join("")}`;
@@ -45,6 +45,7 @@ function guardar(nova, aviso = "") {
 /** Botão do cartão: põe ou tira a pessoa da comparação. `n` é o mandato em tela. */
 export function botaoComparar(p, n) {
   const pessoa = { cargo: p.cargo, id: p.id, n, nome: p.nome };
+  if (p.tse) pessoa.n = p.ano;
   const b = h("button", { type: "button", class: "btn-comparar", onclick: () => {
     if (escolha.some((x) => mesmo(x, pessoa))) return guardar(escolha.filter((x) => !mesmo(x, pessoa)));
     if (escolha.length && escolha[0].cargo !== pessoa.cargo) return guardar([pessoa], "A comparação é só entre pessoas do mesmo cargo. Começamos de novo.");
@@ -67,8 +68,8 @@ async function pintarBarra() {
   barra.hidden = !aberta;
   document.body.classList.toggle("com-barra", aberta);
   itens.replaceChildren(...escolha.map((p) => h("span", { class: "comp-barra-item" },
-    h("span", null, h("strong", null, p.nome), h("small", null, periodoPorExtenso(p.n))),
-    h("button", { type: "button", "aria-label": `Tirar ${p.nome}, ${periodoPorExtenso(p.n)}`, onclick: () => {
+    h("span", null, h("strong", null, p.nome), h("small", null, nomePeriodo(p.cargo, p.n))),
+    h("button", { type: "button", "aria-label": `Tirar ${p.nome}, ${nomePeriodo(p.cargo, p.n)}`, onclick: () => {
       guardar(escolha.filter((x) => x !== p));
       barra.querySelector("button")?.focus();
     } }, "×"))));
@@ -80,7 +81,8 @@ async function pintarBarra() {
 
 /** A barra só aparece onde dá para escolher gente. Chamada a cada troca de página. */
 export function barraNaRota(rota) {
-  rotaComBarra = ["politicos", "deputados", "senadores", "estado"].includes(rota);
+  const rotasLista = ["politicos", "estado", ...Object.values(CARGOS).flatMap((c) => c.rotasAntigas || [])];
+  rotaComBarra = rotasLista.includes(rota);
   recado = "";
   pintarBarra();
 }
@@ -88,19 +90,6 @@ export function barraNaRota(rota) {
 // ---------- Números de cada cargo ----------
 const MINIMO = 365; // o mesmo corte do comum de cada mandato
 const diasDe = (p) => p.dias ?? p.m.dias;
-const SENADO = [
-  { k: "votou_pct", rot: "Votações em que votou", fmt: porcento, pct: true },
-  { k: "governo_pct", rot: "Votou como o governo pediu", fmt: porcento, pct: true },
-  { k: "projetos", rot: "Projetos de lei que assinou", fmt: inteiro, total: true },
-  { k: "pecs", rot: "Mudanças na Constituição que assinou", fmt: inteiro, total: true },
-  { k: "leis_principal", rot: "Leis em que é o primeiro autor", fmt: inteiro },
-  { k: "leis", rot: "Leis que assinou, sozinho ou com colegas", fmt: inteiro },
-  { k: "relatorias", rot: "Propostas que relatou", fmt: inteiro, total: true },
-  { k: "cota_mensal", rot: "Gasto médio por mês com a cota", fmt: (v) => fmtBRL(v) },
-];
-// Funções, e não fmtPct direto: app.js ainda não carregou quando esta lista é montada.
-function porcento(v) { return fmtPct(v); }
-function inteiro(v) { return fmtInt(v); }
 
 function comumDe(lista, valor) {
   const v = lista.filter((p) => diasDe(p) >= MINIMO).map(valor).filter((x) => x != null).sort((a, b) => a - b);
@@ -109,50 +98,13 @@ function comumDe(lista, valor) {
 
 /** Linhas de barras: [rótulo, formato, é porcentagem, valores dos dois, comuns dos dois]. */
 function medidas(cargo, lados, periodosDiferentes) {
-  if (cargo === "deputado") {
-    return METRICAS_TODAS
-      .filter((m) => !(periodosDiferentes && m.k === "projetos_peso")) // o total depende do tempo; fica o "por ano"
-      .map((m) => [m.rot, m.fmt, m.pct, lados.map((l) => l.d.m[m.k]), lados.map((l) => l.comum[m.k])])
-      .filter(([, , , , comuns]) => comuns.every((c) => c != null));
-  }
-  return SENADO.map((m) => {
-    if (!(periodosDiferentes && m.total)) return [m.rot, m.fmt, m.pct, lados.map((l) => l.d.m[m.k]), lados.map((l) => l.comum[m.k])];
-    const porAno = (p) => (diasDe(p) ? (p.m[m.k] * 365) / diasDe(p) : null);
-    return [`${m.rot}, por ano`, fmtDec, false, lados.map((l) => porAno(l.p)), lados.map((l) => comumDe(l.lista, porAno))];
-  });
+  return CARGOS[cargo].medidasComparar(lados, periodosDiferentes, comumDe);
 }
 
 // ---------- Votações em comum (só no mesmo mandato) ----------
-const contou = (v) => ["S", "N", "A", "O"].includes(v);
-function votosDe(cargo, d) {
-  if (cargo === "deputado") return new Map(d.votos);
-  return new Map([...d.votos].map((v, i) => [i, v]).filter(([, v]) => contou(v)));
-}
-
-async function lerVotacoes(cargo, n) {
-  if (cargo === "senador") return { vots: await getJSON("data/senado/votacoes.json", n), materias: {} };
-  const [vots, materias] = await Promise.all([getJSON("data/votacoes.json", n), arquivoDe("data/materias.json", n).then((u) => fetch(u)).then((r) => (r.ok ? r.json() : {})).catch(() => ({}))]);
-  return { vots, materias };
-}
-
-// Título da proposta em linguagem simples, com link para a página dela.
-function celulaVotacao(cargo, v, materias, endereco) {
-  if (cargo === "senador") {
-    const titulo = tituloSimples(v.ementa, 160).titulo || v.id;
-    return [v.url ? h("a", { class: "table-link", href: v.url, target: "_blank", rel: "noopener" }, titulo) : titulo, h("small", { class: "celula-nota" }, `${v.id}. ${v.o_que.slice(0, 140)}`)];
-  }
-  const m = materias[v.id.split("-")[0]];
-  if (!m?.[4]) return [v.prop && `${v.prop}: `, v.descricao.slice(0, 210)];
-  const [sigla, numero, ano, id, ementa] = m;
-  const titulo = tituloSimples(ementa).titulo;
-  return [
-    id ? h("a", { class: "table-link", href: endereco(`#/proposta/${id}`) }, titulo) : titulo,
-    h("small", { class: "celula-nota" }, `${sigla} ${numero}/${ano}. ${v.descricao.slice(0, 140)}`),
-  ];
-}
-
 function tabelaDivergencias(cargo, [a, b], divergencias, materias, endereco) {
-  const rotulos = cargo === "deputado" ? VOTO_ROT : VOTO;
+  const info = CARGOS[cargo];
+  const rotulos = info.rotulosVoto || {};
   const wrap = h("div", { style: "margin-block-start:2.25rem;" });
   const voto = (v) => h("span", { class: `voto-${v}` }, rotulos[v] || v);
   let lim = 10;
@@ -164,8 +116,8 @@ function tabelaDivergencias(cargo, [a, b], divergencias, materias, endereco) {
         legenda: `${fmtInt(divergencias.length)} ${divergencias.length === 1 ? "votação" : "votações"} em que um votou de um jeito e o outro de outro`,
         colunas: [{ rot: "Data", num: true }, { rot: "Votação" }, { rot: a.d.nome }, { rot: b.d.nome }, { rot: "Governo pediu" }],
         linhas: divergencias.slice(0, lim).map(([v, ca, cb]) => [
-          fmtData(v.data), h("div", null, celulaVotacao(cargo, v, materias, endereco)), voto(ca), voto(cb),
-          (cargo === "senador" ? VOTO[v.gov] : v.gov) || "Sem registro",
+          fmtData(v.data), h("div", null, info.celulaVotacao(v, materias, endereco)), voto(ca), voto(cb),
+          info.rotuloGoverno(v),
         ]),
       }));
     if (faltam > 0) wrap.append(h("div", { class: "load-more-wrap" }, h("button", { type: "button", class: "btn-outline", onclick: () => { lim += 40; pintar(); } }, `Mostrar mais (faltam ${fmtInt(faltam)})`)));
@@ -175,7 +127,8 @@ function tabelaDivergencias(cargo, [a, b], divergencias, materias, endereco) {
 }
 
 function votosEmComum(cargo, lados, { vots, materias }, endereco) {
-  const [va, vb] = lados.map((l) => votosDe(cargo, l.d));
+  const info = CARGOS[cargo];
+  const [va, vb] = lados.map((l) => info.votosDe(l.d));
   let iguais = 0;
   const divergencias = [];
   for (const [i, x] of va) {
@@ -190,7 +143,7 @@ function votosEmComum(cargo, lados, { vots, materias }, endereco) {
   const celula = (rot, valor) => h("div", { class: "kpi-cell" }, h("div", { class: "kpi-label" }, rot), h("div", { class: "kpi-value" }, valor));
   return [
     h("div", { class: "kpi-grid", style: "margin-block-end:1.75rem;" },
-      celula(cargo === "senador" ? "Votações abertas em que os dois votaram" : "Votações em que os dois votaram", fmtInt(comuns)),
+      celula(info.rotuloVotacoesComuns || "Votações em que os dois votaram", fmtInt(comuns)),
       celula("Votaram igual", fmtPct((100 * iguais) / comuns)), celula("Votaram diferente", fmtInt(divergencias.length))),
     divergencias.length > 0 && tabelaDivergencias(cargo, lados, divergencias, materias, endereco),
   ];
@@ -198,27 +151,32 @@ function votosEmComum(cargo, lados, { vots, materias }, endereco) {
 
 // ---------- Resultado ----------
 function confronto(cargo, lados, votacoes, atual) {
+  const info = CARGOS[cargo];
+  const daEleicao = ehTse(cargo);
   const outroPeriodo = lados[0].n !== lados[1].n;
-  const rotulos = lados.map((l) => (outroPeriodo ? `${l.d.nome}, ${periodoPorExtenso(l.n)}` : l.d.nome));
+  const outroGrupo = outroPeriodo || (info.porEstado && ufDe(lados[0].p) !== ufDe(lados[1].p)); // cada um tem o seu comum
+  const grupoDe = (l) => [info.porEstado && ufDe(l.p), outroPeriodo && nomePeriodo(cargo, l.n)].filter(Boolean).join(", ");
+  const rotulos = lados.map((l) => (outroPeriodo ? `${l.d.nome}, ${nomePeriodo(cargo, l.n)}` : l.d.nome));
   const cartoes = lados.map((l, i) => h("div", { class: `comp-dep-box${i ? " side-b" : ""}` }, imgDeputado(l.p),
     h("div", null,
       h("strong", { class: "titulo-md", style: "display:block;" }, l.d.nome),
-      h("span", { class: "quiz-meta" }, `${partidoDe(l.p)}, ${ufDe(l.p)}. ${periodoPorExtenso(l.n)}, ${fmtInt(diasDe(l.p))} dias no cargo.`),
+      h("span", { class: "quiz-meta" }, daEleicao ? `${[partidoDe(l.p), l.p.municipio, ufDe(l.p)].filter(Boolean).join(", ")}. Venceu a eleição de ${l.n}.`
+        : `${partidoDe(l.p)}, ${ufDe(l.p)}. ${nomePeriodo(cargo, l.n)}, ${fmtInt(diasDe(l.p))} dias no cargo.`),
       l.p.etiqueta && h("p", { class: "etiqueta" }, l.p.etiqueta),
-      h("div", null, h("a", { class: "link", href: enderecoDe(l.n, atual, `#/${CARGOS[cargo].rota}/${l.p.id}`) }, "Ver perfil")))));
+      h("div", null, h("a", { class: "link", href: daEleicao ? linkDe(l.p) : enderecoDe(l.n, atual, linkDe(l.p)) }, "Ver perfil")))));
 
   const avisos = lados.flatMap((l, i) => [
     avisoLicencas(l.d, `${rotulos[i]}: `),
     ...(l.d.m.avisos || []).map((t) => h("p", { class: "notice-banner" }, `${rotulos[i]}: ${t}`)),
   ]);
-  const [resumo, tabela] = outroPeriodo ? [] : votosEmComum(cargo, lados, votacoes, (hash) => enderecoDe(lados[0].n, atual, hash));
+  const [resumo, tabela] = outroPeriodo || !votacoes ? [] : votosEmComum(cargo, lados, votacoes, (hash) => enderecoDe(lados[0].n, atual, hash));
 
   const barras = medidas(cargo, lados, outroPeriodo).filter(([, , , valores]) => valores.some((v) => v != null)).map(([rot, fmt, pct, valores, comuns]) => {
     const max = pct ? Math.max(100, ...valores.map((v) => v || 0)) : Math.max(...valores.map((v) => v || 0), ...comuns.map((v) => v || 0), 1) * 1.12;
     const parte = (v) => (100 * v) / max;
-    const oComum = outroPeriodo ? lados.map((l, i) => `${fmt(comuns[i])} de ${periodoPorExtenso(l.n)}`).join(", ") : fmt(comuns[0]);
+    const oComum = comuns.every((v) => v == null) ? "" : outroGrupo ? lados.map((l, i) => `${fmt(comuns[i])} (${grupoDe(l)})`).join(", ") : fmt(comuns[0]);
     return h("div", { class: "comp-row" },
-      h("div", { class: "comp-row-head" }, h("h2", null, rot), h("span", null, `O comum: ${oComum}`)),
+      h("div", { class: "comp-row-head" }, h("h2", null, rot), oComum && h("span", null, `O comum: ${oComum}`)),
       valores.map((v, i) => h("div", { class: "comp-bar-line" },
         h("span", { class: "comp-bar-name" }, rotulos[i]),
         h("span", { class: "comp-bar-val" }, fmt(v)),
@@ -228,41 +186,52 @@ function confronto(cargo, lados, votacoes, atual) {
   });
 
   return h("div", null, h("div", { class: "comp-headers" }, cartoes), avisos,
-    outroPeriodo && h("div", { class: "notice-banner", role: "note" }, h("strong", null, "São períodos diferentes. "),
+    daEleicao && h("div", { class: "notice-banner", role: "note" }, "A comparação é só da eleição, com dados do TSE. O número de votos depende de quantos eleitores há em cada lugar, e os bens são os que a própria pessoa informou, sem corrigir a inflação."),
+    outroPeriodo && !daEleicao && h("div", { class: "notice-banner", role: "note" }, h("strong", null, "São períodos diferentes. "),
       "Por isso não há votações em comum, e os projetos aparecem por ano no cargo. O governo de cada período pode ser outro. Os gastos estão em valores da época, sem corrigir a inflação. E uma lei leva anos para sair: o período mais antigo teve mais tempo."),
     resumo, barras, tabela);
 }
 
 // ---------- Página ----------
 export async function paginaComparar(params) {
-  const { atual, anteriores, arquivada } = await legislaturas();
-  const emTela = arquivada || atual;
-  const mandatos = [atual, ...[...anteriores].sort((a, b) => b - a)];
+  const { atual, arquivada } = await legislaturas();
+  const cargos = await cargosComDados(Object.keys(CARGOS));
+  let cargo = cargos.includes(params.get("cargo")) ? params.get("cargo") : cargoPadrao();
+  let emTela; // período de partida e períodos com dados do cargo escolhido
+  let periodos;
+  async function prepararCargo() {
+    periodos = await periodosDe(cargo);
+    emTela = ehTse(cargo) ? await eleicaoEmTela(cargo) : arquivada || atual;
+  }
+  await prepararCargo();
 
   const ler = (txt) => {
-    const [id, n] = (txt || "").split(".").map(Number);
-    return id ? { id, n: mandatos.includes(n) ? n : emTela } : { id: null, n: emTela };
+    const [id, n] = (txt || "").split(".");
+    // Quem vem da Justiça Eleitoral tem o estado no número: "SP-250001234567".
+    return id ? { id: /^\d+$/.test(id) ? Number(id) : id, uf: id.includes("-") ? id.split("-")[0] : "", n: periodos.includes(Number(n)) ? Number(n) : emTela } : { id: null, uf: "", n: emTela };
   };
-  let cargo = CARGOS[params.get("cargo")] ? params.get("cargo") : "deputado"; // links antigos só tinham deputados
   let lados = [ler(params.get("a")), ler(params.get("b"))];
   if (!params.get("a") && !params.get("b")) {
     if (escolha.length && (!params.get("cargo") || params.get("cargo") === escolha[0].cargo)) {
       cargo = escolha[0].cargo;
-      lados = lados.map((l, i) => (escolha[i] ? { id: escolha[i].id, n: escolha[i].n } : l));
-    } else if (cargo === "deputado") {
-      await baseCamara();
-      const [b, , , a] = destaquesNoCargo(4);
-      lados = [a, b].map((d) => ({ id: d?.id ?? null, n: emTela }));
+      await prepararCargo();
+      lados = lados.map((_, i) => ler(escolha[i] && `${escolha[i].id}.${escolha[i].n}`));
+    } else if (CARGOS[cargo].exemploComparar) {
+      const noCargo = (await lerPessoas(cargo, emTela)).filter((p) => p.noCargo);
+      lados = CARGOS[cargo].exemploComparar(noCargo).map((d) => ({ id: d?.id ?? null, n: emTela }));
     }
   }
 
-  const rotulo = (p) => `${p.nome} (${partidoDe(p)}-${ufDe(p)})`;
+  const rotulo = (p) => `${p.nome} (${[partidoDe(p), p.municipio || ufDe(p)].filter(Boolean).join("-")})`;
+  // Sem o estado, os cargos que só abrem por estado ainda não têm lista.
+  const pessoasDe = (l, n = l.n) => (CARGOS[cargo].porEstado && !l.uf ? [] : lerPessoas(cargo, n, l.uf));
   const saida = h("div", { "aria-live": "polite" });
   const area = h("div", { class: "comp-pickers" });
-  const chips = Object.entries(CARGOS).map(([c, info]) => h("button", { type: "button", class: "pt-chip", "data-cargo": c, onclick: () => {
+  const chips = cargos.map((c) => [c, CARGOS[c]]).map(([c, info]) => h("button", { type: "button", class: "pt-chip", "data-cargo": c, onclick: async () => {
     if (c === cargo) return;
     cargo = c;
-    lados = lados.map((l) => ({ id: null, n: l.n }));
+    await prepararCargo();
+    lados = lados.map((l) => ({ id: null, uf: "", n: periodos.includes(l.n) ? l.n : emTela }));
     montar();
   } }, info.titulo));
 
@@ -273,27 +242,26 @@ export async function paginaComparar(params) {
     const vazio = (...t) => saida.replaceChildren(h("div", null, ...t));
     const quem = lados.filter((l) => l.id);
     if (quem.length < 2) {
-      const lista = h("a", { class: "btn-outline btn-sm", href: enderecoDe(quem[0]?.n ?? emTela, atual, `#/politicos?cargo=${cargo}`) }, `Escolher na lista de ${CARGOS[cargo].varios}`);
+      const lista = h("a", { class: "btn-outline btn-sm", href: ehTse(cargo) ? `#/politicos?cargo=${cargo}` : enderecoDe(quem[0]?.n ?? emTela, atual, `#/politicos?cargo=${cargo}`) }, `Escolher na lista de ${CARGOS[cargo].varios}`);
       if (!quem.length) return vazio(h("p", { class: "lead-copy" }, "Escolha duas pessoas para ver a comparação. Não sabe os nomes? Veja quem estava no cargo."), lista);
       // Uma só escolhida: o par mais à mão é ela mesma em outro período.
       const [l] = quem;
-      const outros = (await Promise.all(mandatos.filter((n) => n !== l.n).map(async (n) => (await lerPessoas(cargo, n)).some((p) => p.id === l.id) && n))).filter(Boolean);
-      const nome = (await lerPessoas(cargo, l.n)).find((p) => p.id === l.id).nome;
+      const outros = ehTse(cargo) ? [] : (await Promise.all(periodos.filter((n) => n !== l.n).map(async (n) => (await lerPessoas(cargo, n)).some((p) => p.id === l.id) && n))).filter(Boolean);
+      const nome = (await pessoasDe(l)).find((p) => p.id === l.id)?.nome;
       if (minha !== vez) return;
       return vazio(h("p", { class: "lead-copy" }, "Falta escolher a segunda pessoa."), h("div", { class: "perfil-acoes" },
-        outros.map((n) => h("button", { type: "button", class: "btn-dark btn-sm", onclick: () => { lados = [l, { id: l.id, n }]; montar(); } }, `Comparar com ${nome} de ${periodoPorExtenso(n)}`)), lista));
+        outros.map((n) => h("button", { type: "button", class: "btn-dark btn-sm", onclick: () => { lados = [l, { id: l.id, n }]; montar(); } }, `Comparar com ${nome} de ${nomePeriodo(cargo, n)}`)), lista));
     }
     if (lados[0].id === lados[1].id && lados[0].n === lados[1].n) return vazio(h("p", { class: "lead-copy" }, "É a mesma pessoa no mesmo período. Troque o período ou a pessoa de um dos lados."));
     vazio(h("p", { class: "lista-status" }, "Carregando a comparação…"));
     try {
-      const pasta = cargo === "deputado" ? "data/deputados" : "data/senado/senadores";
+      const info = CARGOS[cargo];
       const [completos, votacoes] = await Promise.all([
         Promise.all(lados.map(async (l) => {
-          const [lista, d, comum] = await Promise.all([lerPessoas(cargo, l.n), getJSON(`${pasta}/${l.id}.json`, l.n),
-            cargo === "deputado" ? getJSON("data/medianas.json", l.n) : getJSON("data/senado/meta.json", l.n).then((m) => m.comum)]);
+          const [lista, d, comum] = await Promise.all([pessoasDe(l), info.lerPerfil(l.id, l.n), info.lerComum(l.n, l.uf)]);
           return { n: l.n, lista, d, comum, p: lista.find((p) => p.id === l.id) };
         })),
-        lados[0].n === lados[1].n ? lerVotacoes(cargo, lados[0].n) : null,
+        lados[0].n === lados[1].n && info.lerVotacoes ? info.lerVotacoes(lados[0].n) : null,
       ]);
       if (minha === vez) saida.replaceChildren(confronto(cargo, completos, votacoes, atual));
     } catch (e) {
@@ -303,40 +271,48 @@ export async function paginaComparar(params) {
 
   async function montar() {
     for (const b of chips) b.setAttribute("aria-pressed", String(b.dataset.cargo === cargo));
-    const listas = new Map(await Promise.all(mandatos.map(async (n) => [n, await lerPessoas(cargo, n)])));
-    const comDados = mandatos.filter((n) => listas.get(n).length);
+    const { porEstado } = CARGOS[cargo];
+    const comDados = ehTse(cargo) ? periodos : (await Promise.all(periodos.map(async (n) => (await lerPessoas(cargo, n)).length && n))).filter(Boolean);
+    for (const l of lados) if (!comDados.includes(l.n)) l.n = comDados[0];
+    const listas = await Promise.all(lados.map((l) => pessoasDe(l)));
     area.replaceChildren(...lados.map((lado, i) => {
-      if (!comDados.includes(lado.n)) lado.n = comDados[0];
       const opcoes = h("datalist", { id: `dl-pessoas-${i}` });
       const pessoa = h("input", { type: "search", list: `dl-pessoas-${i}`, autocomplete: "off", placeholder: "Digite um nome" });
       const nota = h("p", { class: "quiz-meta", role: "status" });
-      const periodo = h("select", null, comDados.map((n) => h("option", { value: n, selected: n === lado.n }, periodoPorExtenso(n))));
+      const periodo = h("select", null, comDados.map((n) => h("option", { value: n, selected: n === lado.n }, ehTse(cargo) ? String(n) : nomePeriodo(cargo, n))));
+      const estado = porEstado && h("select", null, h("option", { value: "" }, "Escolha o estado"), opcoesDeEstado(lado.uf));
       function preencher() {
-        const lista = listas.get(lado.n);
+        const lista = listas[i];
+        pessoa.disabled = porEstado && !lado.uf;
         opcoes.replaceChildren(...lista.map((p) => h("option", { value: rotulo(p) })));
         const atualLado = lista.find((p) => p.id === lado.id);
         if (!atualLado) lado.id = null;
         pessoa.value = atualLado ? rotulo(atualLado) : "";
       }
-      periodo.addEventListener("input", () => {
-        const antes = listas.get(lado.n).find((p) => p.id === lado.id);
+      async function trocarLista() {
+        const antes = listas[i].find((p) => p.id === lado.id);
         lado.n = Number(periodo.value);
+        if (estado) lado.uf = estado.value;
+        listas[i] = await pessoasDe(lado);
         preencher();
-        nota.textContent = antes && !lado.id ? `${antes.nome} não estava no cargo de ${periodoPorExtenso(lado.n)}. Escolha outra pessoa.` : "";
+        nota.textContent = !antes || lado.id ? "" : ehTse(cargo) ? "Escolha outra pessoa." : `${antes.nome} não estava no cargo de ${nomePeriodo(cargo, lado.n)}. Escolha outra pessoa.`;
         mostrar();
-      });
+      }
+      periodo.addEventListener("input", trocarLista);
+      if (estado) estado.addEventListener("input", trocarLista);
       pessoa.addEventListener("change", () => {
         const t = norm(pessoa.value.trim());
-        const lista = listas.get(lado.n);
+        const lista = listas[i];
         const achou = t && (lista.find((p) => norm(rotulo(p)) === t) || lista.find((p) => norm(p.nome) === t) || lista.find((p) => norm(p.nome).includes(t)));
-        nota.textContent = t && !achou ? `Ninguém com esse nome de ${periodoPorExtenso(lado.n)}.` : "";
+        nota.textContent = t && !achou ? `Ninguém com esse nome ${ehTse(cargo) ? "na" : "de"} ${nomePeriodo(cargo, lado.n)}.` : "";
         lado.id = achou ? achou.id : null;
         if (achou) pessoa.value = rotulo(achou);
         mostrar();
       });
       preencher();
       return h("fieldset", { class: "comp-lado" }, h("legend", null, i ? "Segunda pessoa (barra cinza)" : "Primeira pessoa (barra preta)"),
-        h("label", { class: "filter-field" }, h("span", null, "Período"), periodo),
+        h("label", { class: "filter-field" }, h("span", null, ehTse(cargo) ? "Eleição" : "Período"), periodo),
+        estado && h("label", { class: "filter-field" }, h("span", null, "Estado"), estado),
         h("label", { class: "filter-field" }, h("span", null, "Nome"), pessoa), opcoes, nota);
     }));
     mostrar();

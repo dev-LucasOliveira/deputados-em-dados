@@ -1,0 +1,175 @@
+// Quem venceu eleição para um cargo que o site só conhece pela Justiça Eleitoral: cadastro e leitura.
+// Dados de collector/eleitos.py. Entra em CARGOS com `tse: true`; aqui o período ("n") é o ano da eleição.
+// Não importa cargos.js, app.js nem politicos.js: cargos.js é que importa este arquivo.
+import { legislaturas, periodoPorExtenso } from "./legislatura.js";
+import { fmtBRL, fmtInt, fmtPct } from "./formato.js";
+
+// ---------- Leitura ----------
+const guardados = new Map();
+// Estes arquivos não mudam com o mandato em tela, por isso não passam por caminho().
+function ler(arquivo) {
+  if (!guardados.has(arquivo)) {
+    guardados.set(arquivo, fetch(`data/eleitos/${arquivo}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+  }
+  return guardados.get(arquivo);
+}
+
+/** Que eleições existem e quantos eleitos há em cada uma; null sem os dados. */
+export const lerEleitos = () => ler("meta");
+/** { "deputado/ID": [...], "senador/ID": [...] }: a mesma pessoa em outras eleições. */
+export const lerLigacoes = () => ler("ligacoes").then((x) => x || {});
+
+const MUNICIPAIS = ["prefeito", "vereador"];
+/** Mandato do Congresso (57) ou ano (2022) para o ano da eleição do cargo. */
+export function anoDaEleicao(cargo, n) {
+  if (n > 1900) return n;
+  return MUNICIPAIS.includes(cargo) ? 2024 + 4 * (n - 57) : 2022 + 4 * (n - 57);
+}
+
+/** Eleições com dados do cargo, da mais nova para a mais antiga. */
+export async function eleicoesDe(cargo) {
+  const meta = await lerEleitos();
+  return Object.entries(meta?.cargos?.[cargo] || {}).filter(([, total]) => total > 0).map(([ano]) => Number(ano)).sort((a, b) => b - a);
+}
+
+/** A eleição que combina com o mandato em tela ou, sem ela, a mais nova. */
+export async function eleicaoEmTela(cargo) {
+  const [anos, { atual, arquivada }] = await Promise.all([eleicoesDe(cargo), legislaturas()]);
+  const certa = anoDaEleicao(cargo, arquivada || atual);
+  return anos.includes(certa) ? certa : anos[0];
+}
+
+// ---------- Pessoa ----------
+const SIGLAS = { "PC do B": "PCdoB", "UNIÃO": "União", REPUBLICANOS: "Republicanos", SOLIDARIEDADE: "Solidariedade", CIDADANIA: "Cidadania", AVANTE: "Avante", PATRIOTA: "Patriota", PODE: "PODE" };
+export const siglaLegivel = (s) => SIGLAS[s] || s;
+/** O TSE publica tudo em maiúsculas. */
+export const legivel = (nome) => (nome || "").toLocaleLowerCase("pt-BR")
+  .replace(/(^|[\s.'’"(-])(\p{L})/gu, (_, antes, letra) => antes + letra.toLocaleUpperCase("pt-BR"))
+  .replace(/ (D[aeo]s?|E) /g, (p) => p.toLowerCase())
+  .replace(/ (Ii|Iii|Iv|Jr)(?=$|\s)/g, (p) => (p === " Jr" ? p : p.toUpperCase()))
+  .replace(/ D(['’])/g, " d$1");
+
+const TITULOS = /^(dr|dra|prof|professor|professora|pastor|pastora|delegado|delegada|coronel|capitão|sargento|cabo|major|doutor|doutora)\.?$/i;
+/** Desenho com as iniciais no lugar da foto, que o TSE não publica junto dos resultados. */
+function iniciais(nome) {
+  const partes = nome.split(/\s+/).filter((p) => /^\p{L}/u.test(p) && !/^(d[aeo]s?|e)$/i.test(p));
+  const uteis = partes.filter((p) => !TITULOS.test(p));
+  const [um, ...resto] = uteis.length ? uteis : partes;
+  const letras = `${um?.[0] || ""}${resto.at(-1)?.[0] || ""}`.toLocaleUpperCase("pt-BR");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" fill="#EFE7D8"/><text x="60" y="62" text-anchor="middle" dominant-baseline="central" font-family="system-ui,sans-serif" font-size="40" font-weight="600" fill="#6B5222">${letras}</text></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+function pessoaDe(cargo, ano, campos, linha) {
+  const x = Object.fromEntries(campos.map((c, i) => [c, linha[i]]));
+  const nome = legivel(x.nome);
+  return {
+    id: `${x.uf}-${x.id}`, cargo, ano, tse: true, nome,
+    partido: siglaLegivel(x.partido), uf: x.uf === "BR" ? "" : x.uf, municipio: x.municipio ? legivel(x.municipio) : "",
+    m: { votos: x.votos, pct: x.pct, bens: x.bens }, turno: x.turno, vice: x.vice && [legivel(x.vice[0]), siglaLegivel(x.vice[1])], tambem: x.tambem || [],
+    // `dias` igual para todos: nenhum corte por tempo no cargo vale aqui, a fonte só conta a eleição.
+    dias: 1461, noCargo: false, etiqueta: null, semFoto: true, urlFoto: iniciais(nome),
+    href: `#/eleito/${ano}/${cargo}/${x.uf}/${x.id}`,
+  };
+}
+
+async function pessoasDo(arquivo, cargo, ano) {
+  const dado = await ler(`${ano}/${arquivo}`);
+  return dado ? dado.linhas.map((l) => pessoaDe(cargo, ano, dado.campos, l)) : [];
+}
+
+/** Uma pessoa pelo endereço; null se não existe. */
+export async function lerEleito(ano, cargo, uf, sq) {
+  if (!CARGOS_TSE[cargo]) return null;
+  return (await pessoasDo(CARGOS_TSE[cargo].porEstado ? `${cargo}-${uf}` : cargo, cargo, ano)).find((p) => p.id === `${uf}-${sq}`) || null;
+}
+
+// ---------- Cadastro ----------
+const meio = (valores) => {
+  const v = valores.filter((x) => x != null).sort((a, b) => a - b);
+  return v.length ? (v[(v.length - 1) >> 1] + v[v.length >> 1]) / 2 : null;
+};
+const nVotos = (v) => (v == null ? "—" : `${fmtInt(v)} ${v === 1 ? "voto" : "votos"}`);
+export const nBens = (v) => (v == null ? "—" : v ? fmtBRL(v) : "nenhum");
+
+function cargoTse(cargo, info) {
+  const { executivo, porEstado } = info;
+  const medidas = [
+    ["votos", "Votos que recebeu", fmtDeVotos],
+    ...(executivo ? [["pct", "Parte dos votos válidos", (v) => fmtPct(v), true]] : []),
+    ["bens", "Bens que declarou", (v) => nBens(v)],
+  ];
+  return {
+    tse: true, rota: "eleito", esfera: executivo ? "executivo" : "legislativo", lugar: porEstado ? "municipio" : "uf",
+    recursos: ["eleicao"], temAfinidade: false, temConhecidos: false,
+    ...info,
+    numeros: (m) => [["Votos", m.votos == null ? "—" : fmtInt(m.votos)], ...(executivo ? [["Votos válidos", fmtPct(m.pct)]] : []), ["Bens declarados", nBens(m.bens)]]
+      .filter(([, v]) => v !== "—"),
+    ordens: () => medidas.map(([k, rot]) => [k, rot]),
+    /** Nos cargos com gente demais para um arquivo só, sem `uf` vem o recorte dos jogos. */
+    async lerLista(n, uf) {
+      const { atual, arquivada } = await legislaturas();
+      const ano = anoDaEleicao(cargo, n || arquivada || atual);
+      if (!(await eleicoesDe(cargo)).includes(ano)) return [];
+      return pessoasDo(porEstado ? `${cargo}-${uf || "jogos"}` : cargo, cargo, ano);
+    },
+    async lerPerfil(id, n) {
+      const [uf, sq] = id.split("-");
+      return lerEleito(anoDaEleicao(cargo, n), cargo, uf, sq);
+    },
+    async lerComum(n, uf) {
+      const lista = await this.lerLista(n, uf);
+      return Object.fromEntries(medidas.map(([k]) => [k, lista.length > 2 ? meio(lista.map((p) => p.m[k])) : null]));
+    },
+    medidasComparar: (lados) => medidas.map(([k, rot, fmt, pct]) => [rot, fmt, pct, lados.map((l) => l.d.m[k]), lados.map((l) => l.comum[k])]),
+    medidasJogos: (ano) => [
+      { k: "votos", rot: "Votos", quem: "recebeu mais votos", dif: porEstado ? 200 : 20000, txt: (p) => nVotos(p.m.votos),
+        tema: { id: `votos-${cargo}`, rot: "Votos", titulo: "Quantos votos cada um recebeu?", sub: `Votos na eleição de ${ano}. Estados e cidades maiores têm mais eleitores.` } },
+      executivo && { k: "pct", rot: "Parte dos votos válidos", quem: "venceu com a maior parte dos votos válidos", dif: 2, txt: (p) => fmtPct(p.m.pct),
+        tema: { id: `pct-${cargo}`, rot: "Parte dos votos", titulo: "Com que parte dos votos cada um venceu?", sub: `De cada 100 votos válidos no turno que decidiu a eleição de ${ano}.` } },
+      { k: "bens", rot: "Bens declarados", quem: "declarou mais bens à Justiça Eleitoral", dif: 50000, txt: (p) => nBens(p.m.bens),
+        tema: { id: `bens-${cargo}`, rot: "Bens declarados", titulo: "Quanto cada um declarou em bens?", sub: `Valor que a própria pessoa informou à Justiça Eleitoral em ${ano}.` } },
+    ].filter(Boolean),
+  };
+}
+function fmtDeVotos(v) {
+  return fmtInt(v);
+}
+
+export const CARGOS_TSE = {
+  presidente: cargoTse("presidente", {
+    um: "presidente", varios: "presidentes", titulo: "Presidente", casa: "Presidência", executivo: true, semJogos: true,
+    explica: "Chefia o governo do país por quatro anos: propõe o orçamento, sanciona ou veta leis e escolhe os ministros.",
+  }),
+  governador: cargoTse("governador", {
+    um: "governador", varios: "governadores", titulo: "Governadores", casa: "Governo do estado", executivo: true,
+    explica: "Chefia o governo do estado por quatro anos: polícia, ensino médio, hospitais estaduais e estradas.",
+  }),
+  estadual: cargoTse("estadual", {
+    um: "deputado estadual", varios: "deputados estaduais", titulo: "Deputados estaduais", casa: "Assembleia", porEstado: true,
+    explica: "Votam as leis do estado e fiscalizam o governador, por quatro anos. No Distrito Federal são os deputados distritais.",
+  }),
+  prefeito: cargoTse("prefeito", {
+    um: "prefeito", varios: "prefeitos", titulo: "Prefeitos", casa: "Prefeitura", executivo: true, porEstado: true, recorte: "Só capitais.",
+    explica: "Chefia o governo da cidade por quatro anos: creches, postos de saúde, ônibus, lixo e ruas.",
+  }),
+  vereador: cargoTse("vereador", {
+    um: "vereador", varios: "vereadores", titulo: "Vereadores", casa: "Câmara Municipal", porEstado: true,
+    explica: "Votam as leis da cidade e fiscalizam o prefeito, por quatro anos.",
+  }),
+};
+export const ehTse = (cargo) => Boolean(CARGOS_TSE[cargo]);
+
+/** "eleição de 2022" nos cargos do TSE, "2023 a 2027" nos do Congresso. */
+export const nomePeriodo = (cargo, n) => (ehTse(cargo) ? `eleição de ${anoDaEleicao(cargo, n)}` : periodoPorExtenso(n));
+/** Períodos com dados possíveis do cargo, do mais novo ao mais antigo. */
+export async function periodosDe(cargo) {
+  if (ehTse(cargo)) return eleicoesDe(cargo);
+  const { atual, anteriores } = await legislaturas();
+  return [atual, ...[...anteriores].sort((a, b) => b - a)];
+}
+/** Cargos do cadastro que têm dados hoje. */
+export async function cargosComDados(todos) {
+  const tem = await Promise.all(todos.map(async (c) => !ehTse(c) || (await eleicoesDe(c)).length > 0));
+  return todos.filter((_, i) => tem[i]);
+}

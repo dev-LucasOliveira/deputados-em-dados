@@ -53,9 +53,8 @@ def median(xs):
     return round(statistics.median(xs), 2) if xs else None
 
 
-# Mandatos antes deste ficam em data/{n}/, mas fora do seletor: a Câmara não publica votos ou gastos de
-# parte deles, e a tela ainda mostraria zero onde o certo é dizer que a fonte não tem o dado.
-PRIMEIRO_NO_SITE = 54
+# Mandatos antes deste ficam em data/{n}/, mas fora do seletor até conferirmos cada um na tela.
+PRIMEIRO_NO_SITE = 53
 
 
 def guardados():

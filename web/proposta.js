@@ -3,6 +3,7 @@ import {
   aviso, carregarDeputados, diaLegivel, get, h, linhaMeuVoto, linhaPasso, linkFora, linkOficial, listaVotos, placar, seletorDeputado,
 } from "./pautas.js";
 import { citacao, classificar, norm, tituloSimples } from "./pautas-regras.js";
+import { getJSON } from "./cargos.js";
 import { icone } from "./icones.js";
 import { andamento, marcos, TIPOS_EXPLICADOS } from "./proposta-regras.js";
 
@@ -200,6 +201,16 @@ function compartilhar(id, titulo) {
   return botao;
 }
 
+/** Votações abertas da mesma proposta no Plenário do Senado, achadas pelo número; null se não houver no mandato em tela. */
+async function noSenado(codigo) {
+  const itens = (await getJSON("data/senado/votacoes.json").catch(() => [])).filter((v) => v.id === codigo).sort((a, b) => b.data.localeCompare(a.data));
+  if (!itens.length) return null;
+  return secao("Como foi no Senado",
+    h("ol", { class: "pt-passos" }, ...itens.slice(0, 5).map((v) => linhaPasso(dataCurta(v.data),
+      `${v.aprovada == null ? "Votação" : v.aprovada ? "Aprovado" : "Rejeitado"}: ${v.placar[0]} Sim e ${v.placar[1]} Não. ${v.o_que}`))),
+    linkFora(itens[0].url, "Ver no site do Senado"));
+}
+
 export async function paginaProposta(id) {
   const pagina = h("section", { class: "container section-pad pt" });
   const voltar = h("p", { class: "voltar" }, h("a", { class: "link", href: "#/pautas" }, icone("voltar", 16), "Todas as pautas"));
@@ -233,6 +244,7 @@ export async function paginaProposta(id) {
     });
     const principal = prop.uriPropPrincipal?.match(/\/(\d+)$/)?.[1];
 
+    const senado = await noSenado(codigo);
     const voto = secaoAssincrona("Como votaram", () => votacoes(prop));
     const quem = secaoAssincrona("Quem está por trás", () => pessoas(prop, autores));
     const historia = secaoAssincrona("O que já aconteceu", async () => {
@@ -262,6 +274,7 @@ export async function paginaProposta(id) {
         situacao ? h("p", { class: "pt-nota" }, `Situação oficial: ${situacao}`) : null
       ),
       voto.el,
+      senado,
       quem.el,
       historia.el,
       secao(
