@@ -34,8 +34,9 @@ def apurada(ano):
     return HOJE >= date(ano, 11, 5)
 
 
-GERAIS = [a for a in range(2010, HOJE.year + 1, 4) if apurada(a)]
-MUNICIPAIS = [a for a in range(2020, HOJE.year + 1, 4) if apurada(a)]
+# Antes de 2006 o TSE não publica as fotos nem os bens de quem se candidatou.
+GERAIS = [a for a in range(2006, HOJE.year + 1, 4) if apurada(a)]
+MUNICIPAIS = [a for a in range(2008, HOJE.year + 1, 4) if apurada(a)]
 
 
 def baixar(pasta, nome):
@@ -43,16 +44,26 @@ def baixar(pasta, nome):
     if destino.exists():
         return destino
     parcial = destino.with_suffix(".part")
-    for tentativa in range(5):
+    for tentativa in range(8):
         try:
-            with urllib.request.urlopen(f"{CDN}/{pasta}/{nome}.zip", timeout=180) as r, open(parcial, "wb") as f:
-                shutil.copyfileobj(r, f, 1 << 20)
+            tem = parcial.stat().st_size if parcial.exists() else 0
+            pedido = urllib.request.Request(f"{CDN}/{pasta}/{nome}.zip", headers={"Range": f"bytes={tem}-"} if tem else {})
+            with urllib.request.urlopen(pedido, timeout=60) as r, open(parcial, "ab" if r.status == 206 else "wb") as f:
+                inicio, lidos = time.monotonic(), 0
+                while bloco := r.read(1 << 18):
+                    f.write(bloco)
+                    lidos += len(bloco)
+                    # O TSE às vezes entrega a conta-gotas, por quase uma hora: outra conexão continua de onde parou.
+                    if (passou := time.monotonic() - inicio) > 45 and lidos / passou < 400_000:
+                        raise TimeoutError("download lento demais")
             zipfile.ZipFile(parcial).namelist()  # download cortado não abre
             parcial.rename(destino)
             return destino
         except Exception as e:
             erro = e
-            time.sleep(10 * (tentativa + 1))
+            if isinstance(e, zipfile.BadZipFile) or getattr(e, "code", 0) == 416:
+                parcial.unlink(missing_ok=True)
+            time.sleep(5 * (tentativa + 1))
     raise RuntimeError(f"TSE falhou em {nome}: {erro}")
 
 
@@ -68,6 +79,15 @@ def linhas(arquivo, colunas, comeco=""):
             onde = [topo.index(c) if c in topo else None for c in colunas]
             for r in leitor:
                 yield [r[i] if i is not None else "" for i in onde]
+
+
+def chave(ano, uf, sq):
+    """Até 2008 o número da candidatura recomeça em cada estado; sozinho, juntaria pessoas diferentes."""
+    return f"{uf}-{sq}" if ano < 2010 else sq
+
+
+def numero(k):
+    return int(k.split("-")[-1])
 
 
 def ordinaria(tipo):
@@ -164,16 +184,31 @@ COLS = ["NM_TIPO_ELEICAO", "NR_TURNO", "SG_UF", "SG_UE", "NM_UE", "DS_CARGO", "S
         "NM_URNA_CANDIDATO", "SG_PARTIDO", "DT_NASCIMENTO", "NR_CPF_CANDIDATO", "DS_SIT_TOT_TURNO"]
 
 
+def presidente_de_2006(arquivo):
+    """Neste ano o cadastro não diz quem venceu para presidente: vale o mais votado do último turno."""
+    votos = Counter()
+    for turno, cargo, sq, n in linhas(arquivo, ["NR_TURNO", "DS_CARGO", "SQ_CANDIDATO", "QT_VOTOS_NOMINAIS"]):
+        if cargo == "Presidente":
+            votos[turno, sq] += int(n)
+    return max(votos, key=lambda k: (k[0], votos[k]))
+
+
 def candidatos(ano, nomes):
     """Eleitos e, nas eleições gerais, também as candidaturas de quem passou pelo Congresso."""
     eleitos, vices, outros, congressistas = [], {}, [], set()
     arquivo = baixar("consulta_cand", f"consulta_cand_{ano}")
     todos = [dict(zip(COLS, r)) for r in linhas(arquivo, COLS) if ordinaria(r[0])]
+    if ano == 2006:
+        turno, sq = presidente_de_2006(baixar("votacao_candidato_munzona", f"votacao_candidato_munzona_{ano}"))
+        for r in todos:
+            if r["DS_CARGO"] == "PRESIDENTE" and r["SQ_CANDIDATO"] == sq:
+                r["DS_SIT_TOT_TURNO"], r["NR_TURNO"] = "ELEITO", turno
     for r in todos:
         r["cargo"], r["ano"] = norm(r["DS_CARGO"]), ano
+        r["SQ_CANDIDATO"] = chave(ano, r["SG_UF"], r["SQ_CANDIDATO"])
         r["chaves"] = chaves(r["NR_CPF_CANDIDATO"], r["NM_CANDIDATO"], r["DT_NASCIMENTO"])
-        # Em 2010 o vice da chapa vem sem resultado ("#NULO"); nos outros anos, isso é candidatura trocada.
-        if r["cargo"].startswith("VICE-") and r["DS_SIT_TOT_TURNO"].startswith("#") == (ano == 2010):
+        # Até 2010 o vice da chapa vem sem resultado ("#NULO"); depois, isso é candidatura trocada.
+        if r["cargo"].startswith("VICE-") and r["DS_SIT_TOT_TURNO"].startswith("#") == (ano <= 2010):
             vices[r["cargo"][5:], r["SG_UE"], r["NR_CANDIDATO"], r["NR_TURNO"]] = [r["NM_URNA_CANDIDATO"], r["SG_PARTIDO"]]
         if r["cargo"] in CARGOS and venceu(r["DS_SIT_TOT_TURNO"]):
             eleitos.append(r)
@@ -193,7 +228,8 @@ def candidatos(ano, nomes):
 
 def bens(ano, sqs):
     total = Counter()
-    for sq, v in linhas(baixar("bem_candidato", f"bem_candidato_{ano}"), ["SQ_CANDIDATO", "VR_BEM_CANDIDATO"]):
+    for uf, sq, v in linhas(baixar("bem_candidato", f"bem_candidato_{ano}"), ["SG_UF", "SQ_CANDIDATO", "VR_BEM_CANDIDATO"]):
+        sq = chave(ano, uf, sq)
         if sq in sqs:
             total[sq] += valor(v)
     return total
@@ -208,6 +244,7 @@ def votacao(ano, sqs, com_cidades):
     for sq, turno, cargo, ue, uf, municipio, tipo, v, nominais in linhas(arquivo, cols):
         if cargo not in executivo:
             executivo[cargo] = CARGOS.get(norm(cargo)) in EXECUTIVO
+        sq = chave(ano, "BR" if cargo.upper() == "PRESIDENTE" else uf, sq)
         if not (executivo[cargo] or sq in sqs):
             continue
         n = int(v or nominais or 0)
@@ -293,8 +330,8 @@ def main():
             pessoas.unir(r["chaves"])
         por_ano[ano] = eleitos, vices, outros
     dono = defaultdict(list)  # pessoa -> suas passagens pelo Congresso
-    for ref, chave in quem.items():
-        dono[pessoas.raiz(chave)].append(ref)
+    for ref, identidade in quem.items():
+        dono[pessoas.raiz(identidade)].append(ref)
 
     # Só as candidaturas de senadores vão para senado/tse.json; as dos deputados já estão em tse.json.
     senador_de = {}
@@ -305,7 +342,7 @@ def main():
         if ano in GERAIS:
             for r in linhas(PASTA / f"consulta_cand_{ano}.zip", COLS):
                 if norm(r[5]) == "SENADOR":
-                    titulares[r[3], r[7]] = r[6]
+                    titulares[r[3], r[7]] = chave(ano, r[2], r[6])
         senador_de[ano] = outros, titulares
         tarefas.append((ano, eleitos, outros, titulares, com_votos))
     with ProcessPoolExecutor(4) as ex:
@@ -316,12 +353,12 @@ def main():
     for ano in sorted(por_ano, reverse=True):
         for r in por_ano[ano][0]:
             cidade = r["NM_UE"] if CARGOS[r["cargo"]] in ("prefeito", "vereador") else ""
-            lugares[pessoas.raiz(r["chaves"][0])].append([ano, CARGOS[r["cargo"]], r["SG_UE"] if r["cargo"] == "PRESIDENTE" else r["SG_UF"], r["SQ_CANDIDATO"], cidade])
+            lugares[pessoas.raiz(r["chaves"][0])].append([ano, CARGOS[r["cargo"]], r["SG_UE"] if r["cargo"] == "PRESIDENTE" else r["SG_UF"], str(numero(r["SQ_CANDIDATO"])), cidade])
     no_congresso = lambda p: [[*x.split("/"), refs[x]] for x in sorted(dono.get(p, []))]
 
     if com_votos and OUT.exists():
         for velho in OUT.iterdir():
-            if velho.is_dir() and velho.name != "fotos":  # as fotos são de fotos.py e não mudam
+            if velho.is_dir() and velho.name not in ("fotos", "posicoes"):  # são de fotos.py e posicoes.py
                 shutil.rmtree(velho)
     totais, jogos = defaultdict(dict), defaultdict(lambda: defaultdict(list))
     for ano, (eleitos, vices, _) in por_ano.items():
@@ -335,10 +372,10 @@ def main():
             p = pessoas.raiz(r["chaves"][0])
             v = votos.get((sq, turnos.get(sq, turno)))
             total = validos.get((r["cargo"], r["SG_UE"], turno))
-            linha = [int(sq), r["NM_URNA_CANDIDATO"], r["SG_PARTIDO"], r["SG_UF"], r["NM_UE"] if cargo in ("prefeito", "vereador") else None,
+            linha = [numero(sq), r["NM_URNA_CANDIDATO"], r["SG_PARTIDO"], r["SG_UF"], r["NM_UE"] if cargo in ("prefeito", "vereador") else None,
                      v, round(100 * v / total, 1) if v and total else None, int(turno), round(b.get(sq, 0)),
-                     vices.get((r["cargo"], r["SG_UE"], r["NR_CANDIDATO"], turno)),
-                     (no_congresso(p) + [x for x in lugares[p] if x[3] != sq or x[0] != ano]) or None]
+                     vices.get((r["cargo"], r["SG_UE"], r["NR_CANDIDATO"], turno)) or vices.get((r["cargo"], r["SG_UE"], r["NR_CANDIDATO"], "1")),
+                     (no_congresso(p) + [x for x in lugares[p] if x[:4] != [ano, cargo, r["SG_UE"] if cargo == "presidente" else r["SG_UF"], str(numero(sq))]]) or None]
             grupos[cargo, r["SG_UF"] if cargo in POR_ESTADO else None].append(linha)
         for (cargo, uf), itens in grupos.items():
             itens.sort(key=lambda x: (x[4] or "", -(x[5] or 0), x[1]))

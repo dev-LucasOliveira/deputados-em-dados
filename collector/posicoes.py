@@ -6,12 +6,12 @@ Grava web/data/eleitos/posicoes/{ano}/{uf}.json: {número: [posição, tamanho]}
 porque o TSE refaz os pacotes. Pacote que falhar mantém o índice anterior; índice velho nunca troca a foto, porque
 api/foto.mjs confere o número da pessoa no nome do arquivo.
 """
-import io, json, re, sys, zipfile
+import io, json, sys, zipfile
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
 from eleitos import OUT, gravar
-from fotos import PEQUENAS, URL, Remoto
+from fotos import PEQUENAS, URL, Remoto, numero_da_foto
 
 
 def do_pacote(tarefa):
@@ -20,9 +20,9 @@ def do_pacote(tarefa):
         z = zipfile.ZipFile(io.BufferedReader(Remoto(URL.format(ano, uf)), 1 << 20))
         achadas = {}
         for i in z.infolist():
-            achado = re.search(r"(\d{6,})_div\.jpe?g$", i.filename, re.I)
-            if achado and int(achado[1]) in numeros and i.compress_type == zipfile.ZIP_STORED:
-                achadas[str(int(achado[1]))] = [i.header_offset, i.file_size]
+            num = numero_da_foto(i.filename)
+            if num in numeros and i.compress_type == zipfile.ZIP_STORED:
+                achadas[str(num)] = [i.header_offset, i.file_size]
         if not achadas:
             raise RuntimeError("nenhuma foto no pacote")
     except Exception as e:

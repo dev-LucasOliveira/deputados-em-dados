@@ -7,7 +7,7 @@ export async function GET(request) {
   const q = new URL(request.url).searchParams;
   const uf = q.get("uf") || "";
   const [ano, n, p, t] = ["ano", "n", "p", "t"].map((c) => (/^\d{1,13}$/.test(q.get(c) || "") ? Number(q.get(c)) : NaN));
-  if (!/^[A-Z]{2}$/.test(uf) || !(ano >= 2020 && ano <= 2100) || !(n > 0) || !(p >= 0) || !(t > 0 && t < 3e6)) return semFoto(400, "public, s-maxage=86400");
+  if (!/^[A-Z]{2}$/.test(uf) || !(ano >= 2006 && ano <= 2100) || !(n > 0) || !(p >= 0) || !(t > 0 && t < 3e6)) return semFoto(400, "public, s-maxage=86400");
 
   let dado;
   try {
@@ -24,10 +24,10 @@ export async function GET(request) {
   const nada = () => semFoto(404, "public, s-maxage=3600");
   if (dado.length < 30 || dado.readUInt32LE(0) !== 0x04034b50) return nada();
   const fimDoNome = 30 + dado.readUInt16LE(26);
-  const numero = /(\d{6,})_div\.jpe?g$/i.exec(dado.toString("latin1", 30, fimDoNome))?.[1];
+  const numero = /(?:^|\/)F?([A-Z]{2})(\d+)_div\.(?:jpe?g|png)$/i.exec(dado.toString("latin1", 30, fimDoNome)); // até 2008 o nome diz .png, mas é JPEG
   const comeco = fimDoNome + dado.readUInt16LE(28);
   const foto = dado.subarray(comeco, comeco + t);
-  if (Number(numero) !== n || foto.length !== t || foto.readUInt16BE(0) !== 0xffd8) return nada();
+  if (numero?.[1] !== uf || Number(numero[2]) !== n || foto.length !== t || foto.readUInt16BE(0) !== 0xffd8) return nada();
   return new Response(foto, { headers: {
     "Content-Type": "image/jpeg", "X-Content-Type-Options": "nosniff",
     "Cache-Control": "public, max-age=604800, s-maxage=31536000",

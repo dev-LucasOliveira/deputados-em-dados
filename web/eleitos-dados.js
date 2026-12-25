@@ -67,7 +67,7 @@ export function iniciais(nome) {
 
 /** Endereço da foto: a guardada no site ou, para prefeito e vereador, a que api/foto.mjs tira do pacote do TSE. */
 function enderecoDaFoto(x, ano, posicoes) {
-  if (x.foto) return `data/eleitos/fotos/${ano}/${x.id}.webp`;
+  if (x.foto) return `data/eleitos/fotos/${ano}/${ano < 2010 ? `${x.uf}-` : ""}${x.id}.webp`; // até 2008 o número se repete entre estados
   const [p, t] = posicoes?.[x.id] || [];
   return t ? `/api/foto?${new URLSearchParams({ ano, uf: x.uf, n: x.id, p, t })}` : null;
 }
