@@ -1,0 +1,113 @@
+"""Fotos oficiais de candidatura (TSE) de presidentes, governadores, deputados estaduais e prefeitos de capitais.
+
+Roda depois do eleitos.py. Os pacotes de fotos têm até 2 GB por estado: aqui só são baixados os pedaços
+com as fotos de quem venceu. Grava web/data/eleitos/fotos/{ano}/{número}.webp e a coluna `foto` nas listas.
+Precisa do Pillow, para reduzir o arquivo. Sem lista nova, sai sem baixar nada. Foto que faltar não para nada: a tela mostra as iniciais.
+"""
+import io, json, re, sys, urllib.request, zipfile
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
+
+from PIL import Image
+
+from eleitos import CAPITAIS, OUT, gravar
+from tse import norm
+
+URL = "https://cdn.tse.jus.br/estatistica/sead/eleicoes/eleicoes{0}/fotos/foto_cand{0}_{1}_div.zip"
+DESDE = {"presidente": 0, "governador": 0, "estadual": 2018, "prefeito": 2020}  # as mais antigas são miniaturas
+
+
+class Remoto(io.RawIOBase):
+    """Arquivo na internet lido aos pedaços, para abrir um zip sem baixar tudo."""
+    def __init__(self, url):
+        self.url, self.pos = url, 0
+        with urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=60) as r:
+            self.tamanho = int(r.headers["Content-Length"])
+
+    def readable(self):
+        return True
+
+    def seekable(self):
+        return True
+
+    def tell(self):
+        return self.pos
+
+    def seek(self, p, de=0):
+        self.pos = p + (0, self.pos, self.tamanho)[de]
+        return self.pos
+
+    def readinto(self, b):
+        n = min(len(b), self.tamanho - self.pos)
+        if n <= 0:
+            return 0
+        pedido = urllib.request.Request(self.url, headers={"Range": f"bytes={self.pos}-{self.pos + n - 1}"})
+        for tentativa in range(4):
+            try:
+                with urllib.request.urlopen(pedido, timeout=60) as r:
+                    if r.status != 206:
+                        raise RuntimeError("o TSE não aceitou o pedido de um pedaço")
+                    dado = r.read()
+                break
+            except OSError:
+                if tentativa == 3:
+                    raise
+        b[:len(dado)] = dado
+        self.pos += len(dado)
+        return len(dado)
+
+
+def do_estado(tarefa):
+    (ano, uf), numeros = tarefa
+    feitas = set()
+    try:
+        z = zipfile.ZipFile(io.BufferedReader(Remoto(URL.format(ano, uf)), 1 << 16))
+        for nome in z.namelist():
+            achado = re.search(r"(\d{6,})_div\.jpe?g$", nome, re.I)
+            if not achado or int(achado[1]) not in numeros:
+                continue
+            try:
+                foto = Image.open(io.BytesIO(z.read(nome))).convert("RGB")
+                foto.thumbnail((322, 450))
+                destino = OUT / "fotos" / str(ano) / f"{int(achado[1])}.webp"
+                destino.parent.mkdir(parents=True, exist_ok=True)
+                foto.save(destino, "WEBP", quality=82)
+                feitas.add(int(achado[1]))
+            except Exception as e:
+                print(f"foto {nome}: {type(e).__name__}", flush=True)
+    except Exception as e:
+        print(f"fotos {ano} {uf}: {type(e).__name__}: {e}", flush=True)
+    print(f"fotos {ano} {uf}: {len(feitas)} de {len(numeros)}", flush=True)
+    return ano, feitas
+
+
+def main():
+    so = set(sys.argv[1:])  # `fotos.py governador presidente` limita os cargos
+    listas, pedidos = [], defaultdict(set)
+    com_foto = defaultdict(set)
+    for f in OUT.glob("fotos/*/*.webp"):
+        com_foto[int(f.parent.name)].add(int(f.stem))
+    for arq in sorted(OUT.glob("*/*.json")):
+        ano, cargo = int(arq.parent.name), arq.stem.split("-")[0]
+        if ano < DESDE.get(cargo, 9999) or so and cargo not in so:
+            continue
+        dado = json.loads(arq.read_text())
+        if "foto" in dado["campos"]:
+            continue
+        col = {c: i for i, c in enumerate(dado["campos"])}
+        listas.append((arq, ano, dado, col))
+        for x in dado["linhas"]:
+            uf = x[col["uf"]]
+            if x[col["id"]] not in com_foto[ano] and (cargo != "prefeito" or norm(x[col["municipio"]]) == CAPITAIS.get(uf)):
+                pedidos[ano, uf].add(x[col["id"]])
+    with ThreadPoolExecutor(12) as ex:
+        for ano, feitas in ex.map(do_estado, pedidos.items()):
+            com_foto[ano] |= feitas
+    for arq, ano, dado, col in listas:
+        dado["campos"].append("foto")
+        dado["linhas"] = [x + [1 if x[col["id"]] in com_foto[ano] else 0] for x in dado["linhas"]]
+        gravar(arq, dado)
+
+
+if __name__ == "__main__":
+    main()

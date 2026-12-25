@@ -82,13 +82,13 @@ def venceu(resultado):
 # ---------- Congresso: a quem ligar ----------
 def ler(url):
     req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "quadro-politico/1.0"})
-    for tentativa in range(5):
+    for tentativa in range(12):  # a Câmara às vezes passa minutos sem responder ao GitHub
         try:
-            with urllib.request.urlopen(req, timeout=120) as r:
+            with urllib.request.urlopen(req, timeout=60) as r:
                 return json.load(r)
         except Exception as e:
             erro = e
-            time.sleep(3 * (tentativa + 1))
+            time.sleep(min(5 * (tentativa + 1), 45))
     raise RuntimeError(f"falhou {url}: {erro}")
 
 
@@ -310,7 +310,9 @@ def main():
     no_congresso = lambda p: [[*x.split("/"), refs[x]] for x in sorted(dono.get(p, []))]
 
     if com_votos and OUT.exists():
-        shutil.rmtree(OUT)
+        for velho in OUT.iterdir():
+            if velho.is_dir() and velho.name != "fotos":  # as fotos são de fotos.py e não mudam
+                shutil.rmtree(velho)
     totais, jogos = defaultdict(dict), defaultdict(lambda: defaultdict(list))
     for ano, (eleitos, vices, _) in por_ano.items():
         _, b, votos, validos, _, _ = prontos[ano]
