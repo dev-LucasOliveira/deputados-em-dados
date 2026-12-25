@@ -32,10 +32,14 @@ export async function eleicoesDe(cargo) {
   return Object.entries(meta?.cargos?.[cargo] || {}).filter(([, total]) => total > 0).map(([ano]) => Number(ano)).sort((a, b) => b - a);
 }
 
-/** A eleição que combina com o mandato em tela ou, sem ela, a mais nova. */
+const POSSE = { presidente: "01-05", governador: "01-06", estadual: "02-01", prefeito: "01-01", vereador: "01-01" };
+/** O mandato dessa eleição já começou? Entre a eleição e a posse, quem está no cargo é o eleito de antes. */
+export const jaComecou = (cargo, ano) => new Date() >= new Date(`${ano + 1}-${POSSE[cargo]}T00:00:00`);
+
+/** Num mandato guardado, a eleição que combina com ele; hoje, a última cujo mandato já começou. */
 export async function eleicaoEmTela(cargo) {
-  const [anos, { atual, arquivada }] = await Promise.all([eleicoesDe(cargo), legislaturas()]);
-  const certa = anoDaEleicao(cargo, arquivada || atual);
+  const [anos, { arquivada }] = await Promise.all([eleicoesDe(cargo), legislaturas()]);
+  const certa = arquivada ? anoDaEleicao(cargo, arquivada) : anos.find((a) => jaComecou(cargo, a));
   return anos.includes(certa) ? certa : anos[0];
 }
 
@@ -109,8 +113,8 @@ function cargoTse(cargo, info) {
     ordens: () => medidas.map(([k, rot]) => [k, rot]),
     /** Nos cargos com gente demais para um arquivo só, sem `uf` vem o recorte dos jogos. */
     async lerLista(n, uf) {
-      const { atual, arquivada } = await legislaturas();
-      const ano = anoDaEleicao(cargo, n || arquivada || atual);
+      const { arquivada } = await legislaturas();
+      const ano = n || arquivada ? anoDaEleicao(cargo, n || arquivada) : await eleicaoEmTela(cargo);
       if (!(await eleicoesDe(cargo)).includes(ano)) return [];
       return pessoasDo(porEstado ? `${cargo}-${uf || "jogos"}` : cargo, cargo, ano);
     },
