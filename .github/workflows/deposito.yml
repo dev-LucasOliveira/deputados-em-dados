@@ -1,0 +1,35 @@
+name: Guardar as fotos no depósito
+
+# Fotos de prefeitos e vereadores, do TSE para o Cloudflare R2. Só envia as que faltam; não grava nada no repositório.
+on:
+  push:
+    branches: [main]
+    paths: [collector/deposito.py, .github/workflows/deposito.yml]
+  workflow_run:
+    workflows: [Trazer os eleitos do TSE, Atualizar dados do site]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deposito
+
+jobs:
+  fotos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet pillow boto3
+      - run: python3 collector/deposito.py
+        env:
+          R2_ID: ${{ secrets.R2_ID }}
+          R2_CHAVE: ${{ secrets.R2_CHAVE }}
