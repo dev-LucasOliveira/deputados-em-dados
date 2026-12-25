@@ -5,7 +5,7 @@ import { CARGOS } from "./cargos.js";
 import { compararMandatos, enderecoDe, legislaturas, mandatoAcabou, outrosMandatos, periodoDe } from "./legislatura.js";
 import { blocoEleicoesSenador, blocoLigacoes } from "./eleitos.js";
 import { lerLigacoes } from "./eleitos-dados.js";
-import { avisoSituacao, partidoDe, voltarAoEstado } from "./politicos.js";
+import { avisoSituacao, numerosDe, partidoDe, voltarAoEstado } from "./politicos.js";
 import { tituloSimples } from "./pautas-regras.js";
 import {
   barras, blocoContato, blocoPergunta, criarTabela, dadoNaoPublicado, de100, faixa, fmtBRL, fmtData, fmtInt, fmtPct0, getJSON, imgDeputado,
@@ -260,6 +260,7 @@ export async function paginaSenador(id) {
           h("p", { class: "perfil-partido" }, `Senado Federal, ${partidoDe(s)}, ${s.uf}`),
           h("p", { class: "quiz-meta", style: "margin:0.35rem 0 0;" },
             s.suplente ? `Vaga de ${s.suplente_de}, mandato de ${anos}.` : `Mandato de ${anos}.`))),
+      numerosDe({ ...s, cargo: "senador" }, "numeros-topo"),
       avisoSituacao({ ...s, cargo: "senador", noCargo: s.no_cargo }, { encerrado, comPerfil }),
       h("div", { class: "perfil-acoes" },
         h("a", { class: "btn-dark btn-sm", href: `#/comparar?cargo=senador&a=${id}` }, "Comparar com outro"),

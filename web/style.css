@@ -3342,3 +3342,122 @@ a.pt-linha:hover { background: var(--bg-suave); }
 @media (min-width: 768px) { .comp-barra { inset-block-end: 0; } }
 .lead-copy + .pt-filtros { margin-block-start: 1.25rem; }
 @media (min-width: 640px) { .comp-barra-item { flex: 0 1 auto; max-inline-size: 18rem; } }
+
+/* ---------- Topo das listas e do estado ---------- */
+.pagina-lista { padding-block-end: clamp(2.5rem, 5vw, 4rem); }
+.pagina-topo { --ink-soft: #3D3D3A; padding-block: clamp(1.5rem, 4vw, 2.75rem) 1.25rem; background: var(--areia); border-image: conic-gradient(var(--areia) 0 0) fill 0 / 0 / 0 100vw; }
+.pagina-topo .titulo-lg { font-size: clamp(2rem, 5vw, 3.25rem); }
+.pagina-topo .lead-copy { margin-block-start: 0.5rem; }
+.pagina-topo .pt-chip:not([aria-pressed="true"]) { background: #fff; }
+.lista-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1.25rem; margin-block-end: 1rem; }
+.lista-linha .lista-status { margin: 0; }
+.lista-linha > * { margin-block: 0; }
+@media (max-width: 767px) {
+  .pagina-topo .pt-filtros { flex-wrap: nowrap; margin-inline: -1rem; padding-inline: 1rem; overflow-x: auto; max-inline-size: 100vw; scrollbar-width: none; }
+  .pagina-topo .pt-chip { flex: none; }
+}
+
+/* Filtros em uma linha, presos embaixo do cabeçalho enquanto a lista rola. */
+.filter-bar { margin-block: 0 0.75rem; padding: 0.75rem 0; background: var(--bg); border-radius: 0; }
+.filter-field { gap: 0.2rem; }
+.filter-field :is(input[type="search"], input[type="text"], select) { min-block-size: var(--target-size); }
+@media (min-width: 640px) {
+  .filter-bar { align-items: end; margin-block: 0 1rem; padding-block: 0.9rem; }
+  .filter-field { flex-basis: 150px; }
+  .filter-check { white-space: nowrap; }
+}
+@media (min-width: 960px) {
+  .pagina-lista > .filter-bar { position: sticky; inset-block-start: var(--header-h); z-index: 20; flex-wrap: nowrap; box-shadow: 0 1px 0 var(--line); }
+  .pagina-lista > .filter-bar > .filter-field { flex: 0 1 220px; }
+  .pagina-lista .filter-mais { flex: 1 1 0; }
+  .pagina-lista .filter-mais-campos { flex-wrap: nowrap; }
+}
+
+/* ---------- Cartões: foto recortada na areia, barras e formatos ---------- */
+.dep-photo-frame, .profile-portrait, .rosto { background: linear-gradient(#F6F0E4, var(--areia)); }
+:is(.dep-photo-frame, .profile-portrait, .rosto) img { mix-blend-mode: multiply; transition: scale 0.45s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.dep-item:hover { transform: translateY(-4px); }
+:is(.dep-item, .dep-grid-4 > .dep-card):hover .dep-photo-frame img { scale: 1.05; }
+.dep-item > .dep-card:hover { box-shadow: none; }
+.dep-card-metrics .tem-barra { flex-wrap: wrap; row-gap: 0.3rem; }
+.tem-barra::after { content: ""; flex: 0 0 100%; block-size: 4px; border-radius: 4px; background: linear-gradient(var(--dourado) 0 0) no-repeat 0 / var(--p) 100%, var(--trilho); transition: background-size 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) 0.15s; }
+.tem-barra.espera::after { background-size: 0 100%, auto; }
+
+/* Lista em que quase ninguém tem foto: linhas curtas, com o monograma pequeno. */
+.dep-grid-4.compacta .dep-card { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 0 0.9rem; padding: 0.9rem 1rem; }
+.dep-grid-4.compacta .dep-photo-frame { grid-row: 1 / span 2; align-self: center; inline-size: 56px; min-block-size: 0; aspect-ratio: 1; border-radius: 50%; }
+.dep-grid-4.compacta .dep-card > :not(.dep-photo-frame) { margin-inline: 0; }
+.dep-grid-4.compacta .dep-card-name { padding: 0; font-size: 1.05rem; }
+.dep-grid-4.compacta .dep-card-party { margin-block-end: 0; }
+.dep-grid-4.compacta .etiqueta, .dep-grid-4.compacta .dep-card-metrics { grid-column: 1 / -1; }
+.dep-grid-4.compacta .dep-card-metrics { margin-block-start: 0.7rem; padding-block: 0.4rem 0; border-block-start: 1px solid var(--line); }
+
+/* Até três pessoas: cartão deitado, com a foto grande ao lado. */
+@media (min-width: 640px) {
+  .dep-grid-4.compacta { grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); }
+  .dep-grid-4.deitada { grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); }
+  .dep-grid-4.deitada .dep-item { max-inline-size: 34rem; }
+  .dep-grid-4.deitada .dep-card { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 0 1.25rem; padding-inline-end: 1.25rem; }
+  .dep-grid-4.deitada .dep-photo-frame { aspect-ratio: auto; min-block-size: 190px; }
+  .dep-grid-4.deitada .dep-card > :not(.dep-photo-frame) { margin-inline: 0; }
+}
+
+/* ---------- Números no topo do perfil ---------- */
+.numeros-topo { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem clamp(1.25rem, 4vw, 3rem); margin: 0; padding-block-start: 1.1rem; border-block-start: 1px solid rgb(20 20 20 / 0.16); }
+.numeros-topo > div { display: flex; flex-direction: column; justify-content: end; min-inline-size: 0; }
+.numeros-topo dt { font-size: 0.8125rem; color: var(--ink-soft); }
+.numeros-topo dd { order: -1; margin: 0; font-size: clamp(1.4rem, 3.4vw, 2.1rem); font-weight: 600; letter-spacing: -0.025em; line-height: 1.15; }
+.numeros-topo .tem-barra::after { flex: none; margin-block-start: 0.55rem; background-color: #fff; }
+@media (min-width: 960px) {
+  .profile-hero { grid-template-columns: minmax(0, 1fr) minmax(0, 26rem); column-gap: 3rem; align-items: end; }
+  .profile-hero > * { grid-column: 1 / -1; }
+  .profile-hero > .profile-top-mobile { grid-column: 1; }
+  .profile-hero > .numeros-topo { grid-column: 2; grid-template-columns: 1fr; gap: 0.9rem; padding: 0; border: 0; }
+  .profile-hero > .numeros-topo > div { display: grid; grid-template-columns: 1fr auto; align-items: baseline; }
+  .profile-hero > .numeros-topo dd { order: 0; font-size: 1.6rem; }
+  .profile-hero > .numeros-topo .tem-barra::after { grid-column: 1 / -1; margin-block-start: 0.3rem; }
+}
+
+/* ---------- Rostos no início ---------- */
+.hero-rostos { display: flex; gap: 0.9rem; margin: 0.5rem -1rem 0; padding: 0.5rem 1rem 0.25rem; overflow-x: auto; list-style: none; scrollbar-width: none; }
+.hero-rostos > li { flex: 0 0 104px; min-inline-size: 0; }
+.hero-rostos a { display: block; color: inherit; text-decoration: none; }
+.rosto { display: block; aspect-ratio: 4 / 5; margin-block-end: 0.5rem; overflow: hidden; border-radius: var(--raio-g); background: #fff; }
+.rosto img { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; object-position: center top; }
+.hero-rostos a:hover .rosto img { scale: 1.06; }
+.hero-rostos strong { display: block; font-size: 0.9rem; line-height: 1.2; }
+.hero-rostos small { font-size: 0.8125rem; color: var(--ink-soft); }
+@media (min-width: 960px) {
+  .hero-rostos { grid-column: 1 / -1; margin: 0; padding-inline: 0; overflow: visible; }
+  .hero-rostos > li { flex: 1 1 0; }
+}
+
+/* ---------- Movimento: quem liga e desliga é web/movimento.js ---------- */
+:is(.btn-dark, .btn-outline, .btn-comparar, .pt-chip, .chip, .rank-row, .uf-cell, .duel-choice, .trivia-opt, .game-tab-card) { transition: background 0.15s, border-color 0.15s, transform 0.16s cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow 0.16s; }
+:is(.btn-dark, .btn-outline, .btn-comparar, .pt-chip, .chip, .duel-choice, .trivia-opt, .game-tab-card):active { transform: scale(0.97); }
+.dep-item:active, .uf-cell:active { transform: scale(0.985); }
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  :is(.dep-item, .dep-card, .rank-row, .pergunta, .stat-cell, .uf-cell, .editorial-box, .titulo-lg, .hero-rostos > li).espera { opacity: 0; }
+  :is(.dep-item, .dep-card, .rank-row, .pergunta, .stat-cell, .editorial-box, .titulo-lg, .hero-rostos > li).entrou { animation: subir 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) var(--atraso, 0ms) backwards; }
+  .uf-cell.entrou { animation: brotar 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) var(--atraso, 0ms) backwards; }
+  :is(.rank-bar-fill, .track-fill-a, .track-fill-b, .regua-cheio, .bens-barra).espera { clip-path: inset(0 100% 0 0); }
+  :is(.rank-bar-fill, .track-fill-a, .track-fill-b, .regua-cheio, .bens-barra).entrou { animation: crescer 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) 0.12s backwards; }
+  .marcas.espera .marca { opacity: 0; }
+  .marcas.entrou .marca { animation: brotar 0.3s ease-out calc(var(--i) * 2.5ms) backwards; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.22s; }
+  ::view-transition-group(retrato) { animation: 0.36s cubic-bezier(0.2, 0.7, 0.2, 1); }
+}
+@keyframes subir { from { opacity: 0; transform: translateY(18px); } }
+@keyframes brotar { from { opacity: 0; transform: scale(0.4); } }
+@keyframes crescer { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+.profile-portrait { view-transition-name: retrato; }
+.dep-card-metrics:empty { display: none; }
+@media (min-width: 640px) {
+  .dep-grid-4.deitada .dep-card { grid-template-rows: auto auto 1fr; align-content: stretch; }
+  .dep-grid-4.deitada .dep-card:has(.etiqueta) { grid-template-rows: auto auto auto 1fr; }
+  .dep-grid-4.deitada .dep-photo-frame { position: relative; }
+  .dep-grid-4.deitada .dep-photo-frame img { position: absolute; inset: 0; }
+  .dep-grid-4.deitada .dep-card-metrics { align-self: end; margin-block-start: 0; }
+}
+.dep-card-metrics .tem-barra dt { flex: 1 1 0; min-inline-size: 0; }

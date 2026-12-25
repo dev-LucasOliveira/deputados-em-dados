@@ -86,6 +86,14 @@ export async function lerPessoas(cargo, n, uf) {
     .map((p) => ({ ...p, etiqueta: etiquetaDe(p, encerrado) })).sort(porNome);
 }
 
+/** Os números principais do cargo; porcentagem ganha uma barra. */
+export function numerosDe(p, classe) {
+  return h("dl", { class: classe }, CARGOS[p.cargo].numeros(p.m).map(([rotulo, valor]) => {
+    const parte = /^([\d,]+)%$/.exec(valor)?.[1].replace(",", ".");
+    return h("div", parte ? { class: "tem-barra", style: `--p:${parte}%` } : null, h("dt", null, rotulo), h("dd", null, valor));
+  }));
+}
+
 /** `comCasa`: diz Câmara ou Senado, para listas que misturam cargos. */
 export function cartao(p, { nivel = "h3", comCasa = false } = {}) {
   const cargo = CARGOS[p.cargo];
@@ -94,12 +102,14 @@ export function cartao(p, { nivel = "h3", comCasa = false } = {}) {
     h(nivel, { class: "dep-card-name" }, p.nome),
     h("p", { class: "dep-card-party" }, [comCasa && cargo.casa, partidoDe(p), p.municipio, ufDe(p)].filter(Boolean).join(", ")),
     p.etiqueta && h("p", { class: "etiqueta" }, p.etiqueta),
-    h("dl", { class: "dep-card-metrics" }, cargo.numeros(p.m).map(([rotulo, valor]) => h("div", null, h("dt", null, rotulo), h("dd", null, valor)))));
+    numerosDe(p, "dep-card-metrics"));
 }
 
-/** Grade com "Mostrar mais" e o botão de comparar em cada cartão; o foco segue para o primeiro cartão novo. */
-export function gradeDe(pessoas, mandato, opcoes, passo) {
-  const grade = h("div", { class: "dep-grid-4" });
+/** Grade com "Mostrar mais" e o botão de comparar em cada cartão; o foco segue para o primeiro cartão novo.
+    Lista em que quase ninguém tem foto vira linhas compactas; `destaque` deita os cartões de poucas pessoas. */
+export function gradeDe(pessoas, mandato, { destaque = false, ...opcoes }, passo) {
+  const semFoto = pessoas.filter((p) => p.semFoto).length > pessoas.length / 2;
+  const grade = h("div", { class: `dep-grid-4${semFoto ? " compacta" : destaque && pessoas.length <= 3 ? " deitada" : ""}` });
   const botao = h("button", { type: "button", class: "btn-outline" });
   const mais = h("div", { class: "load-more-wrap" }, botao);
   function acrescentar() {
@@ -195,13 +205,14 @@ export async function paginaPoliticos(params) {
   for (const el of [nome, uf, partido, ordem, soCargo]) el.addEventListener("input", mostrar);
   mostrar();
 
-  return h("div", { class: "container section-pad" },
-    h("h1", { class: "titulo-lg" }, "Políticos"),
-    h("p", { class: "lead-copy" }, cargos.length > 1 ? "Escolha o cargo e o período para ver quem estava lá. Toque em “Comparar” em duas pessoas para colocar uma ao lado da outra." : "Neste mandato, temos os dados dos deputados federais. Toque em “Comparar” em duas pessoas para colocar uma ao lado da outra."),
+  return h("div", { class: "container pagina-lista" },
+    h("div", { class: "pagina-topo" },
+      h("h1", { class: "titulo-lg" }, "Políticos"),
+      h("p", { class: "lead-copy" }, cargos.length > 1 ? "Escolha o cargo e o período para ver quem estava lá." : "Neste mandato, temos os dados dos deputados federais."),
+      h("div", { class: "lista-topo" },
+        chips.length > 2 && h("div", { class: "pt-filtros", role: "group", "aria-label": "Cargo" }, chips),
+        mandato)),
     pedido && !cargo && h("p", { class: "notice-banner", role: "note" }, `Não temos dados de ${CARGOS[pedido]?.varios || "outros cargos"} para este mandato.`),
-    h("div", { class: "lista-topo" },
-      chips.length > 2 && h("div", { class: "pt-filtros", role: "group", "aria-label": "Cargo" }, chips),
-      mandato),
     h("div", { class: "filter-bar" },
       h("label", { class: "filter-field" }, h("span", null, "Buscar nome"), nome),
       h("details", { class: "filter-mais", open: matchMedia("(min-width: 640px)").matches || ["uf", "partido", "ord"].some((k) => params.get(k)) },
@@ -211,7 +222,7 @@ export async function paginaPoliticos(params) {
           h("label", { class: "filter-field" }, h("span", null, "Partido"), partido),
           campoOrdem,
           h("label", { class: "filter-check" }, soCargo, encerrado ? "Só quem terminou o mandato" : "Só quem está no cargo")))),
-    status, quemSaiu, notaOrdem, doEstado, area);
+    h("div", { class: "lista-linha" }, status, doEstado, quemSaiu), notaOrdem, area);
 }
 
 // ---------- Estado ----------
@@ -248,17 +259,18 @@ export async function paginaEstado(sigla) {
       h("h2", { class: "titulo-md", id: `cargo-${cargo}` }, `${contar(agora.length, cargo)}`),
       h("p", { class: "quiz-meta" }, info.explica),
       agora.length > 8 && h("p", { class: "quiz-meta" }, h("strong", null, "Por partido: "), partidos.map(([p, n]) => `${p}\u00a0${n}`).join(", "), "."),
-      gradeDe(agora, arquivada || atual, {}, 12),
+      gradeDe(agora, arquivada || atual, { destaque: true }, 12),
       saiu.length > 0 && h("details", { class: "pt-dobra", open: saiu.length <= 6 },
         h("summary", null, encerrado ? `Quem saiu antes do fim do mandato (${fmtInt(saiu.length)})` : `Quem não está mais no cargo ou se afastou (${fmtInt(saiu.length)})`),
         h("ul", { class: "estado-saiu" }, saiu.map((p) => h("li", null, h("a", { class: "link", href: linkDe(p) }, p.nome), `, ${partidoDe(p)}. ${p.saida ? comoSaiu(p.saida, entrouSuplente(p)) : `Saiu em ${fmtData(p.m.fim)}`}.${noLugar(p)}`)))));
   });
 
-  return h("div", { class: "container section-pad" },
+  return h("div", { class: "container pagina-lista" },
+    h("div", { class: "pagina-topo" },
     h("p", { class: "voltar" }, h("a", { class: "link", href: "#estados" }, icone("voltar", 16), "Mapa dos estados")),
     h("h1", { class: "titulo-lg" }, `Quem ${encerrado ? "representou" : "representa"} ${O_UF[DE_UF[u]]}${NOME_UF[u]}`),
     h("p", { class: "lead-copy" }, `${encerrado ? "Quem estava no cargo no fim do mandato" : "Quem está no cargo hoje"}. Toque em um nome para saber mais.`),
-    h("div", { class: "lista-topo" }, h("label", { class: "mandato-escolha" }, h("span", null, "Estado"), troca), mandato),
+    h("div", { class: "lista-topo" }, h("label", { class: "mandato-escolha" }, h("span", null, "Estado"), troca), mandato)),
     governador, secoes, outros);
 }
 

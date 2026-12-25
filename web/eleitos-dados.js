@@ -50,7 +50,7 @@ export const legivel = (nome) => (nome || "").toLocaleLowerCase("pt-BR")
   .replace(/ D(['’])/g, " d$1");
 
 const TITULOS = /^(dr|dra|prof|professor|professora|pastor|pastora|delegado|delegada|coronel|capitão|sargento|cabo|major|doutor|doutora)\.?$/i;
-/** Desenho com as iniciais no lugar da foto, que o TSE não publica junto dos resultados. */
+/** Desenho com as iniciais, para quem está sem foto oficial em collector/fotos.py. */
 function iniciais(nome) {
   const partes = nome.split(/\s+/).filter((p) => /^\p{L}/u.test(p) && !/^(d[aeo]s?|e)$/i.test(p));
   const uteis = partes.filter((p) => !TITULOS.test(p));
@@ -68,7 +68,8 @@ function pessoaDe(cargo, ano, campos, linha) {
     partido: siglaLegivel(x.partido), uf: x.uf === "BR" ? "" : x.uf, municipio: x.municipio ? legivel(x.municipio) : "",
     m: { votos: x.votos, pct: x.pct, bens: x.bens }, turno: x.turno, vice: x.vice && [legivel(x.vice[0]), siglaLegivel(x.vice[1])], tambem: x.tambem || [],
     // `dias` igual para todos: nenhum corte por tempo no cargo vale aqui, a fonte só conta a eleição.
-    dias: 1461, noCargo: false, etiqueta: null, semFoto: true, urlFoto: iniciais(nome),
+    dias: 1461, noCargo: false, etiqueta: null,
+    semFoto: !x.foto, urlFoto: x.foto ? `data/eleitos/fotos/${ano}/${x.id}.webp` : iniciais(nome),
     href: `#/eleito/${ano}/${cargo}/${x.uf}/${x.id}`,
   };
 }

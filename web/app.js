@@ -11,7 +11,8 @@ import { blocoLigacoes, paginaEleito } from "./eleitos.js";
 import { cargosComDados, eleicoesDe, lerLigacoes } from "./eleitos-dados.js";
 import "./estado.js";
 import { barraNaRota, paginaComparar } from "./comparar.js";
-import { avisoSituacao, cartao, contar, lerPoliticos, linkDe, paginaEstado, paginaPoliticos, partidoDe, ufDe, voltarAoEstado } from "./politicos.js";
+import { ligarMovimento, trocarPagina } from "./movimento.js";
+import { avisoSituacao, cartao, contar, lerPoliticos, linkDe, numerosDe, paginaEstado, paginaPoliticos, partidoDe, ufDe, voltarAoEstado } from "./politicos.js";
 import { tituloSimples } from "./pautas-regras.js";
 import { conhecidosPrimeiro } from "./conhecidos.js";
 import { icone } from "./icones.js";
@@ -829,6 +830,7 @@ async function paginaHome() {
 
   const [depB, , , depA] = destaquesNoCargo(4);
 
+  const rostos = cargos.flatMap((c) => CARGOS[c].vitrine?.(noCargo.filter((p) => p.cargo === c), meta).pessoas.slice(0, 4) || []);
   const secHero = h(
     "section",
     { class: "container hero-section" },
@@ -849,7 +851,9 @@ async function paginaHome() {
         h("a", { class: "chip", href: "#estados" }, "Procure pelo seu estado"),
         temTeste() && h("a", { class: "chip", href: "#/afinidade" }, "Veja quem vota como você")
       )
-    )
+    ),
+    rostos.length > 0 && h("ul", { class: "hero-rostos", "aria-label": "Alguns políticos do site" }, rostos.map((p) =>
+      h("li", {}, h("a", { href: linkDe(p) }, h("span", { class: "rosto" }, imgDeputado(p)), h("strong", {}, p.nome), h("small", {}, `${partidoDe(p)}, ${ufDe(p)}`)))))
   );
   const secPainel = votacao && painelVotacao(votacao, new Map(indice.map((d) => [Number(d.id), d])));
 
@@ -1581,6 +1585,7 @@ async function paginaDeputado(id, cargo = cargoPadrao()) {
           h("p", { class: "quiz-meta", style: "margin:0.35rem 0 0;" }, d.m.dias ? `${noCargo ? `No cargo desde ${fmtData(d.m.inicio)}` : `No cargo entre ${fmtData(d.m.inicio)} e ${fmtData(d.m.fim)}`}. Ao todo, ${fmtInt(d.m.dias)} dias.` : "Sem período no cargo registrado")
         )
       ),
+      numerosDe({ ...d, cargo }, "numeros-topo"),
       avisoSituacao({ ...d, cargo, noCargo: ateOFim }, { encerrado }),
       h(
         "div",
@@ -3419,7 +3424,14 @@ async function rotear() {
     if (rota !== rotaAtual) return;
     $app.removeAttribute("aria-busy");
     const h1 = view.querySelector("h1");
-    $app.replaceChildren(view);
+    const temAncora = !hashLimpo.startsWith("/");
+    await trocarPagina(() => {
+      $app.replaceChildren(view);
+      if (temAncora) return;
+      document.documentElement.style.scrollBehavior = "auto";
+      window.scrollTo(0, 0);
+    });
+    if (rota !== rotaAtual) return;
     document.title =
       mapaNav[rotaRaiz] && partes[0] && h1 ? `${textoCorrido(h1)} | Quadro Político` : "Quadro Político: o que fazem os seus políticos";
 
@@ -3455,5 +3467,6 @@ async function rotear() {
   }
 }
 
+ligarMovimento($app);
 window.addEventListener("hashchange", rotear);
 rotear();
