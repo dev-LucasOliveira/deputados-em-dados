@@ -174,7 +174,11 @@ export function imgDeputado(d) {
   if (!d.semFoto) {
     img.style.background = `url("${iniciais(d.nome)}") center / cover`;
     img.addEventListener("load", () => { img.style.background = ""; }, { once: true });
-    img.addEventListener("error", () => { img.alt = ""; img.src = iniciais(d.nome); }, { once: true });
+    const falhas = [d.urlFotoReserva, iniciais(d.nome)].filter(Boolean);
+    img.addEventListener("error", () => {
+      if (falhas.length === 1) img.alt = "";
+      if (falhas.length) img.src = falhas.shift();
+    });
   }
   return img;
 }
@@ -1588,18 +1592,14 @@ async function paginaDeputado(id, cargo = cargoPadrao()) {
           h("p", { class: "quiz-meta", style: "margin:0.35rem 0 0;" }, d.m.dias ? `${noCargo ? `No cargo desde ${fmtData(d.m.inicio)}` : `No cargo entre ${fmtData(d.m.inicio)} e ${fmtData(d.m.fim)}`}. Ao todo, ${fmtInt(d.m.dias)} dias.` : "Sem período no cargo registrado")
         )
       ),
-      numerosDe({ ...d, cargo }, "numeros-topo"),
+      numerosDe({ ...d, cargo }, "numeros-topo", { comum: medianas }),
       avisoSituacao({ ...d, cargo, noCargo: ateOFim }, { encerrado }),
       h(
         "div",
-        {},
-        h(
-          "div",
-          { class: "perfil-acoes" },
-          h("a", { class: "btn-dark btn-sm", href: `#/comparar?a=${d.id}` }, "Comparar com outro"),
-          email && h("a", { class: "btn-outline btn-sm", href: `mailto:${email}` }, "Escrever para o gabinete"),
-          h("a", { class: "btn-outline btn-sm", href: d.pagina_camara, target: "_blank", rel: "noopener" }, "Página na Câmara")
-        )
+        { class: "perfil-acoes" },
+        h("a", { class: "btn-dark btn-sm", href: `#/comparar?a=${d.id}` }, "Comparar com outro"),
+        email && h("a", { class: "btn-outline btn-sm", href: `mailto:${email}` }, "Escrever para o gabinete"),
+        h("a", { class: "btn-outline btn-sm", href: d.pagina_camara, target: "_blank", rel: "noopener" }, "Página na Câmara")
       )
     ),
     outros.length > 0 && h("p", { class: "quiz-meta" }, "Outro mandato: ", outros.map((o, i) => [i > 0 && ", ", h("a", { class: "link", href: o.href }, o.periodo)]), ". ", h("a", { class: "link", href: compararMandatos(cargo, d.id, legislatura(), outros[0].n) }, "Comparar os dois mandatos")),
@@ -2911,7 +2911,7 @@ function jogoTriviaInfinita(mesas) {
         ? h(
             "div",
             { style: "display:flex; align-items:center; gap:0.85rem; margin-block-end:0.85rem;" },
-            h("img", { src: q.dep.urlFoto, alt: q.dep.nome, style: "flex:none; inline-size:48px; block-size:60px; object-fit:cover; border-radius:8px; background:var(--bg-suave);" }),
+            h("span", { class: "foto-jogo" }, imgDeputado(q.dep)),
             h("h2", { class: "quiz-title", style: "margin:0;" }, q.p)
           )
         : h("h2", { class: "quiz-title" }, q.p),
@@ -3215,7 +3215,7 @@ function jogoEscolhaAsCegas(mesas) {
                   href: mesa.perfil(c),
                   style: "display:flex; align-items:center; gap:0.75rem; background:var(--bg); padding:0.65rem; border:1px solid var(--line); border-radius:var(--raio);",
                 },
-                h("img", { src: c.urlFoto, alt: "", style: "inline-size:44px; block-size:56px; object-fit:cover; border-radius:6px;" }),
+                h("span", { class: "foto-jogo" }, imgDeputado(c)),
                 h(
                   "div",
                   {},

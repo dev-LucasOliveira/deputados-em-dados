@@ -144,7 +144,7 @@ function votosEmComum(cargo, lados, { vots, materias }, endereco) {
   return [
     h("div", { class: "kpi-grid", style: "margin-block-end:1.75rem;" },
       celula(info.rotuloVotacoesComuns || "Votações em que os dois votaram", fmtInt(comuns)),
-      celula("Votaram igual", fmtPct((100 * iguais) / comuns)), celula("Votaram diferente", fmtInt(divergencias.length))),
+      celula("Votaram igual", fmtInt(iguais)), celula("Votaram diferente", fmtInt(divergencias.length))),
     divergencias.length > 0 && tabelaDivergencias(cargo, lados, divergencias, materias, endereco),
   ];
 }

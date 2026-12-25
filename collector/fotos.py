@@ -85,7 +85,29 @@ def do_estado(tarefa):
     return ano, feitas
 
 
+def do_senado():
+    """Senadores de todos os mandatos: o Senado manda cada foto com até 300 KB, e a tela demorava a abrir."""
+    pasta = OUT.parent / "senado" / "fotos"
+    pasta.mkdir(parents=True, exist_ok=True)
+    ids = {s["id"] for f in OUT.parent.glob("**/senado/senadores.json") for s in json.loads(f.read_text())}
+
+    def baixar(i):
+        if (pasta / f"{i}.webp").exists():
+            return
+        try:
+            with urllib.request.urlopen(f"https://legis.senado.leg.br/senadores/fotos-oficiais/{i}", timeout=60) as r:
+                foto = Image.open(io.BytesIO(r.read())).convert("RGB")
+            foto.thumbnail((480, 640))
+            foto.save(pasta / f"{i}.webp", "WEBP", quality=82)
+        except Exception as e:
+            print(f"foto do senador {i}: {type(e).__name__}", flush=True)
+
+    with ThreadPoolExecutor(4) as ex:
+        list(ex.map(baixar, ids))
+
+
 def main():
+    do_senado()
     so = set(sys.argv[1:])  # `fotos.py governador presidente` limita os cargos
     listas, pedidos = [], defaultdict(dict)
     com_foto = defaultdict(set)

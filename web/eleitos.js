@@ -85,12 +85,13 @@ async function vencedoresDoLugar(x) {
   return listas.map((l) => l.find((v) => v.uf === x.uf && v.municipio === x.municipio)).filter(Boolean);
 }
 
-function linhaDeEleicao(x) {
+function linhaDeEleicao(x, _, todas) {
   const { votos, pct } = x.m;
   const turno = x.turno === 2 ? "no segundo turno" : x.turno === 1 ? "no primeiro turno" : "";
   return h("li", null,
     h("strong", { class: "eleicao-ano" }, String(x.ano)),
     h("div", null,
+      todas.length > 1 && !jaComecou(x.cargo, x.ano) && h("p", { class: "etiqueta" }, `Mandato começa em ${x.ano + 1}`),
       h("p", { class: "eleicao-votos" }, votos == null ? (turno ? `Venceu ${turno}` : "Venceu") : `${fmtInt(votos)} votos`),
       pct != null && h("span", { class: "bens-trilho" }, h("span", { class: "bens-barra", style: `inline-size:${pct}%` })),
       pct != null && p(pct === 100 ? "Todos os votos válidos foram para esta candidatura." : `${fmtPct(pct)} dos votos válidos${turno && `, ${turno}`}.`),
@@ -133,8 +134,8 @@ async function perfilDoEleito(pedida) {
     h("ol", { class: "eleicoes" }, eleicoes.map(linhaDeEleicao)),
     comum.votos != null && m.votos != null && p(`O comum entre ${grupo}: ${fmtInt(comum.votos)} votos. O número depende de quantos eleitores há em cada lugar.`),
     h("p", { class: "pergunta-fonte" }, `Fonte: TSE. ${AVISO}`));
-  const comBens = eleicoes.filter((e) => e.m.bens != null).map((e) => [e.ano, e.m.bens]).sort((a, b) => a[0] - b[0]);
-  const ultimo = comBens.at(-1);
+  const comBens = eleicoes.filter((e) => e.m.bens != null).map((e) => [e.ano, e.m.bens]).sort((a, b) => b[0] - a[0]);
+  const ultimo = comBens.find(([a]) => a === ano) || comBens[0]; // o mesmo ano dos números do topo
   const bens = blocoPergunta("O que declarou ter?",
     !ultimo ? SEM_DADO_OFICIAL : `${ultimo[1] ? `${nBens(ultimo[1])} em bens` : "Não declarou nenhum bem"}, em ${ultimo[0]}.`,
     comBens.length > 1 && barrasDeBens(comBens),
@@ -156,11 +157,11 @@ async function perfilDoEleito(pedida) {
             futura && ` O mandato da eleição de ${futura.ano} começa em ${futura.ano + 1}.`),
           x.semFoto && h("p", { class: "quiz-meta" }, info.porEstado && cargo !== "estadual" ? "Sem foto: o site guarda as dos eleitos nas capitais e as dos prefeitos mais recentes." : "Não encontramos a foto na fonte oficial."),
           pais && h("p", { class: "presidente-faz" }, info.explica))),
-      numerosDe(x, "numeros-topo", ` em ${ano}`),
+      numerosDe(x, "numeros-topo", { sufixo: ` em ${ano}`, comum }),
       !pais && h("div", { class: "perfil-acoes" },
         h("a", { class: "btn-dark btn-sm", href: `#/comparar?cargo=${cargo}&a=${x.id}.${ano}` }, "Comparar com outro"),
         h("a", { class: "btn-outline btn-sm", href: lista }, `Ver todos os ${info.varios}`))),
-    h("div", { class: "perguntas" }, chegada, bens, ligacoes, !pais && faz),
+    h("div", { class: "perguntas soltas" }, chegada, bens, ligacoes, !pais && faz),
     vencedores.length > 1 && h("section", { class: "vencedores", "aria-labelledby": "vencedores" },
       h("h2", { class: "titulo-md", id: "vencedores" }, pais ? "Quem venceu cada eleição para presidente" : `Quem venceu cada eleição para ${info.um}${x.municipio ? `, ${lugarDe(x)}` : ` ${DE_UF[x.uf]} ${NOME_UF[x.uf]}`}`),
       h("ol", { class: "vencedores-lista" }, vencedores.map((v) => {

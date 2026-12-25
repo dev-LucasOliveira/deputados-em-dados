@@ -88,7 +88,7 @@ function sorteioDeterministico(lista, n, semente = "") {
     .map(([, x]) => x);
 }
 
-const comFotoSenado = (s) => ({ ...s, urlFoto: `https://legis.senado.leg.br/senadores/fotos-oficiais/${s.id}` });
+const comFotoSenado = (s) => ({ ...s, urlFoto: `data/senado/fotos/${s.id}.webp`, urlFotoReserva: `https://legis.senado.leg.br/senadores/fotos-oficiais/${s.id}` });
 
 // ---------- Cadastro dos cargos ----------
 export const CARGOS = {
@@ -107,7 +107,7 @@ export const CARGOS = {
     temAfinidade: false,
     temConhecidos: false,
     explica: "Cada estado tem três, com mandato de oito anos. Votam as leis do país e aprovam nomes para cargos como o de ministro do Supremo. Se um deles sai ou tira licença longa, o suplente assume.",
-    numeros: (m) => [["Votações em que votou", fmtPct0(m.votou_pct)], ["Votou com o governo", fmtPct0(m.governo_pct)], ["Projetos de lei assinados", fmtInt(m.projetos)]],
+    numeros: (m, c = {}) => [["Votações em que votou", fmtPct0(m.votou_pct), c.votou_pct != null && fmtPct0(c.votou_pct)], ["Votou com o governo", fmtPct0(m.governo_pct), c.governo_pct != null && fmtPct0(c.governo_pct)], ["Projetos de lei assinados", fmtInt(m.projetos), c.projetos > 0 && fmtInt(c.projetos)]],
     ordens: () => [["votou_pct", "Votações em que votou"], ["governo_pct", "Votou como o governo pediu"], ["projetos", "Projetos de lei que assinou"], ["leis_principal", "Leis em que é o primeiro autor"], ["cota_mensal", "Gasto médio por mês com a cota"]],
     async lerLista(n) {
       try {
@@ -196,7 +196,7 @@ export const CARGOS = {
     temAfinidade: true,
     temConhecidos: true,
     explica: "Votam as leis do país e o orçamento, com mandato de quatro anos. Cada estado tem de 8 a 70, conforme a população.",
-    numeros: (m) => [["Votações em que votou", fmtPct0(m.participacao_votos)], ["Votou com o governo", fmtPct0(m.alinhamento_governo)], ["Projetos assinados", fmtInt(m.projetos_peso)]],
+    numeros: (m, c = {}) => [["Votações em que votou", fmtPct0(m.participacao_votos), c.participacao_votos != null && fmtPct0(c.participacao_votos)], ["Votou com o governo", fmtPct0(m.alinhamento_governo), c.alinhamento_governo != null && fmtPct0(c.alinhamento_governo)], ["Projetos assinados", fmtInt(m.projetos_peso), c.projetos_peso != null && fmtInt(c.projetos_peso)]],
     ordens: (camara) => camara.metricas.map((m) => [m.k, m.rot]),
     async lerLista(n) {
       const lista = await getJSON("data/deputados.json", n);

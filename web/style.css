@@ -3320,7 +3320,6 @@ a.pt-linha:hover { background: var(--bg-suave); }
 .btn-comparar { min-block-size: var(--target-size); padding: 0.4rem 1rem; border: 0; border-block-start: 1px solid var(--line); border-radius: 0 0 var(--raio-g) var(--raio-g); background: none; color: var(--ink); font: inherit; font-size: 0.9rem; font-weight: 600; cursor: pointer; }
 .btn-comparar:hover { background: var(--bg-suave); }
 .btn-comparar.on { background: var(--cor); color: var(--bg); }
-.lista-saiu { margin-block-end: 1.25rem; }
 .comp-barra { position: fixed; inset-inline: 0; inset-block-end: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom, 0px)); z-index: 47; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem 1rem; padding: 0.6rem 1rem; background: var(--areia); box-shadow: 0 -8px 24px rgba(62, 48, 20, 0.12); }
 .comp-barra[hidden], .comp-barra [hidden] { display: none; }
 .comp-barra-itens { display: flex; gap: 0.5rem; min-inline-size: 0; }
@@ -3366,7 +3365,7 @@ a.pt-linha:hover { background: var(--bg-suave); }
   .filter-field { flex-basis: 150px; }
   .filter-check { white-space: nowrap; }
 }
-@media (min-width: 960px) {
+@media (min-width: 1200px) {
   .pagina-lista > .filter-bar { position: sticky; inset-block-start: var(--header-h); z-index: 20; flex-wrap: nowrap; box-shadow: 0 1px 0 var(--line); }
   .pagina-lista > .filter-bar > .filter-field { flex: 0 1 220px; }
   .pagina-lista .filter-mais { flex: 1 1 0; }
@@ -3396,26 +3395,25 @@ a.pt-linha:hover { background: var(--bg-suave); }
 @media (min-width: 640px) {
   .dep-grid-4.compacta { grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); }
   .dep-grid-4.deitada { grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); }
-  .dep-grid-4.deitada .dep-item { max-inline-size: 34rem; }
   .dep-grid-4.deitada .dep-card { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 0 1.25rem; padding-inline-end: 1.25rem; }
   .dep-grid-4.deitada .dep-photo-frame { aspect-ratio: auto; min-block-size: 190px; }
   .dep-grid-4.deitada .dep-card > :not(.dep-photo-frame) { margin-inline: 0; }
 }
 
 /* ---------- Números no topo do perfil ---------- */
-.numeros-topo { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem clamp(1.25rem, 4vw, 3rem); margin: 0; padding-block-start: 1.1rem; border-block-start: 1px solid rgb(20 20 20 / 0.16); }
+.numeros-topo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.4rem 1.25rem; margin: 0; padding-block-start: 1.4rem; border-block-start: 1px solid rgb(20 20 20 / 0.16); }
 .numeros-topo > div { display: flex; flex-direction: column; justify-content: start; min-inline-size: 0; }
-.numeros-topo dt { font-size: 0.8125rem; color: var(--ink-soft); }
-.numeros-topo dd { order: -1; margin: 0; font-size: clamp(1.4rem, 3.4vw, 2.1rem); font-weight: 600; letter-spacing: -0.025em; line-height: 1.15; }
-.numeros-topo .tem-barra::after { flex: none; margin-block-start: 0.55rem; background-color: #fff; }
-@media (min-width: 960px) {
-  .profile-hero { grid-template-columns: minmax(0, 1fr) minmax(0, 26rem); column-gap: 3rem; align-items: end; }
-  .profile-hero > * { grid-column: 1 / -1; }
-  .profile-hero > .profile-top-mobile { grid-column: 1; }
-  .profile-hero > .numeros-topo { grid-column: 2; grid-template-columns: 1fr; gap: 0.9rem; padding: 0; border: 0; }
-  .profile-hero > .numeros-topo > div { display: grid; grid-template-columns: 1fr auto; align-items: baseline; }
-  .profile-hero > .numeros-topo dd { order: 0; font-size: 1.6rem; }
-  .profile-hero > .numeros-topo .tem-barra::after { grid-column: 1 / -1; margin-block-start: 0.3rem; }
+.numeros-topo > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.numeros-topo dt { font-size: 0.9375rem; color: var(--ink-soft); }
+.numeros-topo dd { order: -1; margin: 0 0 0.25rem; font-size: clamp(1.75rem, 3.6vw, 2.75rem); font-weight: 600; letter-spacing: -0.03em; line-height: 1.05; }
+.numeros-topo .tem-barra::after { flex: none; block-size: 6px; margin-block-start: auto; background-color: #fff; }
+@media (min-width: 640px) {
+  .numeros-topo { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; }
+  .numeros-topo > div:last-child:nth-child(odd) { grid-column: auto; }
+  .numeros-topo > div { padding-inline: clamp(1rem, 2.5vw, 2rem); }
+  .numeros-topo > div:first-child { padding-inline-start: 0; }
+  .numeros-topo > div:last-child { padding-inline-end: 0; }
+  .numeros-topo > div + div { border-inline-start: 1px solid rgb(20 20 20 / 0.16); }
 }
 
 /* ---------- Rostos no início ---------- */
@@ -3481,8 +3479,9 @@ a.pt-linha:hover { background: var(--bg-suave); }
 .vencedores-lista strong, .governador strong { display: block; line-height: 1.2; }
 .vencedores-lista small, .governador small { font-size: 0.8125rem; color: var(--ink-soft); }
 .governadores { display: grid; gap: 0.9rem; margin-block: 1.5rem; }
-.governador { display: grid; grid-template-columns: 104px minmax(0, 1fr); overflow: hidden; border-radius: var(--raio-g) var(--raio-g) 0 0; color: inherit; text-decoration: none; }
-.governador .dep-photo-frame { aspect-ratio: 4 / 5; min-block-size: 0; }
+.governador { flex: 1; display: grid; grid-template-columns: 104px minmax(0, 1fr); overflow: hidden; border-radius: var(--raio-g) var(--raio-g) 0 0; color: inherit; text-decoration: none; }
+.governador .dep-photo-frame { position: relative; aspect-ratio: auto; min-block-size: 130px; }
+.governador .dep-photo-frame img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; object-position: center top; }
 .governador-texto { display: flex; flex-direction: column; justify-content: center; gap: 0.25rem; padding: 0.9rem 1.1rem; }
 .governador strong { font-size: 1.2rem; letter-spacing: -0.01em; }
 @media (min-width: 640px) { .governadores { grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); } }
@@ -3507,6 +3506,18 @@ a.pt-linha:hover { background: var(--bg-suave); }
 
 a.pt-chip { display: inline-flex; align-items: center; }
 .estado-cargo > .pt-filtros { margin-block-start: 1rem; }
-@media (max-width: 559px) { .numeros-topo > div:last-child:nth-child(odd) { grid-column: 1 / -1; } }
 /* As fotos do TSE têm fundo próprio, algumas em preto e branco: sem o tom de areia por cima. */
 :is(.dep-photo-frame, .profile-portrait, .rosto) img[src^="data/eleitos/"] { mix-blend-mode: normal; }
+/* Blocos lado a lado têm a mesma altura: a fonte fica sempre no pé, sem um vazio solto embaixo. */
+.perguntas > .pergunta { display: flex; flex-direction: column; }
+.perguntas > .pergunta > .pergunta-fonte:last-child { margin-block-start: auto; padding-block-start: 1rem; }
+.profile-hero > .perfil-acoes { margin-block-start: 0.85rem; }
+.foto-jogo { flex: none; inline-size: 48px; block-size: 60px; overflow: hidden; border-radius: 8px; background: var(--bg-suave); }
+.foto-jogo img { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; }
+.numeros-topo dt { margin-block-end: 0.75rem; }
+.numeros-topo > div:not(.tem-barra) dt { margin-block-end: 0; }
+.numero-comum { display: block; margin-block-start: 0.1rem; font-size: 0.8125rem; }
+.perguntas.soltas { align-items: start; }
+.eleicoes .etiqueta { margin: 0 0 0.35rem; }
+.comp-dep-box { padding: 1.1rem 1.4rem; }
+.lista-linha { margin-block: 0.25rem 1.25rem; }

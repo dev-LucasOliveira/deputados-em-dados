@@ -86,11 +86,11 @@ export async function lerPessoas(cargo, n, uf) {
     .map((p) => ({ ...p, etiqueta: etiquetaDe(p, encerrado) })).sort(porNome);
 }
 
-/** Os números principais do cargo; porcentagem ganha uma barra. */
-export function numerosDe(p, classe, sufixo = "") {
-  return h("dl", { class: classe }, CARGOS[p.cargo].numeros(p.m).map(([rotulo, valor]) => {
+/** Os números principais do cargo; porcentagem ganha uma barra. Com `comum`, cada número diz quanto é o comum no cargo. */
+export function numerosDe(p, classe, { sufixo = "", comum = {} } = {}) {
+  return h("dl", { class: classe }, CARGOS[p.cargo].numeros(p.m, comum).map(([rotulo, valor, noComum]) => {
     const parte = /^([\d,]+)%$/.exec(valor)?.[1].replace(",", ".");
-    return h("div", parte ? { class: "tem-barra", style: `--p:${parte}%` } : null, h("dt", null, rotulo + sufixo), h("dd", null, valor));
+    return h("div", parte ? { class: "tem-barra", style: `--p:${parte}%` } : null, h("dt", null, rotulo + sufixo, noComum && h("span", { class: "numero-comum" }, `O comum: ${noComum}`)), h("dd", null, valor));
   }));
 }
 
@@ -148,7 +148,7 @@ export async function paginaPoliticos(params) {
   const soCargo = h("input", { type: "checkbox", checked: params.get("todos") !== "1" });
   const status = h("p", { class: "lista-status", role: "status" });
   const notaOrdem = h("p", { class: "quiz-meta" });
-  const quemSaiu = h("button", { type: "button", class: "btn-outline btn-sm lista-saiu", hidden: true, onclick: () => { soCargo.checked = false; mostrar(); status.tabIndex = -1; status.focus(); } });
+  const quemSaiu = h("button", { type: "button", class: "btn-outline btn-sm", hidden: true, onclick: () => { soCargo.checked = false; mostrar(); status.tabIndex = -1; status.focus(); } });
   const emOutros = h("p", { class: "lista-status", hidden: true });
   const doEstado = h("p", { class: "lista-status", hidden: true });
   const area = h("div");
@@ -227,7 +227,8 @@ export async function paginaPoliticos(params) {
           h("label", { class: "filter-field" }, h("span", null, "Partido"), partido),
           campoOrdem,
           h("label", { class: "filter-check" }, soCargo, encerrado ? "Só quem terminou o mandato" : "Só quem está no cargo")))),
-    h("div", { class: "lista-linha" }, status, emOutros, doEstado, quemSaiu), notaOrdem, area);
+    h("div", { class: "lista-linha" }, status, emOutros, doEstado), notaOrdem, area,
+    h("div", { class: "load-more-wrap" }, quemSaiu));
 }
 
 // ---------- Estado ----------

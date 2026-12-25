@@ -109,7 +109,7 @@ function cargoTse(cargo, info) {
     tse: true, rota: "eleito", esfera: executivo ? "executivo" : "legislativo", lugar: porEstado ? "municipio" : "uf",
     recursos: ["eleicao"], temAfinidade: false, temConhecidos: false,
     ...info,
-    numeros: (m) => [["Votos", m.votos == null ? "—" : fmtInt(m.votos)], ...(executivo ? [["Votos válidos", fmtPct(m.pct)]] : []), ["Bens declarados", nBens(m.bens)]]
+    numeros: (m, c = {}) => [["Votos", m.votos == null ? "—" : fmtInt(m.votos), c.votos != null && fmtInt(c.votos)], ...(executivo ? [["Dos votos válidos", fmtPct(m.pct), c.pct != null && fmtPct(c.pct)]] : []), ["Bens declarados", nBens(m.bens), c.bens != null && nBens(c.bens)]]
       .filter(([, v]) => v !== "—"),
     ordens: () => medidas.map(([k, rot]) => [k, rot]),
     /** Nos cargos com gente demais para um arquivo só, sem `uf` vem o recorte dos jogos. */
@@ -149,7 +149,7 @@ export const CARGOS_TSE = {
   }),
   governador: cargoTse("governador", {
     um: "governador", varios: "governadores", titulo: "Governadores", casa: "Governo do estado", executivo: true,
-    explica: "Chefia o governo do estado por quatro anos: polícia, ensino médio, hospitais estaduais e estradas.",
+    explica: "Quem governa o estado, por quatro anos: polícia, ensino médio, hospitais estaduais e estradas.",
   }),
   estadual: cargoTse("estadual", {
     um: "deputado estadual", varios: "deputados estaduais", titulo: "Deputados estaduais", casa: "Assembleia", porEstado: true,
@@ -157,7 +157,7 @@ export const CARGOS_TSE = {
   }),
   prefeito: cargoTse("prefeito", {
     um: "prefeito", varios: "prefeitos", titulo: "Prefeitos", casa: "Prefeitura", executivo: true, porEstado: true, recorte: "Só capitais.",
-    explica: "Chefia o governo da cidade por quatro anos: creches, postos de saúde, ônibus, lixo e ruas.",
+    explica: "Quem governa a cidade, por quatro anos: creches, postos de saúde, ônibus, lixo e ruas.",
   }),
   vereador: cargoTse("vereador", {
     um: "vereador", varios: "vereadores", titulo: "Vereadores", casa: "Câmara Municipal", porEstado: true,

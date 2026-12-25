@@ -13,7 +13,7 @@ import {
 } from "./app.js";
 
 const abaAberta = new Map(); // id -> aba, para o "voltar" cair no mesmo lugar
-const comFoto = (s) => ({ ...s, urlFoto: `https://legis.senado.leg.br/senadores/fotos-oficiais/${s.id}` });
+const comFoto = (s) => ({ ...s, urlFoto: `data/senado/fotos/${s.id}.webp`, urlFotoReserva: `https://legis.senado.leg.br/senadores/fotos-oficiais/${s.id}` });
 
 /** Lista de senadores do mandato em tela (ou do `n`), ou vazia quando ele não tem dados do Senado. */
 export async function lerSenadores(n) {
@@ -79,12 +79,12 @@ function perguntas(s, meta, verGastos, encerrado, comPerfil, { eleicoes, ligacoe
   const leis = s.projetos.filter((x) => x.lei).sort((a, b) => b.principal - a.principal).slice(0, 3);
   // Antes de 2019 o Senado não publica a autoria dos projetos de forma que dê para contar: sem dado, nunca zero.
   const trabalho = !comum.projetos && !m.projetos ? blocoPergunta("Pelo que trabalha?", SEM_DADO_OFICIAL, p("Neste período, os projetos de cada senador não aparecem na base do Senado."),
-    m.relatorias > 0 && p(`Foi escolhido para relatar ${fmtInt(m.relatorias)} ${m.relatorias === 1 ? "proposta" : "propostas"}.`)) : blocoPergunta("Pelo que trabalha?",
+    m.relatorias > 0 && p(`Recebeu para relatar ${fmtInt(m.relatorias)} ${m.relatorias === 1 ? "proposta" : "propostas"}.`)) : blocoPergunta("Pelo que trabalha?",
     `${fmtInt(m.projetos)} ${m.projetos === 1 ? "projeto" : "projetos"} de lei.`,
     p(`É o que assinou, sozinho ou com colegas (o comum: ${fmtInt(comum.projetos)}). Também assinou ${fmtInt(m.pecs)} ${m.pecs === 1 ? "proposta" : "propostas"} de mudança na Constituição (o comum: ${fmtInt(comum.pecs)}), que precisam da assinatura de 27 senadores para começar.`),
     p(m.leis ? `${fmtInt(m.leis)} ${m.leis === 1 ? "virou" : "viraram"} lei, ${m.leis_principal ? `${fmtInt(m.leis_principal)} como primeiro autor` : "nenhuma como primeiro autor"}.` : "Nenhuma das propostas virou lei até agora."),
     leis.length > 0 && h("ul", null, leis.map((x) => h("li", null, linkMateria(x), `: ${tituloSimples(x.ementa, 110).titulo}`))),
-    p(`Foi escolhido para relatar ${fmtInt(m.relatorias)} ${m.relatorias === 1 ? "proposta" : "propostas"} em comissões e no Plenário (o comum: ${fmtInt(comum.relatorias)}). O relator analisa a proposta de outra pessoa e escreve o texto que vai a voto.`));
+    p(`Recebeu para relatar ${fmtInt(m.relatorias)} ${m.relatorias === 1 ? "proposta" : "propostas"} em comissões e no Plenário (o comum: ${fmtInt(comum.relatorias)}). O relator analisa a proposta de outra pessoa e escreve o texto que vai a voto.`));
 
   const total = s.gastos.reduce((soma, [, x]) => soma + x, 0);
   const cobGastos = meta.cobertura?.gastos || (meta.cota_ate ? "completo" : "nao_publicado");
@@ -260,14 +260,14 @@ export async function paginaSenador(id) {
           h("p", { class: "perfil-partido" }, `Senado Federal, ${partidoDe(s)}, ${s.uf}`),
           h("p", { class: "quiz-meta", style: "margin:0.35rem 0 0;" },
             s.suplente ? `Vaga de ${s.suplente_de}, mandato de ${anos}.` : `Mandato de ${anos}.`))),
-      numerosDe({ ...s, cargo: "senador" }, "numeros-topo"),
+      numerosDe({ ...s, cargo: "senador" }, "numeros-topo", { comum: meta.comum }),
       avisoSituacao({ ...s, cargo: "senador", noCargo: s.no_cargo }, { encerrado, comPerfil }),
       h("div", { class: "perfil-acoes" },
         h("a", { class: "btn-dark btn-sm", href: `#/comparar?cargo=senador&a=${id}` }, "Comparar com outro"),
         noCargo && s.email && h("a", { class: "btn-outline btn-sm", href: `mailto:${s.email}` }, "Escrever para o gabinete"),
         h("a", { class: "btn-outline btn-sm", href: s.pagina, target: "_blank", rel: "noopener" }, "Página no Senado"))),
-    outros.length > 0 && h("p", { class: "quiz-meta" }, "Outro período: ", outros.map((o, i) => [i > 0 && ", ", h("a", { class: "link", href: o.href }, o.periodo)]), ". ",
-      h("a", { class: "link", href: compararMandatos("senador", id, nesta, outros[0].n) }, "Comparar os dois períodos")),
+    outros.length > 0 && h("p", { class: "quiz-meta" }, "Outro mandato: ", outros.map((o, i) => [i > 0 && ", ", h("a", { class: "link", href: o.href }, o.periodo)]), ". ",
+      h("a", { class: "link", href: compararMandatos("senador", id, nesta, outros[0].n) }, "Comparar os dois mandatos")),
     h("p", { class: "notice-banner", role: "note" }, `Os números contam desde fevereiro de ${2023 + 4 * (meta.legislatura - 57)}, ${fmtInt(s.dias)} dias no cargo.`),
     barra, painel);
 }
