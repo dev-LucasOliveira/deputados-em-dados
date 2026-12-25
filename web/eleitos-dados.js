@@ -65,23 +65,32 @@ export function iniciais(nome) {
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
-function pessoaDe(cargo, ano, campos, linha) {
+/** Endereço da foto: a guardada no site ou, para prefeito e vereador, a que api/foto.mjs tira do pacote do TSE. */
+function enderecoDaFoto(x, ano, posicoes) {
+  if (x.foto) return `data/eleitos/fotos/${ano}/${x.id}.webp`;
+  const [p, t] = posicoes?.[x.id] || [];
+  return t ? `/api/foto?${new URLSearchParams({ ano, uf: x.uf, n: x.id, p, t })}` : null;
+}
+
+function pessoaDe(cargo, ano, campos, linha, posicoes) {
   const x = Object.fromEntries(campos.map((c, i) => [c, linha[i]]));
   const nome = legivel(x.nome);
+  const foto = enderecoDaFoto(x, ano, posicoes);
   return {
     id: `${x.uf}-${x.id}`, cargo, ano, tse: true, nome,
     partido: siglaLegivel(x.partido), uf: x.uf === "BR" ? "" : x.uf, municipio: x.municipio ? legivel(x.municipio) : "",
     m: { votos: x.votos, pct: x.pct, bens: x.bens }, turno: x.turno, vice: x.vice && [legivel(x.vice[0]), siglaLegivel(x.vice[1])], tambem: x.tambem || [],
     // `dias` igual para todos: nenhum corte por tempo no cargo vale aqui, a fonte só conta a eleição.
     dias: 1461, noCargo: false, etiqueta: null,
-    semFoto: !x.foto, urlFoto: x.foto ? `data/eleitos/fotos/${ano}/${x.id}.webp` : iniciais(nome),
+    semFoto: !foto, urlFoto: foto || iniciais(nome),
     href: `#/eleito/${ano}/${cargo}/${x.uf}/${x.id}`,
   };
 }
 
 async function pessoasDo(arquivo, cargo, ano) {
-  const dado = await ler(`${ano}/${arquivo}`);
-  return dado ? dado.linhas.map((l) => pessoaDe(cargo, ano, dado.campos, l)) : [];
+  const uf = MUNICIPAIS.includes(cargo) && arquivo.split("-")[1];
+  const [dado, posicoes] = await Promise.all([ler(`${ano}/${arquivo}`), uf && ler(`posicoes/${ano}/${uf}`)]);
+  return dado ? dado.linhas.map((l) => pessoaDe(cargo, ano, dado.campos, l, posicoes)) : [];
 }
 
 /** Uma pessoa pelo endereço; null se não existe. */

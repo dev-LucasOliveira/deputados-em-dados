@@ -68,7 +68,7 @@ jobs:
         # Só baixa quando sai o resultado de uma eleição ou entra parlamentar novo.
         continue-on-error: true
         timeout-minutes: 60
-        run: python3 collector/eleitos.py && pip install --quiet pillow && python3 collector/fotos.py
+        run: python3 collector/eleitos.py && pip install --quiet pillow && python3 collector/fotos.py && python3 collector/posicoes.py
 
       - name: Anotar o que falhou
         env:

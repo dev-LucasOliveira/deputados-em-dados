@@ -155,7 +155,7 @@ async function perfilDoEleito(pedida) {
           h("p", { class: "perfil-partido" }, pais ? `${partidoDe(x)}, Presidência da República` : `${partidoDe(x)}, ${lugarDe(x)}`),
           h("p", { class: "quiz-meta", style: "margin:0.35rem 0 0;" }, `Venceu a eleição para ${info.um} em ${anosPorExtenso(eleicoes.map((e) => e.ano).reverse())}.`,
             futura && ` O mandato da eleição de ${futura.ano} começa em ${futura.ano + 1}.`),
-          x.semFoto && h("p", { class: "quiz-meta" }, info.porEstado && cargo !== "estadual" ? "Sem foto: o site guarda as dos eleitos nas capitais e as dos prefeitos mais recentes." : "Não encontramos a foto na fonte oficial."),
+          x.semFoto && h("p", { class: "quiz-meta" }, "Não encontramos a foto na fonte oficial."),
           pais && h("p", { class: "presidente-faz" }, info.explica))),
       numerosDe(x, "numeros-topo", { sufixo: ` em ${ano}`, comum }),
       !pais && h("div", { class: "perfil-acoes" },
