@@ -6,6 +6,7 @@ import { h } from "./pautas.js";
 import { CARGOS } from "./cargos.js";
 import { cargosComDados, eleicaoEmTela, eleicoesDe, jaComecou, lerEleito, legivel, nBens } from "./eleitos-dados.js";
 import { enderecoDe, legislaturas, periodoPorExtenso } from "./legislatura.js";
+import { botaoComparar } from "./comparar.js";
 import { DE_UF, gradeDe, numerosDe, opcoesDeEstado, partidoDe, ufDe } from "./politicos.js";
 import {
   barrasDeBens, blocoPergunta, fmtInt, fmtPct, imgDeputado, NOME_UF, nomeDeCidade, norm, origemDaCampanha, parteDosVotos, resultadoDaEleicao, SEM_DADO_OFICIAL,
@@ -20,7 +21,7 @@ const lugarDe = (x) => (x.municipio ? `${x.municipio} (${x.uf})` : x.uf ? NOME_U
 
 // ---------- A mesma pessoa em outros cargos ----------
 /** Aceita [ano, cargo, UF, número, cidade] (eleição) e ["deputado", id, mandato] (Congresso). */
-function linhaDeLigacao(l, atual, rotuloAntes) {
+function linhaDeLigacao(l, atual, rotuloAntes, noSite) {
   if (typeof l[0] === "number") {
     const [ano, cargo, uf, sq, cidade] = l;
     if (!CARGOS[cargo]) return null;
@@ -31,15 +32,17 @@ function linhaDeLigacao(l, atual, rotuloAntes) {
   const info = CARGOS[cargo];
   if (!info) return null;
   const inicio = 2023 + 4 * (n - 57);
-  return { ordem: inicio, no: h("li", null, h("a", { class: "link", href: enderecoDe(n, atual, `#/${info.rota}/${id}`) }, maiuscula(info.um)), `: ${rotuloAntes || "no cargo"} no mandato de ${periodoPorExtenso(n)}.`) };
+  // Mandato que o site ainda não mostra entra sem link.
+  const nomeDoCargo = noSite.includes(n) ? h("a", { class: "link", href: enderecoDe(n, atual, `#/${info.rota}/${id}`) }, maiuscula(info.um)) : maiuscula(info.um);
+  return { ordem: inicio, no: h("li", null, nomeDoCargo, `: ${rotuloAntes || "no cargo"} no mandato de ${periodoPorExtenso(n)}.`) };
 }
 const maiuscula = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 
 /** "Que outros cargos já ganhou?"; null quando não há ligação conhecida. */
 export async function blocoLigacoes(ligacoes) {
   if (!ligacoes?.length) return null;
-  const { atual } = await legislaturas();
-  const itens = ligacoes.map((l) => linhaDeLigacao(l, atual)).filter(Boolean).sort((a, b) => b.ordem - a.ordem);
+  const { atual, anteriores } = await legislaturas();
+  const itens = ligacoes.map((l) => linhaDeLigacao(l, atual, "", [atual, ...anteriores])).filter(Boolean).sort((a, b) => b.ordem - a.ordem);
   return itens.length > 0 && h("section", { class: "pergunta" },
     h("h2", null, "Onde mais aparece?"),
     h("ul", { class: "contatos" }, itens.map((x) => x.no)),
@@ -90,7 +93,7 @@ function linhaDeEleicao(x) {
     h("div", null,
       h("p", { class: "eleicao-votos" }, votos == null ? (turno ? `Venceu ${turno}` : "Venceu") : `${fmtInt(votos)} votos`),
       pct != null && h("span", { class: "bens-trilho" }, h("span", { class: "bens-barra", style: `inline-size:${pct}%` })),
-      pct != null && p(`${fmtPct(pct)} dos votos válidos${turno && `, ${turno}`}.`),
+      pct != null && p(pct === 100 ? "Todos os votos válidos foram para esta candidatura." : `${fmtPct(pct)} dos votos válidos${turno && `, ${turno}`}.`),
       votos == null && p("Não encontramos os votos na fonte oficial."),
       p(`Pelo partido ${partidoDe(x)}${x.vice ? `, com ${x.vice[0]} (${x.vice[1]}) de vice` : ""}.`)));
 }
@@ -122,7 +125,7 @@ async function perfilDoEleito(pedida) {
     info.executivo ? vencedoresDoLugar(x) : [],
     pais ? cargosComDados(Object.keys(CARGOS)) : [],
   ]);
-  const grupo = cargo === "governador" ? `os governadores eleitos em ${ano}` : `os ${info.varios} eleitos ${DE_UF[x.uf] || ""} ${NOME_UF[x.uf] || ""} em ${ano}`;
+  const grupo = cargo === "governador" ? `os governadores eleitos em ${ano}` : `os ${info.varios} eleitos ${x.uf === "DF" ? "no" : `no estado ${DE_UF[x.uf]}`} ${NOME_UF[x.uf]} em ${ano}`;
   const lista = `#/politicos?${new URLSearchParams({ cargo, ano, ...(info.porEstado ? { uf: x.uf } : {}) })}`;
 
   const chegada = h("section", { class: "pergunta" },
@@ -135,9 +138,10 @@ async function perfilDoEleito(pedida) {
   const bens = blocoPergunta("O que declarou ter?",
     !ultimo ? SEM_DADO_OFICIAL : `${ultimo[1] ? `${nBens(ultimo[1])} em bens` : "Não declarou nenhum bem"}, em ${ultimo[0]}.`,
     comBens.length > 1 && barrasDeBens(comBens),
+    comBens.some(([, v]) => v > 1e9 || (v > 0 && v < 100)) && p("Valor como consta no TSE. Pode haver erro de digitação no registro."),
     comum.bens != null && m.bens != null && p(`O comum entre ${grupo}: ${nBens(comum.bens)}.`),
     h("p", { class: "pergunta-fonte" }, FONTE));
-  const faz = blocoPergunta("O que faz quem ocupa este cargo?", info.explica);
+  const faz = h("section", { class: "pergunta" }, h("h2", null, "O que faz quem ocupa este cargo?"), p(info.explica));
 
   return h("div", { class: "container section-pad perfil" },
     h("div", { class: `profile-hero${pais ? " hero-presidente" : ""}` },
@@ -150,14 +154,15 @@ async function perfilDoEleito(pedida) {
           h("p", { class: "perfil-partido" }, pais ? `${partidoDe(x)}, Presidência da República` : `${partidoDe(x)}, ${lugarDe(x)}`),
           h("p", { class: "quiz-meta", style: "margin:0.35rem 0 0;" }, `Venceu a eleição para ${info.um} em ${anosPorExtenso(eleicoes.map((e) => e.ano).reverse())}.`,
             futura && ` O mandato da eleição de ${futura.ano} começa em ${futura.ano + 1}.`),
+          x.semFoto && h("p", { class: "quiz-meta" }, info.porEstado && cargo !== "estadual" ? "Sem foto: o site guarda as dos eleitos nas capitais e as dos prefeitos mais recentes." : "Não encontramos a foto na fonte oficial."),
           pais && h("p", { class: "presidente-faz" }, info.explica))),
-      numerosDe(x, "numeros-topo"),
+      numerosDe(x, "numeros-topo", ` em ${ano}`),
       !pais && h("div", { class: "perfil-acoes" },
         h("a", { class: "btn-dark btn-sm", href: `#/comparar?cargo=${cargo}&a=${x.id}.${ano}` }, "Comparar com outro"),
         h("a", { class: "btn-outline btn-sm", href: lista }, `Ver todos os ${info.varios}`))),
     h("div", { class: "perguntas" }, chegada, bens, ligacoes, !pais && faz),
     vencedores.length > 1 && h("section", { class: "vencedores", "aria-labelledby": "vencedores" },
-      h("h2", { class: "titulo-md", id: "vencedores" }, pais ? "Quem venceu cada eleição para presidente" : `Quem venceu cada eleição para ${info.um} ${x.municipio ? `em ${x.municipio}` : `${DE_UF[x.uf]} ${NOME_UF[x.uf]}`}`),
+      h("h2", { class: "titulo-md", id: "vencedores" }, pais ? "Quem venceu cada eleição para presidente" : `Quem venceu cada eleição para ${info.um}${x.municipio ? `, ${lugarDe(x)}` : ` ${DE_UF[x.uf]} ${NOME_UF[x.uf]}`}`),
       h("ol", { class: "vencedores-lista" }, vencedores.map((v) => {
         const mesma = eleicoes.some((e) => e.ano === v.ano && e.id === v.id);
         return h("li", null, h("a", { href: v.href, "aria-current": mesma ? "true" : null },
@@ -193,7 +198,8 @@ async function paginaGovernadores(ano, anos, cargos) {
     h("ul", { class: "governadores" }, lista.map((x) => h("li", { class: "dep-item" }, h("a", { class: "governador", href: x.href },
       h("span", { class: "dep-photo-frame" }, imgDeputado(x)),
       h("span", { class: "governador-texto" }, h("span", { class: "governador-uf" }, NOME_UF[x.uf]), h("strong", null, x.nome),
-        h("small", null, [partidoDe(x), x.m.pct != null && `${fmtPct(x.m.pct)} dos votos`].filter(Boolean).join(", "))))))),
+        h("small", null, [partidoDe(x), x.m.pct != null && `${fmtPct(x.m.pct)} dos votos`].filter(Boolean).join(", ")),
+        x.m.bens != null && h("small", null, x.m.bens ? `${nBens(x.m.bens)} em bens` : "Não declarou bens"))), botaoComparar(x, ano)))),
     h("p", { class: "pergunta-fonte" }, `Fonte: TSE. ${AVISO}`));
 }
 
@@ -217,15 +223,21 @@ export async function listaDeEleitos(cargo, params) {
   const status = h("p", { class: "lista-status", role: "status" });
   const nota = h("p", { class: "quiz-meta" }, "Do maior para o menor. Não é nota nem avaliação: votos dependem do tamanho do lugar, e bens são o que a pessoa informou.");
   const area = h("div");
+  const estados = opcoesDeEstado().filter((o) => cargo === "estadual" || o.value !== "DF"); // o DF não elege prefeito nem vereador
   let pessoas = [];
 
+  // Pelo nome dá para achar prefeito e deputado estadual do país todo; vereadores são 58 mil, só por estado.
+  const buscaGeral = () => info.porEstado && !uf.value && cargo !== "vereador" && nome.value.trim().length > 2;
+  const alcance = () => uf.value || (buscaGeral() ? "todos" : "");
+  let carregado = "";
   let vez = 0;
   async function carregar() {
     const minha = ++vez;
-    if (info.porEstado && !uf.value) pessoas = [];
+    carregado = alcance();
+    if (info.porEstado && !carregado) pessoas = [];
     else {
       status.textContent = "Carregando a lista…";
-      const lista = await info.lerLista(ano, uf.value);
+      const lista = buscaGeral() ? (await Promise.all(estados.map((o) => info.lerLista(ano, o.value)))).flat() : await info.lerLista(ano, uf.value);
       if (minha !== vez) return;
       pessoas = lista.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
     }
@@ -243,8 +255,8 @@ export async function listaDeEleitos(cargo, params) {
       && (!partido.value || partidoDe(x) === partido.value) && (info.porEstado || !uf.value || ufDe(x) === uf.value));
     if (k !== "nome") lista = lista.slice().sort((a, b) => (a.m[k] == null) - (b.m[k] == null) || b.m[k] - a.m[k]);
     nota.hidden = k === "nome";
-    const falta = info.porEstado && !uf.value;
-    status.textContent = falta ? `Escolha o estado para ver os ${info.varios}.`
+    const falta = info.porEstado && !carregado;
+    status.textContent = falta ? `Escolha o estado para ver os ${info.varios}${cargo === "vereador" ? "" : ", ou busque pelo nome"}.`
       : lista.length ? `${fmtInt(lista.length)} ${lista.length === 1 ? `${info.um} que venceu` : `${info.varios} que venceram`} a eleição de ${ano}`
       : "Ninguém encontrado. Confira o nome ou retire algum filtro.";
     area.replaceChildren(...(falta ? [estadosParaEscolher()] : gradeDe(lista, ano, { nivel: "h2", compacta: cargo !== "estadual" || ano < 2018 }, 48)));
@@ -253,15 +265,15 @@ export async function listaDeEleitos(cargo, params) {
   }
   // Sem estado escolhido, a tela já oferece os 27 em vez de ficar vazia.
   function estadosParaEscolher() {
-    const daqui = opcoesDeEstado().filter((o) => cargo === "estadual" || o.value !== "DF"); // o DF não elege prefeito nem vereador
-    return h("ul", { class: "escolher-estado" }, daqui.map((o) => h("li", null, h("button", { type: "button", class: "btn-outline", onclick: () => {
+    return h("ul", { class: "escolher-estado" }, estados.map((o) => h("li", null, h("button", { type: "button", class: "btn-outline", onclick: () => {
       uf.value = o.value;
       carregar().then(() => { status.tabIndex = -1; status.focus({ preventScroll: true }); });
     } }, o.textContent))));
   }
   eleicao.addEventListener("input", () => { ano = Number(eleicao.value); carregar(); });
   uf.addEventListener("input", () => { if (info.porEstado) { cidade.value = ""; carregar(); } else mostrar(); });
-  for (const el of [nome, cidade, partido, ordem]) el.addEventListener("input", mostrar);
+  nome.addEventListener("input", () => (info.porEstado && alcance() !== carregado ? carregar() : mostrar()));
+  for (const el of [cidade, partido, ordem]) el.addEventListener("input", mostrar);
   await carregar();
 
   const campo = (rot, el) => h("label", { class: "filter-field" }, h("span", null, rot), el);

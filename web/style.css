@@ -3404,7 +3404,7 @@ a.pt-linha:hover { background: var(--bg-suave); }
 
 /* ---------- Números no topo do perfil ---------- */
 .numeros-topo { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem clamp(1.25rem, 4vw, 3rem); margin: 0; padding-block-start: 1.1rem; border-block-start: 1px solid rgb(20 20 20 / 0.16); }
-.numeros-topo > div { display: flex; flex-direction: column; justify-content: end; min-inline-size: 0; }
+.numeros-topo > div { display: flex; flex-direction: column; justify-content: start; min-inline-size: 0; }
 .numeros-topo dt { font-size: 0.8125rem; color: var(--ink-soft); }
 .numeros-topo dd { order: -1; margin: 0; font-size: clamp(1.4rem, 3.4vw, 2.1rem); font-weight: 600; letter-spacing: -0.025em; line-height: 1.15; }
 .numeros-topo .tem-barra::after { flex: none; margin-block-start: 0.55rem; background-color: #fff; }
@@ -3481,7 +3481,7 @@ a.pt-linha:hover { background: var(--bg-suave); }
 .vencedores-lista strong, .governador strong { display: block; line-height: 1.2; }
 .vencedores-lista small, .governador small { font-size: 0.8125rem; color: var(--ink-soft); }
 .governadores { display: grid; gap: 0.9rem; margin-block: 1.5rem; }
-.governador { display: grid; grid-template-columns: 104px minmax(0, 1fr); color: inherit; text-decoration: none; }
+.governador { display: grid; grid-template-columns: 104px minmax(0, 1fr); overflow: hidden; border-radius: var(--raio-g) var(--raio-g) 0 0; color: inherit; text-decoration: none; }
 .governador .dep-photo-frame { aspect-ratio: 4 / 5; min-block-size: 0; }
 .governador-texto { display: flex; flex-direction: column; justify-content: center; gap: 0.25rem; padding: 0.9rem 1.1rem; }
 .governador strong { font-size: 1.2rem; letter-spacing: -0.01em; }
@@ -3503,4 +3503,10 @@ a.pt-linha:hover { background: var(--bg-suave); }
 
 /* Escolha do estado nas listas grandes */
 .escolher-estado { list-style: none; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
-.escolher-estado button { width: 100%; min-height: 48px; }
+.escolher-estado button { width: 100%; height: 100%; min-height: 48px; }
+
+a.pt-chip { display: inline-flex; align-items: center; }
+.estado-cargo > .pt-filtros { margin-block-start: 1rem; }
+@media (max-width: 559px) { .numeros-topo > div:last-child:nth-child(odd) { grid-column: 1 / -1; } }
+/* As fotos do TSE têm fundo próprio, algumas em preto e branco: sem o tom de areia por cima. */
+:is(.dep-photo-frame, .profile-portrait, .rosto) img[src^="data/eleitos/"] { mix-blend-mode: normal; }

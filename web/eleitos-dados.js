@@ -47,15 +47,16 @@ export async function eleicaoEmTela(cargo) {
 const SIGLAS = { "PC do B": "PCdoB", "UNIÃO": "União", REPUBLICANOS: "Republicanos", SOLIDARIEDADE: "Solidariedade", CIDADANIA: "Cidadania", AVANTE: "Avante", PATRIOTA: "Patriota", PODE: "PODE" };
 export const siglaLegivel = (s) => SIGLAS[s] || s;
 /** O TSE publica tudo em maiúsculas. */
-export const legivel = (nome) => (nome || "").toLocaleLowerCase("pt-BR")
+export const legivel = (nome) => (nome || "").toLocaleLowerCase("pt-BR").replace(/\.(?=\p{L}{3})/gu, ". ").replace(/\s+/g, " ").trim()
   .replace(/(^|[\s.'’"(-])(\p{L})/gu, (_, antes, letra) => antes + letra.toLocaleUpperCase("pt-BR"))
   .replace(/ (D[aeo]s?|E) /g, (p) => p.toLowerCase())
   .replace(/ (Ii|Iii|Iv|Jr)(?=$|\s)/g, (p) => (p === " Jr" ? p : p.toUpperCase()))
-  .replace(/ D(['’])/g, " d$1");
+  .replace(/ D(['’])/g, " d$1")
+  .replace(/(?<!\p{L})(?!(?:Dr|Jr|Pr|Sr)(?!\p{L}))[B-DF-HJ-NP-TV-XZ][b-df-hj-np-tv-xz]{1,3}(?![\p{L}.])/gu, (s) => s.toUpperCase()); // JHC, JK
 
 const TITULOS = /^(dr|dra|prof|professor|professora|pastor|pastora|delegado|delegada|coronel|capitão|sargento|cabo|major|doutor|doutora)\.?$/i;
 /** Desenho com as iniciais, para quem está sem foto oficial em collector/fotos.py. */
-function iniciais(nome) {
+export function iniciais(nome) {
   const partes = nome.split(/\s+/).filter((p) => /^\p{L}/u.test(p) && !/^(d[aeo]s?|e)$/i.test(p));
   const uteis = partes.filter((p) => !TITULOS.test(p));
   const [um, ...resto] = uteis.length ? uteis : partes;

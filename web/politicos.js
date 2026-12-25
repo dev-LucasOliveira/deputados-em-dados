@@ -87,10 +87,10 @@ export async function lerPessoas(cargo, n, uf) {
 }
 
 /** Os números principais do cargo; porcentagem ganha uma barra. */
-export function numerosDe(p, classe) {
+export function numerosDe(p, classe, sufixo = "") {
   return h("dl", { class: classe }, CARGOS[p.cargo].numeros(p.m).map(([rotulo, valor]) => {
     const parte = /^([\d,]+)%$/.exec(valor)?.[1].replace(",", ".");
-    return h("div", parte ? { class: "tem-barra", style: `--p:${parte}%` } : null, h("dt", null, rotulo), h("dd", null, valor));
+    return h("div", parte ? { class: "tem-barra", style: `--p:${parte}%` } : null, h("dt", null, rotulo + sufixo), h("dd", null, valor));
   }));
 }
 
@@ -149,6 +149,7 @@ export async function paginaPoliticos(params) {
   const status = h("p", { class: "lista-status", role: "status" });
   const notaOrdem = h("p", { class: "quiz-meta" });
   const quemSaiu = h("button", { type: "button", class: "btn-outline btn-sm lista-saiu", hidden: true, onclick: () => { soCargo.checked = false; mostrar(); status.tabIndex = -1; status.focus(); } });
+  const emOutros = h("p", { class: "lista-status", hidden: true });
   const doEstado = h("p", { class: "lista-status", hidden: true });
   const area = h("div");
 
@@ -197,6 +198,10 @@ export async function paginaPoliticos(params) {
     for (const b of chips) b.setAttribute("aria-pressed", String(b.dataset.cargo === cargo));
     area.replaceChildren(...gradeDe(lista, emTela, { nivel: "h2", comCasa: !c }, 48));
 
+    // Prefeitos e estaduais ficam em listas próprias: a busca pelo nome aponta para lá.
+    const outras = q.length > 2 && !cargo ? eleitos.filter((x) => x === "prefeito" || x === "estadual") : [];
+    emOutros.hidden = !outras.length;
+    emOutros.replaceChildren("Procurar esse nome também entre os ", ...outras.flatMap((x, i) => [i ? " e os " : "", h("a", { class: "link", href: `#/politicos?${new URLSearchParams({ cargo: x, q: nome.value.trim() })}` }, CARGOS[x].varios)]), ".");
     // O endereço guarda os filtros: "voltar" e link copiado caem na mesma lista.
     const novos = new URLSearchParams(Object.entries({ cargo, q: nome.value.trim(), uf: uf.value, partido: partido.value, ord: ord === "nome" ? "" : ord, todos: soCargo.checked ? "" : "1" }).filter(([, v]) => v));
     if (location.hash.startsWith("#/politicos") || /^#\/(deputados|senadores)/.test(location.hash)) history.replaceState(null, "", `#/politicos${novos.size ? `?${novos}` : ""}`);
@@ -222,7 +227,7 @@ export async function paginaPoliticos(params) {
           h("label", { class: "filter-field" }, h("span", null, "Partido"), partido),
           campoOrdem,
           h("label", { class: "filter-check" }, soCargo, encerrado ? "Só quem terminou o mandato" : "Só quem está no cargo")))),
-    h("div", { class: "lista-linha" }, status, doEstado, quemSaiu), notaOrdem, area);
+    h("div", { class: "lista-linha" }, status, emOutros, doEstado, quemSaiu), notaOrdem, area);
 }
 
 // ---------- Estado ----------

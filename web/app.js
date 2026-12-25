@@ -8,7 +8,7 @@ import { arquivoDe, caminho, enderecoDe, legislaturas, mandatoAcabou, outrosMand
 import { CARGOS, cargoPadrao, cargoPorRota, cargoPorRotaAntiga, fmtBRL, fmtDec, fmtInt, fmtPct, fmtPct0, getJSON, juntarLista, METRICAS_CAMARA, textoCoautor, textoLeis, VOTO_CAMARA } from "./cargos.js";
 import { paginaSenador } from "./senado.js";
 import { blocoLigacoes, paginaEleito } from "./eleitos.js";
-import { cargosComDados, eleicoesDe, lerLigacoes } from "./eleitos-dados.js";
+import { cargosComDados, eleicoesDe, iniciais, lerLigacoes } from "./eleitos-dados.js";
 import "./estado.js";
 import { barraNaRota, paginaComparar } from "./comparar.js";
 import { ligarMovimento, trocarPagina } from "./movimento.js";
@@ -170,9 +170,12 @@ export async function baseCamara() {
 // ---------- Componentes Reutilizáveis ----------
 export function imgDeputado(d) {
   const img = h("img", { src: d.urlFoto, alt: d.semFoto ? "" : `Foto oficial de ${d.nome}`, loading: "lazy" });
-  img.addEventListener("error", () => {
-    img.style.opacity = "0";
-  });
+  // Enquanto a foto não chega, ou se ela falhar, ficam as iniciais: nunca um quadro vazio.
+  if (!d.semFoto) {
+    img.style.background = `url("${iniciais(d.nome)}") center / cover`;
+    img.addEventListener("load", () => { img.style.background = ""; }, { once: true });
+    img.addEventListener("error", () => { img.alt = ""; img.src = iniciais(d.nome); }, { once: true });
+  }
   return img;
 }
 
