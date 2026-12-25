@@ -106,9 +106,9 @@ export function cartao(p, { nivel = "h3", comCasa = false } = {}) {
 }
 
 /** Grade com "Mostrar mais" e o botão de comparar em cada cartão; o foco segue para o primeiro cartão novo.
-    Lista em que quase ninguém tem foto vira linhas compactas; `destaque` deita os cartões de poucas pessoas. */
-export function gradeDe(pessoas, mandato, { destaque = false, ...opcoes }, passo) {
-  const semFoto = pessoas.filter((p) => p.semFoto).length > pessoas.length / 2;
+    Lista em que quase ninguém tem foto, ou com `compacta`, vira cartões de foto pequena; `destaque` deita os cartões de poucas pessoas. */
+export function gradeDe(pessoas, mandato, { destaque = false, compacta = false, ...opcoes }, passo) {
+  const semFoto = compacta || pessoas.filter((p) => p.semFoto).length > pessoas.length / 2;
   const grade = h("div", { class: `dep-grid-4${semFoto ? " compacta" : destaque && pessoas.length <= 3 ? " deitada" : ""}` });
   const botao = h("button", { type: "button", class: "btn-outline" });
   const mais = h("div", { class: "load-more-wrap" }, botao);

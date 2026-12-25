@@ -1,4 +1,7 @@
-"""Fotos oficiais de candidatura (TSE) de presidentes, governadores, deputados estaduais e prefeitos de capitais.
+"""Fotos oficiais de candidatura (TSE) de presidentes, governadores, deputados estaduais, prefeitos e vereadores.
+
+Todos têm foto, menos: prefeitos da eleição anterior e vereadores, só das capitais. São 58 mil vereadores por
+eleição, e o site ficaria pesado demais; a tela mostra as iniciais.
 
 Roda depois do eleitos.py. Os pacotes de fotos têm até 2 GB por estado: aqui só são baixados os pedaços
 com as fotos de quem venceu. Grava web/data/eleitos/fotos/{ano}/{número}.webp e a coluna `foto` nas listas.
@@ -14,7 +17,8 @@ from eleitos import CAPITAIS, OUT, gravar
 from tse import norm
 
 URL = "https://cdn.tse.jus.br/estatistica/sead/eleicoes/eleicoes{0}/fotos/foto_cand{0}_{1}_div.zip"
-DESDE = {"presidente": 0, "governador": 0, "estadual": 2018, "prefeito": 2020}  # as mais antigas são miniaturas
+CARGOS = ("presidente", "governador", "estadual", "prefeito", "vereador")
+PEQUENAS = ("prefeito", "vereador")  # nas listas a foto deles é pequena: arquivo menor
 
 
 class Remoto(io.RawIOBase):
@@ -58,7 +62,7 @@ class Remoto(io.RawIOBase):
 
 
 def do_estado(tarefa):
-    (ano, uf), numeros = tarefa
+    (ano, uf), numeros = tarefa  # {número: tamanho máximo}
     feitas = set()
     try:
         z = zipfile.ZipFile(io.BufferedReader(Remoto(URL.format(ano, uf)), 1 << 16))
@@ -68,7 +72,7 @@ def do_estado(tarefa):
                 continue
             try:
                 foto = Image.open(io.BytesIO(z.read(nome))).convert("RGB")
-                foto.thumbnail((322, 450))
+                foto.thumbnail(numeros[int(achado[1])])
                 destino = OUT / "fotos" / str(ano) / f"{int(achado[1])}.webp"
                 destino.parent.mkdir(parents=True, exist_ok=True)
                 foto.save(destino, "WEBP", quality=82)
@@ -83,13 +87,15 @@ def do_estado(tarefa):
 
 def main():
     so = set(sys.argv[1:])  # `fotos.py governador presidente` limita os cargos
-    listas, pedidos = [], defaultdict(set)
+    listas, pedidos = [], defaultdict(dict)
     com_foto = defaultdict(set)
     for f in OUT.glob("fotos/*/*.webp"):
         com_foto[int(f.parent.name)].add(int(f.stem))
-    for arq in sorted(OUT.glob("*/*.json")):
+    arquivos = sorted(OUT.glob("*/*.json"))
+    ultima = max((int(a.parent.name) for a in arquivos if a.stem.startswith("prefeito")), default=0)
+    for arq in arquivos:
         ano, cargo = int(arq.parent.name), arq.stem.split("-")[0]
-        if ano < DESDE.get(cargo, 9999) or so and cargo not in so:
+        if cargo not in CARGOS or so and cargo not in so:
             continue
         dado = json.loads(arq.read_text())
         if "foto" in dado["campos"]:
@@ -98,8 +104,8 @@ def main():
         listas.append((arq, ano, dado, col))
         for x in dado["linhas"]:
             uf = x[col["uf"]]
-            if x[col["id"]] not in com_foto[ano] and (cargo != "prefeito" or norm(x[col["municipio"]]) == CAPITAIS.get(uf)):
-                pedidos[ano, uf].add(x[col["id"]])
+            if x[col["id"]] not in com_foto[ano] and (cargo not in PEQUENAS or cargo == "prefeito" and ano == ultima or norm(x[col["municipio"]]) == CAPITAIS.get(uf)):
+                pedidos[ano, uf][x[col["id"]]] = (240, 336) if cargo in PEQUENAS else (322, 450)
     with ThreadPoolExecutor(12) as ex:
         for ano, feitas in ex.map(do_estado, pedidos.items()):
             com_foto[ano] |= feitas

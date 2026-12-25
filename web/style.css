@@ -3500,3 +3500,7 @@ a.pt-linha:hover { background: var(--bg-suave); }
   .hero-presidente .profile-top-mobile { align-items: start; }
   .hero-presidente .profile-portrait { inline-size: 116px; block-size: auto; aspect-ratio: 4 / 5; }
 }
+
+/* Escolha do estado nas listas grandes */
+.escolher-estado { list-style: none; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.escolher-estado button { width: 100%; min-height: 48px; }

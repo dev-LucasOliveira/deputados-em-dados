@@ -247,9 +247,17 @@ export async function listaDeEleitos(cargo, params) {
     status.textContent = falta ? `Escolha o estado para ver os ${info.varios}.`
       : lista.length ? `${fmtInt(lista.length)} ${lista.length === 1 ? `${info.um} que venceu` : `${info.varios} que venceram`} a eleição de ${ano}`
       : "Ninguém encontrado. Confira o nome ou retire algum filtro.";
-    area.replaceChildren(...(falta ? [] : gradeDe(lista, ano, { nivel: "h2" }, 48)));
+    area.replaceChildren(...(falta ? [estadosParaEscolher()] : gradeDe(lista, ano, { nivel: "h2", compacta: cargo !== "estadual" || ano < 2018 }, 48)));
     const novos = new URLSearchParams(Object.entries({ cargo, ano: ano === emTela ? "" : ano, q: nome.value.trim(), uf: uf.value, cidade: cidade.value.trim(), partido: partido.value, ord: k === "nome" ? "" : k }).filter(([, v]) => v));
     if (location.hash.startsWith("#/politicos")) history.replaceState(null, "", `#/politicos?${novos}`);
+  }
+  // Sem estado escolhido, a tela já oferece os 27 em vez de ficar vazia.
+  function estadosParaEscolher() {
+    const daqui = opcoesDeEstado().filter((o) => cargo === "estadual" || o.value !== "DF"); // o DF não elege prefeito nem vereador
+    return h("ul", { class: "escolher-estado" }, daqui.map((o) => h("li", null, h("button", { type: "button", class: "btn-outline", onclick: () => {
+      uf.value = o.value;
+      carregar().then(() => { status.tabIndex = -1; status.focus({ preventScroll: true }); });
+    } }, o.textContent))));
   }
   eleicao.addEventListener("input", () => { ano = Number(eleicao.value); carregar(); });
   uf.addEventListener("input", () => { if (info.porEstado) { cidade.value = ""; carregar(); } else mostrar(); });

@@ -172,12 +172,20 @@ def candidatos(ano, nomes):
     for r in todos:
         r["cargo"], r["ano"] = norm(r["DS_CARGO"]), ano
         r["chaves"] = chaves(r["NR_CPF_CANDIDATO"], r["NM_CANDIDATO"], r["DT_NASCIMENTO"])
-        if r["cargo"].startswith("VICE-") and not r["DS_SIT_TOT_TURNO"].startswith("#"):
+        # Em 2010 o vice da chapa vem sem resultado ("#NULO"); nos outros anos, isso é candidatura trocada.
+        if r["cargo"].startswith("VICE-") and r["DS_SIT_TOT_TURNO"].startswith("#") == (ano == 2010):
             vices[r["cargo"][5:], r["SG_UE"], r["NR_CANDIDATO"], r["NR_TURNO"]] = [r["NM_URNA_CANDIDATO"], r["SG_PARTIDO"]]
         if r["cargo"] in CARGOS and venceu(r["DS_SIT_TOT_TURNO"]):
             eleitos.append(r)
         if r["chaves"][0] in nomes:
             congressistas.add(r["chaves"][-1])
+    # Em 2014 há quem venha como eleito nos dois turnos: vale só o último.
+    ultimo = {}
+    for r in eleitos:
+        antes = ultimo.get(r["SQ_CANDIDATO"])
+        if not antes or r["NR_TURNO"] > antes["NR_TURNO"]:
+            ultimo[r["SQ_CANDIDATO"]] = r
+    eleitos = list(ultimo.values())
     if ano in GERAIS:
         outros = [r for r in todos if r["chaves"][-1] in congressistas or r["chaves"][0] in nomes]
     return eleitos, vices, outros
@@ -195,16 +203,18 @@ def votacao(ano, sqs, com_cidades):
     """({(candidato, turno): votos}, {(cargo, lugar, turno): votos válidos}, {(candidato, turno): cidades})."""
     votos, validos, cidades = Counter(), Counter(), defaultdict(Counter)
     arquivo = baixar("votacao_candidato_munzona", f"votacao_candidato_munzona_{ano}")
-    cols = ["SQ_CANDIDATO", "NR_TURNO", "DS_CARGO", "SG_UE", "NM_MUNICIPIO", "NM_TIPO_ELEICAO", "QT_VOTOS_NOMINAIS_VALIDOS", "QT_VOTOS_NOMINAIS"]
+    cols = ["SQ_CANDIDATO", "NR_TURNO", "DS_CARGO", "SG_UE", "SG_UF", "NM_MUNICIPIO", "NM_TIPO_ELEICAO", "QT_VOTOS_NOMINAIS_VALIDOS", "QT_VOTOS_NOMINAIS"]
     executivo = {}  # evita normalizar o mesmo texto milhões de vezes
-    for sq, turno, cargo, ue, municipio, tipo, v, nominais in linhas(arquivo, cols):
+    for sq, turno, cargo, ue, uf, municipio, tipo, v, nominais in linhas(arquivo, cols):
         if cargo not in executivo:
             executivo[cargo] = CARGOS.get(norm(cargo)) in EXECUTIVO
         if not (executivo[cargo] or sq in sqs):
             continue
         n = int(v or nominais or 0)
         if executivo[cargo] and ordinaria(tipo):
-            validos[norm(cargo), ue, turno] += n
+            c = norm(cargo)
+            # Em 2010 a coluna do lugar traz a cidade, mesmo para presidente e governador.
+            validos[c, "BR" if c == "PRESIDENTE" else uf if c == "GOVERNADOR" else ue, turno] += n
         if sq in sqs:
             votos[sq, turno] += n
             if n and sq in com_cidades:
