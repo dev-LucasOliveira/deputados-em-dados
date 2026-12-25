@@ -3521,3 +3521,4 @@ a.pt-chip { display: inline-flex; align-items: center; }
 .eleicoes .etiqueta { margin: 0 0 0.35rem; }
 .comp-dep-box { padding: 1.1rem 1.4rem; }
 .lista-linha { margin-block: 0.25rem 1.25rem; }
+.lista-status:focus { outline: none; } /* recebe o foco só para o leitor de tela anunciar a contagem */

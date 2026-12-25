@@ -4,7 +4,7 @@ name: Trazer os eleitos do TSE
 # São mais de 2 GB: tudo é baixado e apagado na máquina do GitHub; só o resultado entra no repositório.
 on:
   push:
-    branches: [dados-antigos]
+    branches: [main]
     paths: [collector/eleitos.py, collector/fotos.py]
   workflow_dispatch:
 
