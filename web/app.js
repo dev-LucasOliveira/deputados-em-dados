@@ -1465,7 +1465,7 @@ function perguntasDoPerfil(d, verGastos, { tse, emendas, custo, presenca, relato
   const dias = diasNoPlenario(presenca, d.id);
   const aparece = blocoPergunta(
     "Aparece para votar?",
-    semVotos ? SEM_DADO_OFICIAL : semHistorico() ? (d.votos?.length ? `Votou em ${fmtInt(d.votos.length)} das votações que encontramos.` : "Não encontramos nenhum voto desta pessoa.") : m.participacao_votos == null ? "Ficou pouco tempo no cargo para medir." : `Votou em ${de100(m.participacao_votos)} votações.`,
+    semVotos ? SEM_DADO_OFICIAL : semHistorico() ? (d.votos?.length ? `Votou em ${fmtInt(d.votos.length)} das ${fmtInt(m.votacoes_janela)} votações que encontramos.` : "Não encontramos nenhum voto desta pessoa.") : m.participacao_votos == null ? "Ficou pouco tempo no cargo para medir." : `Votou em ${de100(m.participacao_votos)} votações.`,
     m.participacao_votos != null && medianas.participacao_votos != null && regua(m.participacao_votos, medianas.participacao_votos, ["nenhuma", "todas"]),
     semHistorico() && linha("Não calculamos a porcentagem, porque a Câmara não publica as datas em que cada um estava no cargo."),
     comparecimento && linha(`${comparecimento}, que é ${Math.round(medianas.participacao_votos)}.`),
@@ -3184,12 +3184,19 @@ function jogoEscolhaAsCegas(mesas) {
   const raiz = h("div", {});
 
   function novaRodada() {
-    const mesa = sortear(mesas);
-    const elegiveis = mesa.elenco(900, (d) => mesa.medidas.some((m) => !m.soTema && d.m[m.k] != null));
-    // Perfis com os mesmos números não dão escolha: sorteia de novo.
-    const cara = (d) => mesa.medidas.filter((m) => !m.soTema).map((m) => d.m[m.k]).join();
+    // Perfis com os mesmos números não dão escolha: sorteia de novo e, se não houver três diferentes, troca de cargo ou período.
+    let mesa;
     let candidatos;
-    for (let i = 0; i < 40 && !(candidatos && new Set(candidatos.map(cara)).size === 3); i++) candidatos = embaralhar(elegiveis).slice(0, 3);
+    for (const x of embaralhar(mesas)) {
+      const elegiveis = x.elenco(900, (d) => x.medidas.some((m) => !m.soTema && d.m[m.k] != null));
+      for (let i = 0; i < 60 && !candidatos && elegiveis.length > 2; i++) {
+        const tres = [...new Set([sortear(elegiveis), sortear(elegiveis), sortear(elegiveis)])];
+        const visiveis = x.medidas.filter((m) => !m.soTema && tres.every((d) => d.m[m.k] != null));
+        if (new Set(tres.map((d) => visiveis.map((m) => m.txt(d)).join())).size === 3) candidatos = tres;
+      }
+      if (candidatos) { mesa = x; break; }
+    }
+    if (!candidatos) return raiz.replaceChildren(h("p", { class: "lead-copy" }, "Não encontramos números suficientes na fonte oficial para este jogo. Escolha outro cargo ou período."));
 
     const revelacao = h("div", { style: "margin-block-start:1.5rem;" });
 

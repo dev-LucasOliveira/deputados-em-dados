@@ -257,8 +257,7 @@ export const CARGOS = {
     medidasComparar(lados, periodosDiferentes) {
       return METRICAS_CAMARA
         .filter((m) => !(periodosDiferentes && m.k === "projetos_peso"))
-        .map((m) => [m.rot, m.fmt, m.pct, lados.map((l) => l.d.m[m.k]), lados.map((l) => l.comum[m.k])])
-        .filter(([, , , , comuns]) => comuns.every((c) => c != null));
+        .map((m) => [m.rot, m.fmt, m.pct, lados.map((l) => l.d.m[m.k]), lados.map((l) => l.comum[m.k])]);
     },
     medidasJogos(desde, pessoas) {
       const teto = pessoas.some((d) => d.m.cota_teto_pct != null);
