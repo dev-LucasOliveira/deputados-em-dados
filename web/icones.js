@@ -1,5 +1,5 @@
 // Ícones de traço, 24×24, no mesmo peso dos da barra inferior.
-const TRACOS = {
+export const TRACOS = {
   lupa: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
   fechar: '<path d="M6 6l12 12M18 6L6 18"/>',
   voltar: '<path d="M15 5l-7 7 7 7"/>',

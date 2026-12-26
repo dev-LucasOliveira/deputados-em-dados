@@ -3,10 +3,11 @@ import { readFile } from "node:fs/promises";
 import { ImageResponse } from "@vercel/og";
 import sharp from "sharp";
 import { letrasDe } from "../web/eleitos-regras.js";
+import { TRACOS } from "../web/icones.js";
 import { SITE, telaDe } from "./_telas.mjs";
 import { cache } from "./previa.mjs";
 
-const TINTA = "#141414", APOIO = "#3d3d3a", DOURADO = "#a87a26", AREIA = "#efe6d6", CARTAO = "#e2d5bd";
+const TINTA = "#141414", APOIO = "#3d3d3a", DOURADO = "#a87a26", AREIA = "#efe6d6", CARTAO = "#e2d5bd", SIM = "#1d5c8c", NAO = "#c24e14";
 const caixa = (style, children) => ({ type: "div", props: { style: { display: "flex", ...style }, children } });
 const texto = (fontSize, t, extra = {}) => caixa({ fontSize, lineHeight: 1.2, ...extra }, String(t));
 const coluna = (style, filhos) => caixa({ flexDirection: "column", ...style }, filhos.filter(Boolean));
@@ -28,21 +29,31 @@ async function foto(p, origem, w, h) {
   }
   return null;
 }
-async function retrato(p, origem, w, h) {
-  const src = await foto(p, origem, w, h);
-  const borda = { width: w, height: h, borderRadius: 20, flexShrink: 0 };
-  return src ? { type: "img", props: { src, width: w, height: h, style: { ...borda, objectFit: "cover" } } }
-    : caixa({ ...borda, background: CARTAO, alignItems: "center", justifyContent: "center", fontSize: w / 3, fontWeight: 700, color: APOIO }, letrasDe(p.nome));
-}
-
 const tamanhoDe = (t, ...faixas) => faixas.find(([max]) => t.length <= max)?.[1] ?? faixas.at(-1)[1];
-/** Largura de cada número conforme o tamanho dele, para um valor longo não encostar no vizinho. */
-function larguras(numeros, total) {
-  const pesos = numeros.map(([, v]) => Math.max(v.length, 8));
-  const soma = pesos.reduce((a, b) => a + b, 0);
-  return pesos.map((p) => Math.floor((total * p) / soma));
+/** Na imagem o número é curto, para se ler no celular: "54,5 milhões". O valor inteiro vai no texto da prévia. */
+function curto(v) {
+  const [, rs = "", digitos] = /^(R\$\s*)?([\d.]+)$/.exec(v) || [];
+  const n = Number((digitos || "").replaceAll(".", ""));
+  if (n < 1e6 || !n) return v;
+  const [divisor, um, varios] = n < 999.95e6 ? [1e6, "milhão", "milhões"] : [1e9, "bilhão", "bilhões"];
+  const x = (n / divisor).toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+  return `${rs}${x} ${parseFloat(x) < 2 ? um : varios}`;
 }
-const numero = ([rot, v], largura, grande) => coluna({ width: largura }, [texto(grande, v, { fontWeight: 700 }), texto(25, rot, { color: APOIO, marginTop: 4 })]);
+const marca = (extra = {}) => texto(30, SITE, { fontWeight: 700, ...extra });
+const barra = (v, largura) => (/^[\d,]+%$/.test(v) ? caixa({ width: largura, height: 14, borderRadius: 7, background: "#fff", marginTop: 12 }, [
+  caixa({ width: Math.round((largura * Math.min(parseFloat(v.replace(",", ".")), 100)) / 100), height: 14, borderRadius: 7, background: DOURADO }, []),
+]) : null);
+
+/** Foto que vai até a borda, com o nome por cima quando houver. */
+async function fotoCheia(p, origem, w, h, nome = [], letra = 26) {
+  const src = await foto(p, origem, w, h);
+  return caixa({ position: "relative", width: w, height: h, flexShrink: 0, background: CARTAO, overflow: "hidden" }, [
+    src ? { type: "img", props: { src, width: w, height: h, style: { position: "absolute", top: 0, left: 0 } } }
+      : caixa({ width: w, height: h, alignItems: "center", justifyContent: "center", fontSize: w / 3, fontWeight: 700, color: APOIO }, letrasDe(p.nome)),
+    nome.length > 0 && coluna({ position: "absolute", left: 0, bottom: 0, width: w, boxSizing: "border-box", padding: "90px 16px 18px", color: "#fff", backgroundImage: "linear-gradient(to bottom, rgba(20,20,20,0), rgba(20,20,20,0.82) 58%)" },
+      nome.filter(Boolean).map((t, k) => texto(k ? 25 : letra, t, { fontWeight: k ? 500 : 700, lineHeight: 1.12, marginTop: k ? 4 : 0 }))),
+  ].filter(Boolean));
+}
 
 /** Plenário em pontos, como no início do site. */
 function plenario() {
@@ -52,57 +63,98 @@ function plenario() {
     const quantos = 8 + fila * 3;
     for (let i = 0; i < quantos; i++) {
       const a = Math.PI * (i / (quantos - 1));
-      pontos.push({ type: "circle", props: { cx: 182 - raio * Math.cos(a), cy: 182 - raio * Math.sin(a), r: 9, fill: (i * 7 + fila * 5) % 3 ? DOURADO : TINTA } });
+      pontos.push({ type: "circle", props: { cx: 182 - raio * Math.cos(a), cy: 182 - raio * Math.sin(a), r: 9, fill: (i * 7 + fila * 5) % 3 ? "#fff" : TINTA } });
     }
   }
-  return { type: "svg", props: { width: 364, height: 194, viewBox: "0 0 364 194", style: { flexShrink: 0 }, children: pontos } };
+  return { type: "svg", props: { width: 380, height: 203, viewBox: "0 0 364 194", children: pontos } };
+}
+function desenhoDe(nome) {
+  if (nome === "votos") return caixa({ gap: 34 }, [caixa({ width: 150, height: 150, borderRadius: 75, background: "#fff" }, []), caixa({ width: 150, height: 150, borderRadius: 20, background: TINTA }, [])]);
+  if (!TRACOS[nome]) return plenario();
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${TRACOS[nome]}</svg>`;
+  return { type: "img", props: { src: `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`, width: 300, height: 300 } };
 }
 
-const MIOLO = {
+const LADO = 460; // largura da foto ou do desenho
+const quadro = (topo, meio, lado) => caixa({ width: 1200, height: 630 }, [
+  coluna({ width: 1200 - LADO, height: 630, boxSizing: "border-box", justifyContent: "space-between", padding: "46px 40px 42px 56px" }, [
+    texto(30, topo, { color: APOIO }), meio, marca(),
+  ]),
+  lado,
+]);
+
+const CARTOES = {
   async pessoa(i, origem) {
-    const n = i.numeros.length;
-    const largo = i.numeros.some(([, v]) => v.length > 9);
-    return caixa({ gap: 52, alignItems: "center" }, [
-      await retrato(i.foto, origem, 290, 370),
-      coluna({ flex: 1 }, [
-        texto(tamanhoDe(i.nome, [16, 74], [24, 62], [99, 50]), i.nome, { fontWeight: 700, lineHeight: 1.08 }),
-        texto(31, i.linha, { color: APOIO, marginTop: 14 }),
-        i.aviso && caixa({ marginTop: 16 }, [texto(25, i.aviso, { background: TINTA, color: "#fff", borderRadius: 999, padding: "7px 20px" })]),
-        n > 0 && caixa({ marginTop: 34, gap: 26 }, i.numeros.map((x, k) => numero(x, larguras(i.numeros, 730 - 26 * (n - 1))[k], largo ? 38 : 54))),
+    const [principal, ...outros] = i.numeros;
+    const util = 1200 - LADO - 96;
+    return quadro(i.topo, coluna({}, [
+      texto(tamanhoDe(i.nome, [9, 112], [13, 88], [20, 76], [28, 64], [99, 50]), i.nome, { fontWeight: 700, lineHeight: 1.04 }),
+      texto(32, i.linha, { color: APOIO, marginTop: 12 }),
+      i.aviso && caixa({ marginTop: 14 }, [texto(26, i.aviso, { background: TINTA, color: "#fff", borderRadius: 999, padding: "6px 20px" })]),
+      principal && coluna({ marginTop: i.aviso ? 20 : 28 }, [
+        caixa(curto(principal[1]).length > 12 && principal[0].length > 8 ? { flexDirection: "column" } : { alignItems: "baseline", gap: 16 }, [
+          texto(68, curto(principal[1]), { fontWeight: 700, lineHeight: 1.05, flexShrink: 0 }),
+          texto(28, principal[0] === "votos" && curto(principal[1]) !== principal[1] ? "de votos" : principal[0]),
+        ]),
+        barra(principal[1], util),
       ]),
-    ]);
+      outros.length > 0 && caixa({ marginTop: 22, gap: 28 }, outros.map(([rot, v]) => coluna({ width: (util - 28) / 2 }, [texto(42, curto(v), { fontWeight: 700 }), texto(25, rot, { color: APOIO, marginTop: 2 })]))),
+    ]), await fotoCheia(i.foto, origem, LADO, 630));
   },
   async lista(i, origem, titulo) {
     const g = i.gente;
-    const w = g.length > 4 ? 160 : 210;
-    const rostos = await Promise.all(g.map((p) => retrato(p, origem, w, Math.round(w * 1.2))));
-    return coluna({}, [
-      texto(tamanhoDe(titulo, [24, 76], [40, 62], [99, 50]), titulo, { fontWeight: 700, lineHeight: 1.08 }),
-      g.length > 0 && caixa({ marginTop: 36, gap: 19 }, g.map((p, k) => coluna({ width: w }, [
-        rostos[k],
-        texto(22, p.nome.length > 24 ? `${p.nome.slice(0, 22).trimEnd()}...` : p.nome, { marginTop: 10, lineHeight: 1.15, maxHeight: 52, overflow: "hidden" }),
-      ]))),
+    if (!g.length) return CARTOES.texto({ ...i, titulo });
+    const vao = 6;
+    const w = Math.floor((1200 - vao * (Math.max(g.length, 3) - 1)) / Math.max(g.length, 3));
+    const h = i.titulo ? 420 : 400;
+    const t = i.titulo || titulo;
+    const nome = (p) => (p.nome.length > 24 ? `${p.nome.slice(0, 22).trimEnd()}...` : p.nome);
+    return coluna({ width: 1200, height: 630, justifyContent: "space-between" }, [
+      coluna({ padding: "40px 56px 0" }, [
+        caixa({ justifyContent: "space-between" }, [texto(30, i.topo, { color: APOIO }), marca()]),
+        texto(tamanhoDe(t, [22, 92], [28, 76], [32, 68], [38, 62], [99, 52]), t, { fontWeight: 700, lineHeight: 1.06, marginTop: 20 }),
+      ]),
+      caixa({ gap: vao }, await Promise.all(g.map((p) => fotoCheia(p, origem, w, h, [nome(p)], g.length > 4 ? 26 : 32)))),
     ]);
   },
   async comparar(i, origem) {
-    const lado = async (l) => caixa({ width: 510, gap: 26, alignItems: "center" }, [
-      await retrato(l.foto, origem, 200, 260),
-      coluna({ flex: 1 }, [
-        texto(tamanhoDe(l.nome, [16, 42], [99, 34]), l.nome, { fontWeight: 700, lineHeight: 1.1 }),
-        texto(25, l.linha, { color: APOIO, marginTop: 8 }),
-        !i.mesmo && texto(23, l.quando, { color: APOIO, marginTop: 4 }),
-        ...l.numeros.map(([rot, v]) => coluna({ marginTop: 14 }, [texto(v.length > 12 ? 30 : 36, v, { fontWeight: 700 }), texto(21, rot, { color: APOIO })])),
-      ]),
-    ]);
-    return caixa({ justifyContent: "space-between" }, await Promise.all(i.lados.map(lado)));
+    const w = 350;
+    const [a, b] = await Promise.all(i.lados.map((l) => fotoCheia(l.foto, origem, w, 630, [l.nome, l.linha, !i.mesmo && l.quando], l.nome.length > 18 ? 34 : 42)));
+    const linhas = i.lados[0].numeros.map(([rot, v], k) => {
+      const [rot2, v2] = i.lados[1].numeros[k];
+      const longo = Math.max(curto(v).length, curto(v2).length);
+      const valor = (x) => texto(longo > 12 ? 29 : longo > 7 ? 34 : 54, curto(x), { fontWeight: 700 });
+      return coluna({ width: 436, borderTop: `3px solid ${DOURADO}`, paddingTop: 12 }, [
+        caixa({ justifyContent: "space-between" }, [valor(v), valor(v2)]),
+        texto(25, rot.length >= rot2.length ? rot : rot2, { color: APOIO, justifyContent: "center", textAlign: "center" }),
+      ]);
+    });
+    return caixa({ width: 1200, height: 630 }, [a, coluna({ width: 1200 - 2 * w, height: 630, boxSizing: "border-box", padding: "42px 32px", justifyContent: "space-between", alignItems: "center" }, [
+      texto(28, i.topo, { color: APOIO, textAlign: "center", justifyContent: "center" }), coluna({ gap: 26 }, linhas.length ? linhas : [texto(54, "Lado a lado", { fontWeight: 700 })]), marca(),
+    ]), b]);
   },
-  texto: (i) => caixa({ alignItems: "center", gap: 40 }, [
-    coluna({ flex: 1 }, [
-      texto(tamanhoDe(i.titulo, [45, 76], [80, 62], [999, 50]), i.titulo, { fontWeight: 700, lineHeight: 1.12 }),
-      i.linha && texto(32, i.linha, { color: APOIO, marginTop: 24 }),
-    ]),
-    i.titulo.length <= 60 && plenario(), // título longo de proposta usa a largura toda
-  ].filter(Boolean)),
+  texto(i) {
+    const t = i.titulo;
+    if (i.placar) {
+      const total = i.placar.sim + i.placar.nao;
+      const parte = (rot, v, cor, redondo) => coluna({}, [
+        caixa({ alignItems: "center", gap: 16 }, [caixa({ width: 34, height: 34, borderRadius: redondo ? 17 : 5, background: cor }, []), texto(74, v, { fontWeight: 700, lineHeight: 1 }), texto(38, rot, {})]),
+      ]);
+      return coluna({ width: 1200, height: 630, boxSizing: "border-box", padding: "44px 56px 42px", justifyContent: "space-between" }, [
+        caixa({ justifyContent: "space-between" }, [texto(30, i.topo, { color: APOIO }), marca()]),
+        texto(tamanhoDe(t, [50, 78], [80, 66], [999, 54]), t, { fontWeight: 700, lineHeight: 1.1 }),
+        coluna({}, [
+          texto(30, i.placar.frase, { color: APOIO }),
+          caixa({ justifyContent: "space-between", marginTop: 16 }, [parte("Sim", i.placar.sim, SIM, true), parte("Não", i.placar.nao, NAO, false)]),
+          caixa({ height: 22, marginTop: 18, gap: 6 }, [caixa({ width: Math.round((1082 * i.placar.sim) / total), height: 22, background: SIM, borderRadius: 11 }, []), caixa({ flex: 1, height: 22, background: NAO, borderRadius: 4 }, [])]),
+        ]),
+      ]);
+    }
+    return quadro(i.topo, coluna({}, [
+      texto(tamanhoDe(t, [32, 88], [55, 74], [85, 58], [999, 48]), t, { fontWeight: 700, lineHeight: 1.08 }),
+      i.linha && texto(32, i.linha, { color: APOIO, marginTop: 22 }),
+    ]), caixa({ width: LADO, height: 630, background: DOURADO, alignItems: "center", justifyContent: "center" }, [desenhoDe(i.desenho)]));
+  },
 };
 
 export async function GET(request) {
@@ -111,13 +163,7 @@ export async function GET(request) {
   const pedido = url.searchParams.get("l") || (/^\d+$/.test(id || "") ? `/proposta/${id}` : "/");
   const { imagem: i, titulo, ok } = await telaDe(pedido.startsWith("/") && !pedido.startsWith("//") ? pedido : "/", url.origin);
   const desenho = new ImageResponse(
-    coluna({ width: 1200, height: 630, boxSizing: "border-box", justifyContent: "space-between", padding: "48px 64px 40px", background: AREIA, color: TINTA, fontFamily: "Schibsted Grotesk", fontWeight: 500 }, [
-      texto(30, i.topo, { color: APOIO }),
-      await MIOLO[i.tipo](i, url.origin, titulo),
-      caixa({ justifyContent: "space-between", alignItems: "center", borderTop: `3px solid ${DOURADO}`, paddingTop: 22 }, [
-        texto(32, SITE, { fontWeight: 700 }), texto(26, "Dados oficiais, sem opinião", { color: APOIO }),
-      ]),
-    ]),
+    caixa({ width: 1200, height: 630, background: AREIA, color: TINTA, fontFamily: "Schibsted Grotesk", fontWeight: 500 }, [await CARTOES[i.tipo](i, url.origin, titulo)]),
     { width: 1200, height: 630, fonts: await fontes }
   );
   // JPEG: com fotos, o PNG passa do tamanho que o WhatsApp aceita.

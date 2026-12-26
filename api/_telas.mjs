@@ -2,7 +2,7 @@
 // { titulo, texto, imagem, ok }. Vale sozinho para mandato, eleição ou pessoa nova: tudo sai dos dados do site.
 import { DE_UF, fmtBRL, fmtInt, fmtPct, fmtPct0, NOME_UF } from "../web/formato.js";
 import { conhecidosPrimeiro } from "../web/conhecidos.js";
-import { norm } from "../web/pautas-regras.js";
+import { classificar, norm } from "../web/pautas-regras.js";
 import { anoDaEleicao, jaComecou, legivel, marcarTrocas, MUNICIPAIS, pessoaDe, siglaLegivel, TSE_COMPLETO } from "../web/eleitos-regras.js";
 import { carregarProposta } from "./_proposta.mjs";
 
@@ -11,8 +11,8 @@ const LEMA = "Dados oficiais, em linguagem simples e sem opinião.";
 const CARGOS = {
   presidente: { varios: "Presidente", onde: () => "Presidência da República" },
   governador: { varios: "Governadores", onde: (p) => `Governo ${doEstado(p.uf)}` },
-  senador: { varios: "Senadores", onde: (p) => `Senado, ${NOME_UF[p.uf] || ""}` },
-  deputado: { varios: "Deputados federais", onde: (p) => `Câmara dos Deputados, ${NOME_UF[p.uf] || ""}` },
+  senador: { varios: "Senadores", nome: "Senado", onde: (p) => `Senado, ${NOME_UF[p.uf] || ""}` },
+  deputado: { varios: "Deputados federais", nome: "Câmara", onde: (p) => `Câmara dos Deputados, ${NOME_UF[p.uf] || ""}` },
   estadual: { varios: "Deputados estaduais", porEstado: true, onde: (p) => (p.uf === "DF" ? "Câmara Legislativa do Distrito Federal" : `Assembleia Legislativa ${doEstado(p.uf)}`) },
   prefeito: { varios: "Prefeitos", porEstado: true, onde: (p) => `Prefeitura de ${p.municipio}, ${p.uf}` },
   vereador: { varios: "Vereadores", porEstado: true, onde: (p) => `Câmara Municipal de ${p.municipio}, ${p.uf}` },
@@ -104,16 +104,16 @@ const siglas = (p) => [p.partido, p.uf].filter(Boolean).join(", ");
 function numerosDe(p) {
   const { m } = p;
   if (p.tse) return cheios([["votos", m.votos, fmtInt], ["dos votos válidos", m.pct, fmtPct], ["em bens declarados", m.bens, fmtBRL, !m.bens]]);
-  return cheios([["das votações com voto registrado", p.votou, fmtPct0], ["projetos que assinou", p.projetos, fmtInt], ["leis em que é o primeiro autor", m.leis_principal, fmtInt]]);
+  return cheios([["das votações com voto registrado", p.votou, fmtPct0], ["projetos que assinou", p.projetos, fmtInt], ["leis como 1º autor", m.leis_principal, fmtInt]]);
 }
 const situacao = (p) => (p.tse ? "" : !p.noCargo ? (p.n ? "Saiu antes do fim do mandato" : "Fora do cargo hoje") : p.suplente ? "Suplente em exercício" : "");
 
 // Cada aba do perfil tem prévia própria.
 const ABAS = {
   votos: (p) => [`Como ${p.nome} votou`, "Veja voto por voto, com o assunto de cada proposta.",
-    cheios([["das votações com voto registrado", p.votou, fmtPct0], ["dos votos iguais ao pedido do governo", p.governo, fmtPct0], ["dos votos iguais ao pedido do partido", p.m.alinhamento_partido, fmtPct0]])],
+    cheios([["das votações com voto registrado", p.votou, fmtPct0], ["dos votos com o governo", p.governo, fmtPct0], ["dos votos com o partido", p.m.alinhamento_partido, fmtPct0]])],
   proposicoes: (p) => [`O que ${p.nome} propôs`, "Veja os projetos e o que virou lei.",
-    cheios([["projetos que assinou", p.projetos, fmtInt], ["leis em que é o primeiro autor", p.m.leis_principal, fmtInt], ["leis que assinou junto", p.m.leis_coautor, fmtInt]])],
+    cheios([["projetos que assinou", p.projetos, fmtInt], ["leis como 1º autor", p.m.leis_principal, fmtInt], ["leis que assinou junto", p.m.leis_coautor, fmtInt]])],
   gastos: (p) => [`Quanto ${p.nome} gastou da cota`, "Veja mês a mês e com quem foi gasto.",
     cheios([["por mês, em média", p.m.cota_mensal, fmtBRL], ["do limite do estado", p.m.cota_teto_pct, fmtPct0]])],
 };
@@ -123,7 +123,7 @@ async function telaPessoa(d, p, aba) {
   if (!p) return null;
   const onde = CARGOS[p.cargo].onde(p);
   const quando = p.tse ? `Eleição de ${p.ano}` : await d.periodo(p.n);
-  const base = { tipo: "pessoa", foto: p, topo: onde, nome: p.nome, linha: [siglas(p), quando].filter(Boolean).join(". "), aviso: situacao(p) };
+  const base = { tipo: "pessoa", foto: p, topo: onde, nome: p.nome, linha: [p.partido, quando].filter(Boolean).join(". "), aviso: situacao(p) };
   const frase = (ns) => ns.map(([rot, v]) => `${v} ${rot}`).join(", ");
 
   if (aba === "emendas" && p.cargo === "deputado" && !p.n) {
@@ -131,16 +131,16 @@ async function telaPessoa(d, p, aba) {
     if (e?.total) {
       const area = e.areas?.[0];
       const numeros = [["em emendas pagas", fmtBRL(e.total)], e.n_cidades > 0 && [e.n_cidades === 1 ? "cidade recebeu" : "cidades receberam", fmtInt(e.n_cidades)], area && [`foi para ${area[0]}`, fmtPct0(area[1])]].filter(Boolean);
-      return { titulo: `Para onde ${p.nome} mandou dinheiro`, texto: `${frase(numeros)}. Veja as cidades e as áreas que receberam.`, imagem: { ...base, topo: "Emendas ao orçamento", numeros } };
+      return { titulo: `Para onde ${p.nome} mandou dinheiro`, texto: `${frase(numeros)}. Veja as cidades e as áreas que receberam.`, imagem: { ...base, linha: [CARGOS[p.cargo].nome, siglas(p)].join(", "), topo: "Para onde mandou dinheiro", numeros } };
     }
   }
   const [titulo, texto, numeros] = (Object.hasOwn(ABAS, aba) && !p.tse && ABAS[aba](p)) || [];
-  if (numeros?.length) return { titulo, texto: `${frase(numeros)}. ${texto}`, imagem: { ...base, topo: titulo.replace(` ${p.nome}`, "").replace(/^./, (l) => l.toUpperCase()), numeros } };
+  if (numeros?.length) return { titulo, texto: `${frase(numeros)}. ${texto}`, imagem: { ...base, linha: [CARGOS[p.cargo].nome, siglas(p)].join(", "), topo: titulo.replace(` ${p.nome}`, "").replace(/^./, (l) => l.toUpperCase()), numeros } };
   const geral = numerosDe(p);
   const vice = p.vice ? ` Vice: ${p.vice[0]} (${p.vice[1]}).` : "";
   return {
-    titulo: `${p.nome}${siglas(p) ? ` (${siglas(p)})` : ""}`,
-    texto: `${onde}. ${quando}.${base.aviso ? ` ${base.aviso}.` : ""}${geral.length ? ` ${frase(geral)}.` : ""}${vice}`,
+    titulo: `${p.nome}${p.partido ? ` (${p.partido})` : ""}: ${onde}`,
+    texto: `${quando}.${base.aviso ? ` ${base.aviso}.` : ""}${geral.length ? ` ${frase(geral)}.` : ""}${vice}`,
     imagem: { ...base, numeros: geral },
   };
 }
@@ -196,12 +196,12 @@ async function telaComparar(d, q) {
     const [id, n] = (q.get(l) || "").split(".");
     return id ? d.pessoa(cargo, id, n).catch(() => null) : null;
   }));
-  if (!dois[0] || !dois[1]) return { titulo: "Compare dois políticos", texto: "Escolha duas pessoas do mesmo cargo e veja votos, projetos, gastos e bens lado a lado.", imagem: { tipo: "texto", topo: "Comparar", titulo: "Compare dois políticos do mesmo cargo" } };
+  if (!dois[0] || !dois[1]) return { titulo: "Compare dois políticos", texto: "Escolha duas pessoas do mesmo cargo e veja votos, projetos, gastos e bens lado a lado.", imagem: { tipo: "texto", topo: "Comparar", desenho: "duelo", titulo: "Compare dois políticos do mesmo cargo" } };
   const lados = await Promise.all(dois.map(async (p) => ({ foto: p, nome: p.nome, linha: siglas(p), quando: p.tse ? `Eleição de ${p.ano}` : await d.periodo(p.n), numeros: numerosDe(p) })));
   // Só o que os dois têm, na mesma ordem.
   const chave = (rot) => rot.replace(/^(voto|projeto|lei)s\b/, "$1"); // "1 projeto" e "5 projetos" são o mesmo número
-  const comuns = lados[0].numeros.map(([rot]) => chave(rot)).filter((c) => lados[1].numeros.some(([r]) => chave(r) === c)).slice(0, 2);
-  for (const l of lados) l.numeros = l.numeros.filter(([rot]) => comuns.includes(chave(rot)));
+  const comuns = lados[0].numeros.map(([rot]) => chave(rot)).filter((c) => lados[1].numeros.some(([r]) => chave(r) === c));
+  for (const l of lados) l.numeros = comuns.map((c) => l.numeros.find(([rot]) => chave(rot) === c));
   const mesmo = lados[0].quando === lados[1].quando;
   return {
     titulo: `${dois[0].nome} e ${dois[1].nome}, lado a lado`,
@@ -222,21 +222,45 @@ function telaJogos(q) {
   const jogo = JOGOS[nomeado(JOGOS, q.get("modo"))];
   const cargo = CARGOS[nomeado(CARGOS, q.get("cargo"))];
   const com = cargo ? ` Nesta rodada: ${cargo.varios.toLowerCase()}.` : "";
-  if (!jogo) return { titulo: "Aprenda política jogando", texto: `Cinco jogos com dados oficiais, de presidente a vereador.${com}`, imagem: { tipo: "texto", topo: "Jogos", titulo: "Aprenda política jogando" } };
-  return { titulo: `${jogo[0].replace(/\?$/, "")}: jogue no ${SITE}`, texto: `${jogo[1]}${/[?]$/.test(jogo[1]) ? "" : "."}${com} Com dados oficiais.`, imagem: { tipo: "texto", topo: `Jogo: ${jogo[0]}`, titulo: jogo[1], linha: cargo?.varios } };
+  if (!jogo) return { titulo: "Aprenda política jogando", texto: `Cinco jogos com dados oficiais, de presidente a vereador.${com}`, imagem: { tipo: "texto", topo: "Jogos", titulo: "Aprenda política jogando", linha: "Cinco jogos com dados oficiais", desenho: "trivia" } };
+  return { titulo: `${jogo[0].replace(/\?$/, "")}: jogue no ${SITE}`, texto: `${jogo[1]}${/[?]$/.test(jogo[1]) ? "" : "."}${com} Com dados oficiais.`, imagem: { tipo: "texto", topo: `Jogo: ${jogo[0]}`, titulo: jogo[1], linha: cargo?.varios, desenho: q.get("modo") } };
 }
 
-async function telaProposta(id) {
+/** A Câmara registra muita votação no parecer, não na proposta: materias.json diz de qual proposta ele é. */
+const propostaDe = (materias, v) => String(materias[v.id.split("-")[0]]?.[3] || v.idProp || "");
+/** Placar da votação mais recente que decidiu o texto da proposta. */
+function placarDe(todas, id, materias) {
+  const votos = todas.filter((v) => propostaDe(materias, v) === id).sort((a, b) => b.data.localeCompare(a.data));
+  for (const v of votos) {
+    const info = classificar(v.descricao, v.aprovacao);
+    const [, sim, nao] = /Sim:\s*(\d+)[;,.]?\s*N[ãa]o:\s*(\d+)/i.exec(v.descricao) || [];
+    if (info.peso >= 8 && nao && Number(sim) + Number(nao) > 0) return { sim: Number(sim), nao: Number(nao), frase: `${info.frase}, em ${v.data.slice(0, 10).split("-").reverse().join("/")}` };
+  }
+  return null;
+}
+/** Corta em palavra inteira, para o título caber grande na imagem. */
+const cortar = (t, max) => (t.length <= max ? t : `${t.slice(0, max).replace(/\s+\S*$/, "").replace(/([\s,;:]+(de|do|da|dos|das|e|o|a|os|as|no|na|nos|nas|em|para|por|com|ao))*[\s,;:]*$/i, "")}...`);
+
+async function telaProposta(d, pedido) {
+  const [materias, todas] = await Promise.all([d.json("materias.json").catch(() => ({})), d.json("votacoes.json").catch(() => [])]);
+  const doParecer = todas.find((v) => String(v.idProp) === pedido);
+  const id = doParecer ? propostaDe(materias, doParecer) : pedido;
   const { codigo, titulo, situacao: fase } = await carregarProposta(id);
+  const placar = placarDe(todas, id, materias);
   if (!codigo) return { titulo: "Proposta na Câmara", texto: "Veja em que pé está e como os deputados votaram.", imagem: { tipo: "texto", topo: "Câmara dos Deputados", titulo: "O que está sendo votado na Câmara" }, ok: false };
-  return { titulo: `${codigo}: ${titulo}`, texto: `${fase ? `Situação: ${fase}. ` : ""}Veja em que pé está e como os deputados votaram.`, imagem: { tipo: "texto", topo: `${codigo}, Câmara dos Deputados`, titulo, linha: fase && `Situação: ${fase}` } };
+  return { titulo: `${codigo}: ${titulo}`, texto: `${placar ? `${placar.frase}: ${placar.sim} Sim e ${placar.nao} Não. ` : ""}${fase ? `Situação: ${fase}. ` : ""}Veja em que pé está e como os deputados votaram.`, imagem: { tipo: "texto", topo: `${codigo}, Câmara dos Deputados`, titulo: cortar(titulo, 105), linha: fase && `Situação: ${fase}`, placar } };
 }
 
 const FIXAS = {
   pautas: ["O que a Câmara está decidindo", "Acompanhe as votações recentes e a próxima pauta, explicadas em linguagem simples.", "Pautas"],
-  afinidade: ["Quem vota mais parecido com você?", "Responda como votaria em propostas reais e veja os deputados que votam mais parecido.", "Teste de afinidade"],
-  metodologia: ["De onde vêm os números", "As fontes oficiais, como cada conta é feita e o que ainda falta.", "Sobre os dados"],
+  afinidade: ["Quem vota mais parecido com você?", "Responda como votaria em propostas reais e veja os deputados que votam mais parecido.", "Teste de afinidade", "votos"],
+  metodologia: ["De onde vêm os números", "As fontes oficiais, como cada conta é feita e o que ainda falta.", "Sobre os dados", "lupa"],
 };
+/** O início, com o rosto de quem está no cargo; sem os dados, só o texto. */
+async function telaInicio(d) {
+  const { imagem } = await telaPoliticos(d, new URLSearchParams());
+  return imagem.gente.length ? { ...INICIO, imagem: { ...imagem, topo: INICIO.imagem.topo, titulo: INICIO.imagem.titulo } } : INICIO;
+}
 const INICIO = {
   titulo: SITE,
   texto: `Como os políticos votam, o que propõem, quanto gastam e quem os elegeu: de presidente a vereador. ${LEMA}`,
@@ -252,7 +276,7 @@ export async function telaDe(endereco, origem) {
   const numero = /^\d{1,12}$/.test(resto[0] || "");
   const tela = async () => {
     switch (rota) {
-      case undefined: return INICIO;
+      case undefined: return telaInicio(d);
       case "politicos": return telaPoliticos(d, q);
       case "deputados": return telaPoliticos(d, q, "deputado");
       case "senadores": return telaPoliticos(d, q, "senador");
@@ -265,10 +289,10 @@ export async function telaDe(endereco, origem) {
       }
       case "comparar": return telaComparar(d, q);
       case "jogos": return telaJogos(q);
-      case "proposta": return numero ? telaProposta(resto[0]) : null;
+      case "proposta": return numero ? telaProposta(d, resto[0]) : null;
       default: {
         const f = Object.hasOwn(FIXAS, rota) && FIXAS[rota];
-        return f ? { titulo: f[0], texto: f[1], imagem: { tipo: "texto", topo: f[2], titulo: f[0] } } : null;
+        return f ? { titulo: f[0], texto: f[1], imagem: { tipo: "texto", topo: f[2], titulo: f[0], desenho: f[3] } } : null;
       }
     }
   };

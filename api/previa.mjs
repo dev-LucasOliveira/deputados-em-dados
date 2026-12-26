@@ -22,7 +22,7 @@ export async function GET(request) {
   const { titulo, texto, ok } = await telaDe(endereco, origin);
   const metas = [
     ["og:type", "website"], ["og:site_name", SITE], ["og:locale", "pt_BR"], ["og:title", titulo], ["og:description", texto],
-    ["og:url", `${origin}${endereco}`], ["og:image", `${origin}/api/og?l=${encodeURIComponent(endereco)}`],
+    ["og:url", `${origin}${endereco}`], ["og:image", `${origin}/api/og?v=2&l=${encodeURIComponent(endereco)}`],
     ["og:image:type", "image/jpeg"], ["og:image:width", "1200"], ["og:image:height", "630"], ["og:image:alt", titulo],
   ].map(([p, c]) => `<meta property="${p}" content="${esc(c)}">`).join("\n");
   const html = `<!doctype html>
