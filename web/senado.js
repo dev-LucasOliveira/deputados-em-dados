@@ -1,5 +1,6 @@
 // Senado: leitura dos dados e perfil (#/senador/{id}); a lista fica em politicos.js. Dados de collector/senado.py.
 // app.js e este arquivo se importam: nada daqui pode usar app.js antes de uma página abrir.
+import { marcarNoEndereco, noEndereco } from "./rotas.js";
 import { h } from "./pautas.js";
 import { CARGOS } from "./cargos.js";
 import { compararMandatos, enderecoDe, legislaturas, mandatoAcabou, outrosMandatos, periodoDe } from "./legislatura.js";
@@ -249,10 +250,10 @@ export async function paginaSenador(id) {
     painel.replaceChildren((guardadas[k] ||= secoes[k]())); // trocar de aba não perde os filtros
   }
   for (const [k, nome] of [["resumo", "Visão geral"], ["votos", "Como votou"], ["propostas", "Propostas"], ["gastos", "Gastos"]]) {
-    barra.append(h("button", { type: "button", role: "tab", id: `aba-${k}`, "aria-controls": "painel-perfil", class: "tab-btn", "data-k": k, onclick: () => ativar(k) }, nome));
+    barra.append(h("button", { type: "button", role: "tab", id: `aba-${k}`, "aria-controls": "painel-perfil", class: "tab-btn", "data-k": k, onclick: () => { ativar(k); marcarNoEndereco("aba", k === "resumo" ? "" : k); } }, nome));
   }
   teclasDeAbas(barra);
-  ativar(abaAberta.get(id) || "resumo");
+  ativar(secoes[noEndereco("aba")] ? noEndereco("aba") : abaAberta.get(id) || "resumo");
 
   const noCargo = s.no_cargo && !encerrado;
   const anos = s.mandato.map((d) => d.slice(0, 4)).join(" a ");

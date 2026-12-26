@@ -56,7 +56,7 @@ export function ligarMovimento(raiz) {
 // A foto tocada na lista vira o retrato do perfil.
 let fotoTocada = null;
 document.addEventListener("click", (e) => {
-  fotoTocada = e.target.closest?.("a[href^='#/']")?.querySelector(".dep-photo-frame, .rosto") || null;
+  fotoTocada = e.target.closest?.("a[href^='/']")?.querySelector(".dep-photo-frame, .rosto") || null;
 }, true);
 
 /** Troca a página com transição; resolve quando a página nova já está no documento. */

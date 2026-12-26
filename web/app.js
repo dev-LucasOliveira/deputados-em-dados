@@ -2,8 +2,10 @@
 // Quadro Político — início, perfil do deputado, comparador, teste, jogos e rotas
 // ============================================================================
 
-import { lerMaterias, linkFora, paginaPautas, secaoVotosDe } from "./pautas.js";
+import { botaoEnviar, lerMaterias, linkFora, paginaPautas, secaoVotosDe } from "./pautas.js";
 import { paginaProposta } from "./proposta.js";
+import { NOME_UF } from "./formato.js";
+import { ir, marcarNoEndereco, noEndereco, real, telaAgora, trocarEndereco } from "./rotas.js";
 import { arquivoDe, caminho, enderecoDe, legislaturas, mandatoAcabou, outrosMandatos, periodoDe, compararMandatos } from "./legislatura.js";
 import { CARGOS, cargoPadrao, cargoPorRota, cargoPorRotaAntiga, fmtBRL, fmtDec, fmtInt, fmtPct, fmtPct0, getJSON, juntarLista, METRICAS_CAMARA, textoCoautor, textoLeis, VOTO_CAMARA } from "./cargos.js";
 import { paginaSenador } from "./senado.js";
@@ -34,7 +36,7 @@ function h(tag, attrs = {}, ...kids) {
     if (k === "class") el.className = v;
     else if (k === "html") el.innerHTML = v;
     else if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2), v);
-    else el.setAttribute(k, v === true ? "" : String(v));
+    else el.setAttribute(k, v === true ? "" : k === "href" && String(v).startsWith("#/") ? real(v) : String(v));
   }
   for (const child of kids.flat(Infinity)) {
     if (child != null && child !== false) {
@@ -85,12 +87,7 @@ export const UFS = [
   "RS", "SC", "SE", "SP", "TO",
 ];
 
-export const NOME_UF = {
-  AC: "Acre", AL: "Alagoas", AM: "Amazonas", AP: "Amapá", BA: "Bahia", CE: "Ceará", DF: "Distrito Federal", ES: "Espírito Santo", GO: "Goiás",
-  MA: "Maranhão", MG: "Minas Gerais", MS: "Mato Grosso do Sul", MT: "Mato Grosso", PA: "Pará", PB: "Paraíba", PE: "Pernambuco", PI: "Piauí",
-  PR: "Paraná", RJ: "Rio de Janeiro", RN: "Rio Grande do Norte", RO: "Rondônia", RR: "Roraima", RS: "Rio Grande do Sul", SC: "Santa Catarina",
-  SE: "Sergipe", SP: "São Paulo", TO: "Tocantins",
-};
+export { NOME_UF };
 
 // [linha, coluna] de cada estado no mapa em blocos do início. A posição segue os vizinhos reais:
 // a costa do Nordeste desce de RN a AL na última coluna e o Sul fica em fila abaixo de SP.
@@ -804,8 +801,8 @@ async function paginaHome() {
         e.preventDefault();
         const q = inputBusca.value.trim();
         const primeiro = dropdown.querySelector("a");
-        if (primeiro && !dropdown.hidden) location.hash = primeiro.getAttribute("href");
-        else location.hash = q ? `#/politicos?q=${encodeURIComponent(q)}` : "#/politicos";
+        if (primeiro && !dropdown.hidden) primeiro.click();
+        else ir(q ? `#/politicos?q=${encodeURIComponent(q)}` : "#/politicos");
       },
     },
     h("div", { class: "search-box" }, iconeLupa(), inputBusca, h("button", { type: "submit", class: "btn-dark btn-sm" }, "Buscar")),
@@ -959,7 +956,7 @@ async function paginaHome() {
       marcarAba(menuRank, aba);
       painelRank.setAttribute("aria-labelledby", aba.id);
     }
-    linkRank.href = `#/politicos?cargo=${rankCargo}&ord=${cfg.chave}`;
+    linkRank.href = real(`#/politicos?cargo=${rankCargo}&ord=${cfg.chave}`);
     linkRank.textContent = `Ver a lista completa de ${CARGOS[rankCargo].varios}`;
     for (const b of trocaRank.children) b.setAttribute("aria-pressed", String(b.dataset.cargo === rankCargo));
   }
@@ -1364,13 +1361,13 @@ export function regua(valor, comum, [esq, dir]) {
 }
 
 // Emenda só vale na legislatura que a apresentou: arquivo de outra não aparece.
-function blocoEmendas(e, emendas) {
+function blocoEmendas(e, emendas, d) {
   if (!e || emendas.anos[0] <= anoInicio()) return null;
   const parte = (v) => Math.round((100 * v) / e.total);
   const [primeiro, ultimo] = [emendas.anos[0], emendas.anos[emendas.anos.length - 1]];
   return h(
     "section",
-    { class: "pergunta pergunta-larga" },
+    { class: "pergunta pergunta-larga", id: "emendas" },
     h("h2", {}, "Para onde mandou dinheiro?"),
     h("p", { class: "pergunta-resposta" }, `${milhar(e.total)} em emendas pagas${primeiro === ultimo ? ` em ${primeiro}` : `, de ${primeiro} a ${ultimo}`}.`),
     h("p", {}, "Emenda é a parte do orçamento federal que cada deputado escolhe onde aplicar."),
@@ -1382,7 +1379,8 @@ function blocoEmendas(e, emendas) {
     e.cidades.length > 0 && h("p", {}, "Conta a cidade de quem recebeu: prefeituras, órgãos, entidades e empresas."),
     parte(e.especial) >= 1 && h("p", {}, `${parte(e.especial)}% foi por “emenda Pix”: cai direto no caixa da prefeitura ou do estado, sem obra ou serviço definido na emenda.`),
     parte(e.sem_destino) >= 1 && h("p", {}, `De ${parte(e.sem_destino)}% não dá para saber o destino: a base só registra o repasse pelo Banco do Brasil.`),
-    h("p", { class: "pergunta-fonte" }, `Fonte: Portal da Transparência, pagamentos até ${emendas.ate}. Só emendas individuais; as de comissão e de bancada não são de uma pessoa só.`)
+    h("p", { class: "pergunta-fonte" }, `Fonte: Portal da Transparência, pagamentos até ${emendas.ate}. Só emendas individuais; as de comissão e de bancada não são de uma pessoa só.`),
+    botaoEnviar(`#/deputado/${d.id}?aba=emendas`, `Emendas de ${d.nome}`, "Enviar estas emendas")
   );
 }
 
@@ -1500,7 +1498,7 @@ function perguntasDoPerfil(d, verGastos, { tse, emendas, custo, presenca, relato
 
   const quanto = blocoCusto(m, custo?.deputados[d.id], custo, verGastos);
 
-  return h("div", { class: "perguntas" }, aparece, lado, trabalho, quanto, emendas && blocoEmendas(emendas.deputados[d.id], emendas), tse && blocoEleicao(tse.deputados[d.id], tse), ligacoes, contatoDoDeputado(contato));
+  return h("div", { class: "perguntas" }, aparece, lado, trabalho, quanto, emendas && blocoEmendas(emendas.deputados[d.id], emendas, d), tse && blocoEleicao(tse.deputados[d.id], tse), ligacoes, contatoDoDeputado(contato));
 }
 
 // ============================================================================
@@ -1588,10 +1586,11 @@ async function paginaDeputado(id, cargo = cargoPadrao()) {
   }
 
   for (const [k, rot] of abas) {
-    barraAbas.append(h("button", { type: "button", role: "tab", id: `aba-${k}`, "aria-controls": "painel-perfil", class: "tab-btn", "data-k": k, onclick: () => ativarAba(k) }, rot));
+    barraAbas.append(h("button", { type: "button", role: "tab", id: `aba-${k}`, "aria-controls": "painel-perfil", class: "tab-btn", "data-k": k, onclick: () => { ativarAba(k); marcarNoEndereco("aba", k === "resumo" ? "" : k); } }, rot));
   }
   teclasDeAbas(barraAbas);
-  ativarAba(abaAberta.get(id) || "resumo");
+  const pedida = noEndereco("aba") === "emendas" ? "resumo" : noEndereco("aba"); // as emendas ficam na visão geral
+  ativarAba(secoes[pedida] ? pedida : abaAberta.get(id) || "resumo");
   const encerrado = (await legislaturas()).arquivada || mandatoAcabou(legislatura());
   const ateOFim = ativosAgora().has(Number(d.id)); // no cargo hoje ou, em mandato encerrado, no último dia
   const noCargo = !encerrado && ateOFim;
@@ -1875,7 +1874,7 @@ async function paginaAfinidade(params) {
 
   function trocarNivel(novo) {
     nivel = novo;
-    history.replaceState(null, "", `#/afinidade?nivel=${novo}`);
+    trocarEndereco(`#/afinidade?nivel=${novo}`);
     for (const b of seletor.children) b.setAttribute("aria-pressed", String(b.dataset.n === novo));
     widget.reiniciar(novo);
   }
@@ -1977,7 +1976,7 @@ async function paginaJogos(params) {
     palco.setAttribute("aria-labelledby", `aba-jogo-${j.id}`);
     palco.replaceChildren(h("p", { class: "game-desc" }, j.desc), mesas.length ? j.render() : h("p", {}, "Não temos dados desse cargo neste período. Escolha outro cargo ou outro período."));
     nota.hidden = !mesas.some((m) => m.conhecidos);
-    if (!primeira) history.replaceState(null, "", endereco());
+    if (!primeira) trocarEndereco(endereco());
     mostrarAba();
   }
   // No celular a fila de jogos rola de lado: traz o escolhido para a vista.
@@ -2276,7 +2275,7 @@ function jogoPainel10(mesas, params, endereco) {
         btnCopia.textContent = "Link copiado";
         setTimeout(() => (btnCopia.textContent = "Copiar link desta rodada"), 2000);
       } catch {
-        history.replaceState(null, "", rodada);
+        trocarEndereco(rodada);
         btnCopia.textContent = "Copie o endereço da página";
       }
     };
@@ -2360,7 +2359,7 @@ function jogoTriviaInfinita(mesas) {
       timerAuto = null;
     }
   }
-  window.addEventListener("hashchange", limparTimer, { once: true });
+  window.addEventListener("rota", limparTimer, { once: true });
 
   const raiz = h("div", {});
   const selCat = h(
@@ -3403,7 +3402,7 @@ async function paginaMetodologia() {
 // ============================================================================
 // ROTEADOR SPA
 // ============================================================================
-// O alvo do link é a própria página: mudar o hash trocaria de rota.
+// O alvo do link é a própria página: seguir o "#app" trocaria de tela.
 document.querySelector(".skip-link")?.addEventListener("click", (e) => {
   e.preventDefault();
   $app.focus();
@@ -3414,7 +3413,7 @@ let rotaAtual = 0; // descarta a página que termina de carregar depois de outra
 
 async function rotear() {
   const rota = ++rotaAtual;
-  const hashLimpo = location.hash.replace(/^#/, "") || "/";
+  const hashLimpo = telaAgora().slice(1);
   const [caminho, query = ""] = hashLimpo.split("?");
   const partes = caminho.split("/").filter(Boolean);
   const params = new URLSearchParams(query);
@@ -3491,6 +3490,7 @@ async function rotear() {
     }
     document.documentElement.style.scrollBehavior = "auto";
     window.scrollTo(0, 0);
+    if (params.get("aba") === "emendas") document.getElementById("emendas")?.scrollIntoView();
     // Leitor de tela e teclado começam pela página nova, não pelo menu.
     if (rota > 1 && h1) {
       h1.tabIndex = -1;
@@ -3514,5 +3514,5 @@ async function rotear() {
 }
 
 ligarMovimento($app);
-window.addEventListener("hashchange", rotear);
+window.addEventListener("rota", rotear);
 rotear();

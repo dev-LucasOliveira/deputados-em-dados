@@ -3,6 +3,7 @@ import {
   norm, proximoPasso, statusPauta, tituloSimples,
 } from "./pautas-regras.js";
 import { caminho, enderecoDe, legislaturas } from "./legislatura.js";
+import { real } from "./rotas.js";
 import { icone } from "./icones.js";
 
 const CAMARA_API = "https://dadosabertos.camara.leg.br/api/v2";
@@ -14,7 +15,7 @@ export function h(tag, attrs = {}, ...kids) {
     if (k === "class") el.className = v;
     else if (k === "html") el.innerHTML = v;
     else if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2), v);
-    else el.setAttribute(k, v === true ? "" : String(v));
+    else el.setAttribute(k, v === true ? "" : k === "href" && String(v).startsWith("#/") ? real(v) : String(v));
   }
   for (const child of kids.flat(Infinity)) {
     if (child != null && child !== false) {
@@ -22,6 +23,24 @@ export function h(tag, attrs = {}, ...kids) {
     }
   }
   return el;
+}
+
+/** Abre o menu de envio do aparelho ou, onde não há, copia o link. A prévia de cada link sai de api/previa.mjs. */
+export function botaoEnviar(tela, titulo, texto = "Compartilhar") {
+  const botao = h("button", { type: "button", class: "btn-outline btn-sm" }, texto);
+  botao.addEventListener("click", async () => {
+    const url = `${location.origin}${real(tela)}`;
+    try {
+      if (navigator.share) await navigator.share({ title: titulo, url });
+      else {
+        await navigator.clipboard.writeText(url);
+        botao.textContent = "Link copiado";
+      }
+    } catch (err) {
+      if (err?.name !== "AbortError") window.prompt("Copie o link:", url);
+    }
+  });
+  return botao;
 }
 
 // ---------------------------------------------------------------------------
@@ -863,7 +882,7 @@ export async function paginaPautas() {
   const timer = window.setInterval(() => {
     if (document.visibilityState === "visible") carregarAgenda();
   }, 60_000);
-  window.addEventListener("hashchange", () => window.clearInterval(timer), { once: true });
+  window.addEventListener("rota", () => window.clearInterval(timer), { once: true });
 
   return h(
     "section",

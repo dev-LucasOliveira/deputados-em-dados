@@ -6,6 +6,7 @@ import { h } from "./pautas.js";
 import { CARGOS } from "./cargos.js";
 import { cargosComDados, eleicaoDoMandato, eleicaoEmTela, eleicoesDe, jaComecou, lerCreditos, lerEleito, legivel, nBens, TSE_COMPLETO } from "./eleitos-dados.js";
 import { enderecoDe, legislaturas, periodoPorExtenso } from "./legislatura.js";
+import { ir, telaAgora, trocarEndereco } from "./rotas.js";
 import { botaoComparar } from "./comparar.js";
 import { DE_UF, gradeDe, numerosDe, opcoesDeEstado, partidoDe, ufDe } from "./politicos.js";
 import {
@@ -201,7 +202,7 @@ export const chipsDeCargo = (cargos, marcado, aoTocar) => [["", "Todos"], ...car
 
 function navDeCargos(cargos, cargo) {
   const nav = h("div", { class: "pt-filtros", role: "group", "aria-label": "Cargo" },
-    chipsDeCargo(cargos, cargo, (c) => { location.hash = c ? `#/politicos?cargo=${c}` : "#/politicos"; }));
+    chipsDeCargo(cargos, cargo, (c) => { ir(c ? `#/politicos?cargo=${c}` : "#/politicos"); }));
   // No celular os cargos rolam de lado: o marcado tem de aparecer.
   const marcado = nav.querySelector('[aria-pressed="true"]');
   new ResizeObserver((_, obs) => { if (nav.isConnected && nav.clientWidth) { nav.scrollLeft = marcado.offsetLeft - nav.offsetLeft - 16; obs.disconnect(); } }).observe(nav);
@@ -211,7 +212,7 @@ function navDeCargos(cargos, cargo) {
 /** Uma pessoa por estado: a grade inteira cabe na vista, sem busca nem filtros. */
 async function paginaGovernadores(ano, anos, cargos) {
   const lista = (await CARGOS.governador.lerLista(ano)).sort((a, b) => NOME_UF[a.uf].localeCompare(NOME_UF[b.uf], "pt-BR"));
-  const eleicao = h("select", { onchange: (e) => { location.hash = `#/politicos?cargo=governador&ano=${e.target.value}`; } },
+  const eleicao = h("select", { onchange: (e) => { ir(`#/politicos?cargo=governador&ano=${e.target.value}`); } },
     anos.map((a) => h("option", { value: a, selected: a === ano }, String(a))));
   return h("div", { class: "container pagina-lista" },
     h("div", { class: "pagina-topo" },
@@ -285,7 +286,7 @@ export async function listaDeEleitos(cargo, params) {
       : "Ninguém encontrado. Confira o nome ou retire algum filtro.";
     area.replaceChildren(...(falta ? [estadosParaEscolher()] : gradeDe(lista, ano, { nivel: "h2", compacta: cargo !== "estadual" || ano < 2018 }, 48)));
     const novos = new URLSearchParams(Object.entries({ cargo, ano: ano === emTela ? "" : ano, q: nome.value.trim(), uf: uf.value, cidade: cidade.value.trim(), partido: partido.value, ord: k === "nome" ? "" : k }).filter(([, v]) => v));
-    if (location.hash.startsWith("#/politicos")) history.replaceState(null, "", `#/politicos?${novos}`);
+    if (telaAgora().startsWith("#/politicos")) trocarEndereco(`#/politicos?${novos}`);
   }
   // Sem estado escolhido, a tela já oferece os 27 em vez de ficar vazia.
   function estadosParaEscolher() {

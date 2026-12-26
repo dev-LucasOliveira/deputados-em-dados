@@ -1,5 +1,7 @@
 // Qual legislatura está na tela. A atual fica em data/; as encerradas, em data/{n}/.
-// `?leg=57` escolhe uma encerrada e sobrevive à navegação, que só muda o "#".
+// `?leg=57` escolhe uma encerrada e acompanha a navegação (rotas.js).
+import { real, telaAgora } from "./rotas.js";
+
 const pedida = Number(new URLSearchParams(location.search).get("leg"));
 
 const base = fetch("data/meta.json").then(async (r) => {
@@ -26,9 +28,8 @@ export const periodoPorExtenso = (n) => periodoDe(n).replace("–", " a ");
 /** Link do comparador com a mesma pessoa em dois mandatos. */
 export const compararMandatos = (cargo, id, n, outro) => `#/comparar?cargo=${cargo}&a=${id}.${n}&b=${id}.${outro}`;
 
-export function enderecoDe(n, atual, hash = location.hash) {
-  return `${location.pathname}${n === atual ? "" : `?leg=${n}`}${hash}`;
-}
+/** Endereço da tela no mandato `n`; sem `hash`, a que está aberta. */
+export const enderecoDe = (n, atual, hash = telaAgora()) => real(hash, n === atual ? "" : n);
 
 // O mandato acaba em 31 de janeiro, mas os dados só trocam em maio (collector/legislatura.py).
 export function mandatoAcabou(n) {

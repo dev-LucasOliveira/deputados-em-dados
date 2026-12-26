@@ -1,6 +1,8 @@
 // O que vale para qualquer cargo: cartão, lista (#/politicos) e página do estado (#/estado/{UF}).
 // Cargo novo entra em CARGOS, só quando tiver dados. Os que vêm da Justiça Eleitoral têm lista própria em eleitos.js.
 // app.js e este arquivo se importam: nada daqui pode usar app.js antes de uma página abrir.
+import { DE_UF } from "./formato.js";
+import { ir, telaAgora, trocarEndereco } from "./rotas.js";
 import { h } from "./pautas.js";
 import { CARGOS, juntarLista } from "./cargos.js";
 import { cargosDoEstado, chipsDeCargo, listaDeEleitos } from "./eleitos.js";
@@ -172,7 +174,7 @@ export async function paginaPoliticos(params) {
   const area = h("div");
 
   const chips = chipsDeCargo([...new Set([...cargos, ...eleitos])], cargo, (valor) => {
-    if (ehTse(valor)) return (location.hash = `#/politicos?cargo=${valor}`); // tem lista própria, por eleição
+    if (ehTse(valor)) return ir(`#/politicos?cargo=${valor}`); // tem lista própria, por eleição
     cargo = valor;
     prepararOrdem();
     mostrar();
@@ -224,7 +226,7 @@ export async function paginaPoliticos(params) {
     emOutros.replaceChildren("Procurar esse nome também entre os ", ...outras.flatMap((x, i) => [i ? " e os " : "", h("a", { class: "link", href: `#/politicos?${new URLSearchParams({ cargo: x, q: nome.value.trim() })}` }, CARGOS[x].varios)]), ".");
     // O endereço guarda os filtros: "voltar" e link copiado caem na mesma lista.
     const novos = new URLSearchParams(Object.entries({ cargo, q: nome.value.trim(), uf: uf.value, partido: partido.value, ord: ord === "nome" ? "" : ord, todos: soCargo.checked || semDatas() ? "" : "1" }).filter(([, v]) => v));
-    if (location.hash.startsWith("#/politicos") || /^#\/(deputados|senadores)/.test(location.hash)) history.replaceState(null, "", `#/politicos${novos.size ? `?${novos}` : ""}`);
+    if (/^#\/(politicos|deputados|senadores)/.test(telaAgora())) trocarEndereco(`#/politicos${novos.size ? `?${novos}` : ""}`);
   }
   prepararOrdem(params.get("ord") || "nome");
   for (const el of [nome, uf, partido, ordem, soCargo]) el.addEventListener("input", mostrar);
@@ -253,7 +255,7 @@ export async function paginaPoliticos(params) {
 }
 
 // ---------- Estado ----------
-export const DE_UF = { AC: "do", AL: "de", AM: "do", AP: "do", BA: "da", CE: "do", DF: "do", ES: "do", GO: "de", MA: "do", MG: "de", MS: "de", MT: "de", PA: "do", PB: "da", PE: "de", PI: "do", PR: "do", RJ: "do", RN: "do", RO: "de", RR: "de", RS: "do", SC: "de", SE: "de", SP: "de", TO: "do" };
+export { DE_UF };
 const O_UF = { do: "o ", da: "a ", de: "" };
 
 export async function paginaEstado(sigla) {
@@ -266,7 +268,7 @@ export async function paginaEstado(sigla) {
   const encerrado = arquivada || mandatoAcabou(atual);
   const daqui = todos.filter((p) => ufDe(p) === u);
 
-  const troca = h("select", { onchange: (e) => (location.hash = `#/estado/${e.target.value}`) }, opcoesDeEstado(u));
+  const troca = h("select", { onchange: (e) => ir(`#/estado/${e.target.value}`) }, opcoesDeEstado(u));
 
   const noLugar = (p) => {
     const agora = !encerrado && p.na_vaga && daqui.find((x) => x.cargo === p.cargo && x.id === p.na_vaga);

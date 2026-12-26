@@ -3,11 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <base href="/">
   <title>Quadro Político: o que fazem os seus políticos</title>
-  <meta name="description" content="Veja como os deputados federais e os senadores do seu estado votam, se aparecem para trabalhar, o que propõem e quanto gastam. Dados oficiais, em linguagem simples e sem opinião.">
+  <meta name="description" content="Veja como os políticos votam, o que propõem, quanto gastam e quem os elegeu, de presidente a vereador. Dados oficiais, em linguagem simples e sem opinião.">
+  <!-- Prévia do início; a das outras telas sai de api/previa.mjs. -->
   <meta property="og:title" content="Quadro Político">
-  <meta property="og:description" content="Como os políticos do seu estado votam, se aparecem para trabalhar, o que propõem e quanto gastam. Dados oficiais, sem opinião.">
+  <meta property="og:description" content="Como os políticos votam, o que propõem, quanto gastam e quem os elegeu: de presidente a vereador. Dados oficiais, em linguagem simples e sem opinião.">
   <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Quadro Político">
+  <meta property="og:locale" content="pt_BR">
+  <meta property="og:image" content="https://deputados-em-dados.vercel.app/api/og?l=%2F">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -20,17 +29,17 @@
   <header class="site-header">
     <div class="container header-inner">
       <div class="brand">
-        <a class="brand-link" href="#/"><span class="brand-title">Quadro Político</span></a>
+        <a class="brand-link" href="/"><span class="brand-title">Quadro Político</span></a>
       </div>
 
       <!-- No celular, só "Sobre" fica no topo: os outros destinos estão na barra inferior. -->
       <nav class="site-nav" id="site-nav" aria-label="Navegação principal">
-        <a href="#/politicos" data-nav="politicos">Políticos</a>
-        <a href="#/pautas" data-nav="pautas">Pautas</a>
-        <a href="#/comparar" data-nav="comparar">Comparar</a>
-        <a href="#/afinidade" data-nav="afinidade">Afinidade</a>
-        <a href="#/jogos" data-nav="jogos">Jogos</a>
-        <a href="#/metodologia" data-nav="metodologia">Sobre<span class="so-largo">&nbsp;os dados</span></a>
+        <a href="/politicos" data-nav="politicos">Políticos</a>
+        <a href="/pautas" data-nav="pautas">Pautas</a>
+        <a href="/comparar" data-nav="comparar">Comparar</a>
+        <a href="/afinidade" data-nav="afinidade">Afinidade</a>
+        <a href="/jogos" data-nav="jogos">Jogos</a>
+        <a href="/metodologia" data-nav="metodologia">Sobre<span class="so-largo">&nbsp;os dados</span></a>
       </nav>
     </div>
   </header>
@@ -53,11 +62,11 @@
         <nav aria-labelledby="rodape-site">
           <h2 id="rodape-site">No site</h2>
           <ul>
-            <li><a href="#/politicos">Políticos</a></li>
-            <li><a href="#/pautas">Pautas</a></li>
-            <li><a href="#/comparar">Comparar</a></li>
-            <li><a href="#/afinidade" data-nav="afinidade">Afinidade</a></li>
-            <li><a href="#/jogos">Jogos</a></li>
+            <li><a href="/politicos">Políticos</a></li>
+            <li><a href="/pautas">Pautas</a></li>
+            <li><a href="/comparar">Comparar</a></li>
+            <li><a href="/afinidade" data-nav="afinidade">Afinidade</a></li>
+            <li><a href="/jogos">Jogos</a></li>
           </ul>
         </nav>
         <div>
@@ -76,7 +85,7 @@
             <li><a href="https://portaldatransparencia.gov.br/" target="_blank" rel="noopener">Portal da Transparência</a></li>
             <li><a href="https://dadosabertos.tse.jus.br/" target="_blank" rel="noopener">Tribunal Superior Eleitoral</a></li>
             <li><a href="https://commons.wikimedia.org/" target="_blank" rel="noopener">Wikimedia Commons (algumas fotos)</a></li>
-            <li><a href="#/metodologia">Entenda as contas</a></li>
+            <li><a href="/metodologia">Entenda as contas</a></li>
           </ul>
         </div>
       </div>
@@ -89,27 +98,27 @@
 
   <!-- Barra inferior mobile-first -->
   <nav class="bottom-nav" aria-label="Acesso rápido mobile">
-    <a href="#/" data-nav="home">
+    <a href="/" data-nav="home">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5V21h-6v-6H9v6H3z"/></svg>
       <span>Início</span>
     </a>
-    <a href="#/politicos" data-nav="politicos">
+    <a href="/politicos" data-nav="politicos">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14c2.4 0 4.5 1.8 4.5 4.5"/></svg>
       <span>Políticos</span>
     </a>
-    <a href="#/pautas" data-nav="pautas">
+    <a href="/pautas" data-nav="pautas">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
       <span>Pautas</span>
     </a>
-    <a href="#/comparar" data-nav="comparar">
+    <a href="/comparar" data-nav="comparar">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 3v18M15 3v18M4 8h5M15 16h5M4 16h5M15 8h5"/></svg>
       <span>Comparar</span>
     </a>
-    <a href="#/afinidade" data-nav="afinidade">
+    <a href="/afinidade" data-nav="afinidade">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M16.2 7.8l-2.4 6-6 2.4 2.4-6z"/></svg>
       <span>Afinidade</span>
     </a>
-    <a href="#/jogos" data-nav="jogos">
+    <a href="/jogos" data-nav="jogos">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M8 21h8M12 17v4M6 3h12v6a6 6 0 01-12 0V3z"/><path d="M6 5H3v2a3 3 0 003 3M18 5h3v2a3 3 0 01-3 3"/></svg>
       <span>Jogos</span>
     </a>

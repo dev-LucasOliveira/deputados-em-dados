@@ -6,6 +6,7 @@ import { h } from "./pautas.js";
 import { CARGOS, cargoPadrao } from "./cargos.js";
 import { cargosComDados, ehTse, eleicaoEmTela, nomePeriodo, periodosDe } from "./eleitos-dados.js";
 import { enderecoDe, legislaturas } from "./legislatura.js";
+import { trocarEndereco } from "./rotas.js";
 import { lerPessoas, linkDe, opcoesDeEstado, partidoDe, ufDe } from "./politicos.js";
 import { avisoLicencas, criarTabela, fmtData, fmtInt, fmtPct, imgDeputado, norm } from "./app.js";
 
@@ -245,7 +246,7 @@ export async function paginaComparar(params) {
   let vez = 0; // descarta a comparação que termina de carregar depois de outra escolha
   async function mostrar() {
     const minha = ++vez;
-    history.replaceState(null, "", enderecoComparar(cargo, lados));
+    trocarEndereco(enderecoComparar(cargo, lados));
     const vazio = (...t) => saida.replaceChildren(h("div", null, ...t));
     const quem = lados.filter((l) => l.id);
     if (quem.length < 2) {

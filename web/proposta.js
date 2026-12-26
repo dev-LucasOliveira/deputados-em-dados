@@ -1,5 +1,7 @@
 // Página de detalhe de uma proposta (#/proposta/{id}). Só dados oficiais e regras fixas.
+import { telaAgora } from "./rotas.js";
 import {
+  botaoEnviar,
   aviso, carregarDeputados, diaLegivel, get, h, linhaMeuVoto, linhaPasso, linkFora, linkOficial, listaVotos, placar, seletorDeputado,
 } from "./pautas.js";
 import { citacao, classificar, norm, tituloSimples } from "./pautas-regras.js";
@@ -183,24 +185,6 @@ const GLOSSARIO = [
   ["Sanção e veto", "Sanção é a assinatura do presidente, que transforma o projeto em lei. Veto é a recusa, total ou parcial."],
 ];
 
-// O endereço sem "#" tem prévia própria (api/proposta.mjs).
-function compartilhar(id, titulo) {
-  const botao = h("button", { type: "button", class: "btn-outline btn-sm" }, "Compartilhar");
-  botao.addEventListener("click", async () => {
-    const url = `${location.origin}/proposta/${id}`;
-    try {
-      if (navigator.share) await navigator.share({ title: titulo, url });
-      else {
-        await navigator.clipboard.writeText(url);
-        botao.textContent = "Link copiado";
-      }
-    } catch (err) {
-      if (err?.name !== "AbortError") window.prompt("Copie o link:", url);
-    }
-  });
-  return botao;
-}
-
 /** Votações abertas da mesma proposta no Plenário do Senado, achadas pelo número; null se não houver no mandato em tela. */
 async function noSenado(codigo) {
   const itens = (await getJSON("data/senado/votacoes.json").catch(() => [])).filter((v) => v.id === codigo).sort((a, b) => b.data.localeCompare(a.data));
@@ -261,7 +245,7 @@ export async function paginaProposta(id) {
       altera ? h("p", { class: "pt-resumo" }, `Altera: ${altera}`) : null,
       tipo ? h("p", { class: "pt-texto" }, tipo.explica) : null,
       temas.length ? h("p", { class: "pt-texto" }, h("strong", null, "Assunto: "), temas.map((t) => t.tema).join(", ")) : null,
-      h("div", { class: "pt-acoes" }, compartilhar(prop.id, titulo || codigo), linkOficial(prop.id)),
+      h("div", { class: "pt-acoes" }, botaoEnviar(`#/proposta/${prop.id}`, titulo || codigo), linkOficial(prop.id)),
       secao(
         "Em que pé está",
         h("p", { class: "pt-resumo" }, estado.frase),
@@ -288,7 +272,7 @@ export async function paginaProposta(id) {
         h("dl", null, ...GLOSSARIO.flatMap(([t, d]) => [h("dt", null, t), h("dd", null, d)]))),
     ];
     pagina.replaceChildren(...blocos.filter(Boolean));
-    if (location.hash === `#/proposta/${id}`) document.title = `${codigo}: ${tituloSimples(prop.ementa).titulo} | Quadro Político`;
+    if (telaAgora() === `#/proposta/${id}`) document.title = `${codigo}: ${tituloSimples(prop.ementa).titulo} | Quadro Político`;
   }
 
   carregar();

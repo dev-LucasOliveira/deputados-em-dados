@@ -3,5 +3,42 @@
   "buildCommand": "",
   "outputDirectory": "web",
   "cleanUrls": true,
-  "rewrites": [{ "source": "/proposta/:id", "destination": "/api/proposta?id=:id" }]
+  "functions": {
+    "api/og.mjs": {
+      "includeFiles": "node_modules/@fontsource/schibsted-grotesk/files/schibsted-grotesk-latin-*-normal.woff",
+      "maxDuration": 20
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|jogos|metodologia)",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(WhatsApp|whatsapp|facebookexternalhit|Facebot|meta-externalagent|Twitterbot|TelegramBot|Slackbot|Slack-ImgProxy|Discordbot|LinkedInBot|Pinterest|SkypeUriPreview|redditbot|Applebot|Mastodon|Bluesky|Cardyb|Viber|Iframely|Embedly).*"
+        }
+      ],
+      "destination": "/api/previa?rota=:rota"
+    },
+    {
+      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|jogos|metodologia)/:resto(.*)",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(WhatsApp|whatsapp|facebookexternalhit|Facebot|meta-externalagent|Twitterbot|TelegramBot|Slackbot|Slack-ImgProxy|Discordbot|LinkedInBot|Pinterest|SkypeUriPreview|redditbot|Applebot|Mastodon|Bluesky|Cardyb|Viber|Iframely|Embedly).*"
+        }
+      ],
+      "destination": "/api/previa?rota=:rota&resto=:resto"
+    },
+    {
+      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|jogos|metodologia)",
+      "destination": "/"
+    },
+    {
+      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|jogos|metodologia)/:resto(.*)",
+      "destination": "/"
+    }
+  ]
 }
