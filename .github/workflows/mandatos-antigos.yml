@@ -9,6 +9,10 @@ on:
         description: "Números dos mandatos, em lista: 55 é 2015 a 2019, 54 é 2011 a 2015"
         default: "[55, 54, 53, 52, 51, 50, 49]"
         required: true
+      so_senado:
+        description: "Refazer só o Senado"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -31,11 +35,11 @@ jobs:
           python-version: "3.12"
       # No envio da branch, o que já está pronto da Câmara não é baixado de novo.
       - name: Baixar os arquivos da Câmara
-        if: ${{ github.event_name == 'workflow_dispatch' || hashFiles(format('web/data/{0}/meta.json', matrix.mandato)) == '' }}
+        if: ${{ (github.event_name == 'workflow_dispatch' && !inputs.so_senado) || hashFiles(format('web/data/{0}/meta.json', matrix.mandato)) == '' }}
         run: python3 collector/fetch.py
       - name: Gerar os dados da Câmara
         id: camara
-        if: ${{ github.event_name == 'workflow_dispatch' || hashFiles(format('web/data/{0}/meta.json', matrix.mandato)) == '' }}
+        if: ${{ (github.event_name == 'workflow_dispatch' && !inputs.so_senado) || hashFiles(format('web/data/{0}/meta.json', matrix.mandato)) == '' }}
         run: python3 collector/build.py
       - name: Gerar os dados do Senado
         run: env -u LEGISLATURA python3 collector/senado.py "$LEGISLATURA"

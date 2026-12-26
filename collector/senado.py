@@ -27,7 +27,8 @@ CODIGOS = {"Sim": "S", "Não": "N", "Abstenção": "A", "Votou": "V", "P-NRV": "
            "LS": "L", "LP": "L", "LAP": "L", "LG": "L",  # licenças
            "NCom": "F", "Presidente (art. 51 RISF)": "X"}
 VOTOU = "SNAV"
-PROJETOS = ("PL", "PLP", "PEC")
+PROJETOS = ("PL", "PLP", "PEC", "PLS")  # até 2018, projeto de senador era PLS
+SEM_SIGLA = ("", "Sem registro")  # o Senado não diz o partido
 RELATAVEIS = {"PL", "PLP", "PEC", "PDL", "MPV", "PLC", "PLS", "PDS", "PRS", "PLN"}
 MIN_VOTOS = 20
 CATEGORIAS = {
@@ -260,6 +261,14 @@ def gastos():
     return por, ate
 
 
+def partido_no_mandato(cod):
+    """A filiação publicada que alcança o mandato, ou vazio. A sigla na autoria dos projetos não serve: Mário Covas sai como MDB em 1991."""
+    p = ler(f"{API}/senador/{cod}/filiacoes.json").get("FiliacaoParlamentar", {}).get("Parlamentar") or {}
+    valem = [f for f in lista((p.get("Filiacoes") or {}).get("Filiacao"))
+             if (f.get("DataFiliacao") or "9") <= ATE and (f.get("DataDesfiliacao") or "9") >= INICIO]
+    return max(valem, key=lambda f: f["DataFiliacao"])["Partido"]["SiglaPartido"] if valem else ""
+
+
 def pct(a, b, minimo=MIN_VOTOS):
     return round(100 * a / b, 1) if b >= minimo else None
 
@@ -299,11 +308,18 @@ def main():
         print("códigos de voto sem tradução:", dict(novos))
 
     if GUARDADO:  # a lista do Senado traz o partido de hoje; vale o da última votação do mandato
+        do_voto = {}
         for v in reversed(vots):
             for x in v["votos"] or []:
-                if x["codigoParlamentar"] in gente and x.get("siglaPartidoParlamentar"):
-                    gente[x["codigoParlamentar"]]["partido"] = x["siglaPartidoParlamentar"]
+                if (x.get("siglaPartidoParlamentar") or "") not in SEM_SIGLA:
+                    do_voto[x["codigoParlamentar"]] = x["siglaPartidoParlamentar"]
+        for cod, p in gente.items():
+            p["partido"] = do_voto.get(cod) or partido_no_mandato(cod)
+        print("sem partido na fonte:", [p["nome"] for p in gente.values() if not p["partido"]])
 
+    # Em mandatos antigos o Senado quase não anotou quem faltou: sem isso, todos teriam votado em tudo.
+    tem_faltas = sum(c[k] for c in conta.values() for k in "PMF") >= 0.01 * sum(c[k] for c in conta.values() for k in VOTOU)
+    tem_relatorias = sum(len(relatorias_de(b[1])) for b in brutos.values()) >= len(gente)
     fichas = {}
     for cod, p in gente.items():
         c, votos = conta[cod], "".join(seq[cod])
@@ -313,10 +329,10 @@ def main():
         com_gov = [(a, v["gov"]) for a, v in zip(votos, saida_vots) if v["gov"] and a in "SN"]
         por_tipo, por_ano = cota.get(cod, (Counter(), Counter()))
         p["m"] = {
-            "votou_pct": pct(sum(c[k] for k in VOTOU), contam), "governo_pct": pct(sum(a == g for a, g in com_gov), len(com_gov)),
+            "votou_pct": pct(sum(c[k] for k in VOTOU), contam) if tem_faltas else None, "governo_pct": pct(sum(a == g for a, g in com_gov), len(com_gov)),
             "projetos": sum(not x["id"].startswith("PEC") for x in projetos), "pecs": sum(x["id"].startswith("PEC") for x in projetos),
             "leis": sum(bool(x["lei"]) for x in projetos), "leis_principal": sum(bool(x["lei"]) and x["principal"] for x in projetos),
-            "relatorias": len(relatorias),
+            "relatorias": len(relatorias) if tem_relatorias else None,
             "cota_mensal": round(sum(por_ano.values()) / (p["dias"] / 30.44)) if p["dias"] >= 90 and ANO_INICIO >= CEAPS_DESDE else None}  # sem todos os anos, a média sairia menor
         fichas[cod] = {**p, "votos": votos, "votacoes": {
             "votou": sum(c[k] for k in VOTOU), "presente": c["P"], "atividade": c["M"], "licenca": c["L"], "faltou": c["F"], "presidiu": c["X"]},
@@ -328,7 +344,10 @@ def main():
     cobertura = {
         "votos": "completo" if vots else "nao_publicado",
         "gastos": "completo" if ANO_INICIO >= CEAPS_DESDE else "parcial" if YEARS[-1] >= CEAPS_DESDE and bool(cota_ate) else "nao_publicado",
-        "projetos": "completo" if any(f["projetos"] or f["relatorias"] for f in fichas.values()) else "nao_publicado",
+        "projetos": "completo" if any(f["projetos"] for f in fichas.values()) else "nao_publicado",
+        "relatorias": "completo" if tem_relatorias else "nao_publicado",
+        "ausencias": "completo" if tem_faltas else "nao_publicado",
+        "exercicio": "completo" if all(p["dias"] for p in gente.values()) else "parcial",
     }
     meta = {"gerado_em": HOJE.isoformat(), "legislatura": LEG, "votacoes": len(vots), "abertas": len(abertas),
             "cota_ate": cota_ate, "cobertura": cobertura, "comum": comum}

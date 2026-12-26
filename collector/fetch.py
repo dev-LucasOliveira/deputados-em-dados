@@ -63,15 +63,15 @@ def get(item):
 
 def ler_api(req):
     """A API da Câmara às vezes não responde: insiste por alguns minutos antes de desistir."""
-    for tentativa in range(8):
+    for tentativa in range(16):
         try:
             with urllib.request.urlopen(req, timeout=30) as r:
                 return json.load(r)["dados"]
         except Exception as e:
-            if tentativa == 7:
+            if tentativa == 15:
                 raise
             print(f"API sem resposta ({e}), tentando de novo", flush=True)
-            time.sleep(5 * (tentativa + 1))
+            time.sleep(min(60, 5 * (tentativa + 1)))
 
 
 def fetch_deputados():
