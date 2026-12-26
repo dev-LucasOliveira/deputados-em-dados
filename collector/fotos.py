@@ -128,6 +128,9 @@ def de_outra_fonte(ano, ligadas, com_foto, senado):
     return next((["camara", x[1]] for x in ligadas or [] if x[0] == "deputado"), None)
 
 
+MINUTOS_COMMONS = 25  # o Commons é lento: cada coleta traz uma parte e guarda, em vez de estourar o tempo e perder tudo
+
+
 def do_commons(arquivos):
     """Baixa as fotos {código: arquivo} e guarda {código: [autor, licença, página]}: a licença pede o crédito."""
     pasta, creditos = OUT / "commons", OUT / "commons.json"
@@ -146,7 +149,10 @@ def do_commons(arquivos):
                 time.sleep(15 * (tentativa + 1))
 
     texto = lambda meta, c: re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", str(meta.get(c, {}).get("value", ""))))).strip()
+    fim = time.monotonic() + MINUTOS_COMMONS * 60
     for i in range(0, len(faltam), 40):
+        if time.monotonic() > fim:
+            break
         lote = faltam[i:i + 40]
         try:
             r = json.loads(abrir("https://commons.wikimedia.org/w/api.php?" + urllib.parse.urlencode({
@@ -158,6 +164,9 @@ def do_commons(arquivos):
         de = {x["to"]: x["from"] for x in r.get("normalized", [])}
         infos = {de.get(p["title"], p["title"]): p["imageinfo"][0] for p in r["pages"] if p.get("imageinfo")}
         for q, a in lote:
+            if time.monotonic() > fim:
+                print("Commons: tempo esgotado, a próxima coleta continua", flush=True)
+                break
             info = infos.get(f"File:{a}")
             licenca = info and texto(info["extmetadata"], "LicenseShortName")
             if not licenca:  # sem licença declarada, não usamos
@@ -201,7 +210,7 @@ def main():
         for ano, feitas in ex.map(do_estado, pedidos.items()):
             com_foto[ano] |= feitas
     senado = {f.stem for f in (OUT.parent / "senado" / "fotos").glob("*.webp")}
-    sem_oficial = set()
+    sem_oficial = {}  # código: 0 para presidente e governador, que vêm primeiro
     for arq, ano, dado, col in listas:
         dado["campos"] += ["foto", "foto_de"]
         for x in dado["linhas"]:
@@ -209,9 +218,9 @@ def main():
             outra = None if tem else de_outra_fonte(ano, x[col["tambem"]], com_foto, senado)
             x += [int(tem), outra]
             if not tem and not outra and x[col["wiki"]]:
-                sem_oficial.add(x[col["wiki"]])
+                sem_oficial[x[col["wiki"]]] = min(sem_oficial.get(x[col["wiki"]], 1), int(arq.stem.split("-")[0] not in ("presidente", "governador")))
     arquivos = json.loads((OUT / "wikidata.json").read_text()) if listas else {}
-    livres = do_commons({q: arquivos[q] for q in sorted(sem_oficial) if q in arquivos}) if sem_oficial else set()
+    livres = do_commons({q: arquivos[q] for q in sorted(sem_oficial, key=lambda q: (sem_oficial[q], q)) if q in arquivos}) if sem_oficial else set()
     for arq, ano, dado, col in listas:
         for x in dado["linhas"]:  # só fica o código de quem usa a foto de lá
             if x[col["wiki"]] not in livres or x[-2] or x[-1]:
