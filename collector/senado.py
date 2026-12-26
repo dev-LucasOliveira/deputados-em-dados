@@ -339,7 +339,7 @@ def main():
             "projetos": projetos, "relatorias": relatorias,
             "gastos": [[k, round(v)] for k, v in por_tipo.most_common()], "gastos_ano": [[a, round(por_ano[a])] for a in sorted(por_ano)]}
 
-    base = [p["m"] for p in gente.values() if p["dias"] >= minimo] or [p["m"] for p in gente.values()]
+    base = [p["m"] for p in gente.values() if p["dias"] >= minimo or p["no_cargo"] and not p["dias"]] or [p["m"] for p in gente.values()]
     comum = {k: round(median(x), 1) for k in base[0] if (x := [m[k] for m in base if m[k] is not None])}
     cobertura = {
         "votos": "completo" if vots else "nao_publicado",
