@@ -473,7 +473,7 @@ function linhaVoto(a) {
     { class: "pt-linha", href: a.prop ? `#/proposta/${a.prop.id}` : null },
     h("span", { class: `pauta-voto-pill ${classeVoto(principal.meu)}` }, principal.meu || "Sem voto"),
     h("span", { class: "pt-linha-titulo" }, titulo || codigo),
-    h("span", { class: "pt-linha-data" }, `${a.data.slice(8, 10)}/${a.data.slice(5, 7)}`),
+    h("span", { class: "pt-linha-data" }, `${a.data.slice(8, 10)}/${a.data.slice(5, 7)}${Date.now() - Date.parse(a.data.slice(0, 10)) > 3e10 ? `/${a.data.slice(0, 4)}` : ""}`),
     h("span", { class: "pt-linha-meta" }, `${detalhes.join(". ")}.`)
   );
 }

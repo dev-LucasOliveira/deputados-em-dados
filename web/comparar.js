@@ -185,11 +185,15 @@ function confronto(cargo, lados, votacoes, atual) {
           comuns[i] != null && h("div", { class: "track-median", style: `inset-inline-start:${Math.min(99.5, parte(comuns[i])).toFixed(1)}%` })))));
   });
 
+  const linhas = medidas(cargo, lados, outroPeriodo);
+  const tem = (re) => linhas.some(([rot, , , valores]) => re.test(rot) && valores.some((v) => v != null));
+  const faltam = daEleicao ? [] : linhas.filter(([, , , valores]) => valores.every((v) => v == null)).map(([rot]) => rot);
+
   return h("div", null, h("div", { class: "comp-headers" }, cartoes), avisos,
     daEleicao && h("div", { class: "notice-banner", role: "note" }, "A comparação é só da eleição, com dados do TSE. O número de votos depende de quantos eleitores há em cada lugar, e os bens são os que a própria pessoa informou, sem corrigir a inflação."),
     outroPeriodo && !daEleicao && h("div", { class: "notice-banner", role: "note" }, h("strong", null, "São períodos diferentes. "),
-      "Por isso não há votações em comum, e os projetos aparecem por ano no cargo. O governo de cada período pode ser outro. Os gastos estão em valores da época, sem corrigir a inflação. E uma lei leva anos para sair: o período mais antigo teve mais tempo."),
-    resumo, barras, tabela);
+      `Por isso não há votações em comum${tem(/por ano/i) ? ", e os projetos aparecem por ano no cargo" : ""}. O governo de cada período pode ser outro. ${tem(/cota|gast/i) ? "Os gastos estão em valores da época, sem corrigir a inflação. " : ""}Uma lei leva anos para sair: o período mais antigo teve mais tempo.`),
+    resumo, barras, faltam.length > 0 && h("p", { class: "quiz-meta" }, `Não encontramos na fonte oficial, para nenhum dos dois: ${faltam.join("; ")}.`), tabela);
 }
 
 // ---------- Página ----------

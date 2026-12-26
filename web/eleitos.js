@@ -4,7 +4,7 @@
 // app.js, politicos.js e este arquivo se importam: nada daqui pode usar os outros antes de uma página abrir.
 import { h } from "./pautas.js";
 import { CARGOS } from "./cargos.js";
-import { cargosComDados, eleicaoEmTela, eleicoesDe, jaComecou, lerCreditos, lerEleito, legivel, nBens, TSE_COMPLETO } from "./eleitos-dados.js";
+import { cargosComDados, eleicaoDoMandato, eleicaoEmTela, eleicoesDe, jaComecou, lerCreditos, lerEleito, legivel, nBens, TSE_COMPLETO } from "./eleitos-dados.js";
 import { enderecoDe, legislaturas, periodoPorExtenso } from "./legislatura.js";
 import { botaoComparar } from "./comparar.js";
 import { DE_UF, gradeDe, numerosDe, opcoesDeEstado, partidoDe, ufDe } from "./politicos.js";
@@ -329,9 +329,9 @@ export async function listaDeEleitos(cargo, params) {
 export async function cargosDoEstado(uf) {
   const cargos = await cargosComDados(["governador", "estadual", "prefeito", "vereador"]);
   if (!cargos.length) return {};
-  const ano = cargos.includes("governador") ? await eleicaoEmTela("governador") : null;
+  const ano = cargos.includes("governador") ? await eleicaoDoMandato("governador") : null;
   const governador = ano && (await CARGOS.governador.lerLista(ano)).find((x) => x.uf === uf);
-  const links = await Promise.all(cargos.filter((c) => c !== "governador").map(async (c) => [c, await eleicaoEmTela(c)]));
+  const links = (await Promise.all(cargos.filter((c) => c !== "governador").map(async (c) => [c, await eleicaoDoMandato(c)]))).filter(([, a]) => a);
   return {
     governador: governador && h("section", { class: "estado-cargo", "aria-labelledby": "cargo-governador" },
       h("h2", { class: "titulo-md", id: "cargo-governador" }, `Governo do estado, eleição de ${ano}`),

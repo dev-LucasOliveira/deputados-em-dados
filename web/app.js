@@ -8,7 +8,7 @@ import { arquivoDe, caminho, enderecoDe, legislaturas, mandatoAcabou, outrosMand
 import { CARGOS, cargoPadrao, cargoPorRota, cargoPorRotaAntiga, fmtBRL, fmtDec, fmtInt, fmtPct, fmtPct0, getJSON, juntarLista, METRICAS_CAMARA, textoCoautor, textoLeis, VOTO_CAMARA } from "./cargos.js";
 import { paginaSenador } from "./senado.js";
 import { blocoLigacoes, paginaEleito } from "./eleitos.js";
-import { cargosComDados, eleicoesDe, iniciais, lerLigacoes } from "./eleitos-dados.js";
+import { cargosComDados, eleicaoDoMandato, eleicoesDe, iniciais, lerLigacoes } from "./eleitos-dados.js";
 import "./estado.js";
 import { barraNaRota, paginaComparar } from "./comparar.js";
 import { ligarMovimento, trocarPagina } from "./movimento.js";
@@ -739,7 +739,8 @@ async function paginaHome() {
   await carregarBase();
   const votacao = await getJSON("data/painel.json").catch(() => null);
   const politicos = await lerPoliticos();
-  const noCargo = politicos.filter((p) => p.noCargo);
+  const noCargo = politicos.filter((p) => p.noCargo || semHistorico()); // sem as datas da Câmara, conta quem passou pelo cargo
+  const temGovernador = await eleicaoDoMandato("governador");
   // Números, rankings e contagem por estado são de quem tem mandato acompanhado voto a voto; os outros cargos têm só a eleição.
   const cargos = Object.keys(CARGOS).filter((c) => !CARGOS[c].tse && politicos.some((p) => p.cargo === c));
   const cargosBusca = Object.keys(CARGOS).filter((c) => politicos.some((p) => p.cargo === c)).sort((a, b) => Number(Boolean(CARGOS[b].tse)) - Number(Boolean(CARGOS[a].tse)));
@@ -845,7 +846,7 @@ async function paginaHome() {
       "div",
       {},
       h("h1", { class: "titulo-xl" }, "O que os seus políticos fizeram?"),
-      h("p", { class: "lead-copy" }, `Veja como ${cargos.length > 1 ? nomesCargos : `os ${nomesCargos}`} votaram, se apareceram para trabalhar, o que propuseram e quanto gastaram. Tudo vem de registros oficiais, sem opinião.`)
+      h("p", { class: "lead-copy" }, `Veja como ${cargos.length > 1 ? nomesCargos : `os ${nomesCargos}`} ${juntarLista(["votaram", !semHistorico() && "se apareceram para trabalhar", "o que propuseram", meta.cobertura?.gastos !== "nao_publicado" && "quanto gastaram"].filter(Boolean))}. Tudo vem de registros oficiais, sem opinião.`)
     ),
     h(
       "div",
@@ -888,9 +889,16 @@ async function paginaHome() {
   const pessoasDoRank = Object.fromEntries(cargosRank.map((c) => [c, politicos.filter((p) => p.cargo === c && p.dias >= minDias(365))]));
   const rankingsDe = Object.fromEntries(cargosRank.map((c) => [c, CARGOS[c].rankings(pessoasDoRank[c])]));
   // Ranking que a fonte não permite em nenhum cargo deste mandato sai do menu.
-  const temNoRank = (k) => cargosRank.some((c) => rankingsDe[c][k] && pessoasDoRank[c].some((p) => p.m[rankingsDe[c][k].chave] != null));
+  // Também sai aquele em que gente demais empata na ponta: os três primeiros seriam só ordem alfabética.
+  const rankServe = (c, k) => {
+    const cfg = rankingsDe[c][k];
+    const v = cfg ? pessoasDoRank[c].map((p) => p.m[cfg.chave]).filter((x) => x != null).sort((a, b) => b - a) : [];
+    const empate = (x) => v.filter((y) => y === x).length > Math.max(10, v.length / 10);
+    return v.length > 0 && v[0] !== v.at(-1) && !empate(v[0]) && !(cfg.pontas && empate(v.at(-1)));
+  };
+  const temNoRank = (k) => cargosRank.some((c) => rankServe(c, k));
   let rankCargo = cargosRank.includes(cargoPadrao()) ? cargoPadrao() : cargosRank[0];
-  const rankTemDado = (k) => pessoasDoRank[rankCargo].some((p) => p.m[rankingsDe[rankCargo][k].chave] != null);
+  const rankTemDado = (k) => rankServe(rankCargo, k);
   let rankAtivo = Object.keys(rankingsDe[rankCargo]).find(rankTemDado) || Object.keys(rankingsDe[rankCargo])[0];
   const tituloRank = h("h3", { class: "rank-panel-title" });
   const subRank = h("p", { class: "rank-panel-sub" });
@@ -898,9 +906,15 @@ async function paginaHome() {
   const painelRank = h("div", { role: "tabpanel", id: "painel-rank", tabindex: "0" }, tituloRank, subRank, listaRank);
   const menuRank = h("div", { class: "rank-menu", role: "tablist", "aria-label": "Categorias de ranking" });
 
+  const notaRank = h("span");
+
   function renderRanking() {
     const mapa = rankingsDe[rankCargo];
-    if (!mapa[rankAtivo]) rankAtivo = Object.keys(mapa)[0];
+    if (!mapa[rankAtivo] || !rankTemDado(rankAtivo)) rankAtivo = Object.keys(mapa).find(rankTemDado) || Object.keys(mapa)[0];
+    for (const b of menuRank.children) b.hidden = !mapa[b.dataset.k] || !rankTemDado(b.dataset.k);
+    notaRank.textContent = semHistorico() && rankCargo === "deputado"
+      ? `A Câmara não publica as datas deste mandato: só entra quem tem pelo menos ${rotuloMinimo()} entre a primeira e a última votação. Os números não são notas. `
+      : `Só entra quem ficou pelo menos ${rotuloMinimo()} no cargo. Os números não são notas: viagens oficiais, por exemplo, também reduzem a participação. `;
     const cfg = mapa[rankAtivo];
     tituloRank.textContent = cfg.titulo;
     subRank.textContent = cfg.sub;
@@ -908,7 +922,7 @@ async function paginaHome() {
     const ordenados = pessoasDoRank[rankCargo]
       .filter((d) => d.m[cfg.chave] != null)
       .sort((a, b) => b.m[cfg.chave] - a.m[cfg.chave])
-      .map((d, i) => ({ d, pos: i + 1 }));
+      .map((d, i, l) => ({ d, pos: l.findIndex((x) => x.m[cfg.chave] === d.m[cfg.chave]) + 1 })); // empate divide a posição
 
     const maxVal = Math.max(ordenados[0]?.d.m[cfg.chave] ?? 0, 1);
     const linhas = (itens) =>
@@ -991,7 +1005,7 @@ async function paginaHome() {
         h(
           "p",
           { class: "rank-nota" },
-          `Só entra quem ficou pelo menos ${rotuloMinimo()} no cargo. Os números não são notas: viagens oficiais, por exemplo, também reduzem a participação. `,
+          notaRank,
           h("a", { href: "#/metodologia" }, "Entenda as contas")
         )
       ),
@@ -1105,11 +1119,11 @@ async function paginaHome() {
           h(
             "div",
             { class: "mini-bars" },
-            miniRow("Votações em que votou", depA.m.participacao_votos, depB.m.participacao_votos, medianas.participacao_votos, fmtPct0),
+            depA.m.participacao_votos != null && depB.m.participacao_votos != null && miniRow("Votações em que votou", depA.m.participacao_votos, depB.m.participacao_votos, medianas.participacao_votos, fmtPct0),
             miniRow("Projetos que apresentou", depA.m.projetos_peso, depB.m.projetos_peso, medianas.projetos_peso, fmtInt),
             medianas.cota_teto_pct != null
               ? miniRow("Limite da cota usado", depA.m.cota_teto_pct, depB.m.cota_teto_pct, medianas.cota_teto_pct, fmtPct0)
-              : miniRow("Gasto da cota por mês", depA.m.cota_mensal, depB.m.cota_mensal, medianas.cota_mensal, fmtBRL)
+              : medianas.cota_mensal != null && miniRow("Gasto da cota por mês", depA.m.cota_mensal, depB.m.cota_mensal, medianas.cota_mensal, fmtBRL)
           )
         ),
         h(
@@ -1167,7 +1181,7 @@ async function paginaHome() {
       "div",
       { class: "uf-texto" },
       h("h2", { class: "titulo-lg" }, encerrado ? "Quem representou o seu estado?" : "Quem representa o seu estado?"),
-      h("p", { class: "lead-copy" }, `Toque no estado para ver ${juntarLista([...(outrosCargos.includes("governador") ? ["o governador"] : []), ...cargos.map((c) => `os ${CARGOS[c].varios}`)])} dele. O número é de quantos ${nomesCargos} ${semHistorico() ? "passaram pelo cargo no período" : encerrado ? "estavam no cargo no fim do mandato" : "estão no cargo"}.`),
+      h("p", { class: "lead-copy" }, `Toque no estado para ver ${juntarLista([...(temGovernador ? ["o governador"] : []), ...cargos.map((c) => `os ${CARGOS[c].varios}`)])} dele. O número é de quantos ${nomesCargos} ${semHistorico() ? "passaram pelo cargo no período" : encerrado ? "estavam no cargo no fim do mandato" : "estão no cargo"}.`),
       leituraUF
     ),
     h(
@@ -1440,7 +1454,7 @@ function linhasDoPlenario(dias, comum) {
   ];
 }
 
-const fonteCamara = () => h("p", { class: "pergunta-fonte" }, meta.cobertura?.votacoes_antigas ? "Fonte: Câmara dos Deputados, dados abertos e serviço antigo de votações." : "Fonte: Câmara dos Deputados.");
+const fonteCamara = (deVotos = true) => h("p", { class: "pergunta-fonte" }, deVotos && meta.cobertura?.votacoes_antigas ? "Fonte: Câmara dos Deputados, dados abertos e serviço antigo de votações." : "Fonte: Câmara dos Deputados.");
 
 function perguntasDoPerfil(d, verGastos, { tse, emendas, custo, presenca, relatorias, contato, ligacoes }) {
   const m = d.m;
@@ -1466,6 +1480,7 @@ function perguntasDoPerfil(d, verGastos, { tse, emendas, custo, presenca, relato
     semVotos ? SEM_DADO_OFICIAL : m.alinhamento_governo == null ? (meta.cobertura?.orientacoes === "nao_publicado" ? "Não encontramos o que o governo pediu em cada votação." : "Há poucos votos para dizer.") : ladoDoGoverno(m.alinhamento_governo),
     m.alinhamento_governo != null && regua(m.alinhamento_governo, medianas.alinhamento_governo, ["contra", "com o governo"]),
     m.alinhamento_governo != null && linha(`Votou como o líder do governo pediu em ${de100(m.alinhamento_governo)} vezes. O comum é ${Math.round(medianas.alinhamento_governo)}.`),
+    m.n_alinhamento_governo > 0 && m.n_alinhamento_governo < 50 && linha(`A conta usa só ${fmtInt(m.n_alinhamento_governo)} votações, as que têm o pedido do governo registrado.`),
     m.alinhamento_partido != null && linha(`Votou como o próprio partido pediu em ${de100(m.alinhamento_partido)} vezes.`),
     fonteCamara()
   );
@@ -1480,7 +1495,7 @@ function perguntasDoPerfil(d, verGastos, { tse, emendas, custo, presenca, relato
     leis.length > 0 &&
       h("ul", {}, leis.map((p) => h("li", {}, h("a", { class: "table-link", href: p.url || fichaProp(p.id), target: "_blank", rel: "noopener" }, `${p.tipo} ${p.numero}/${p.ano}`), `: ${tituloSimples(p.ementa, 110).titulo}`))),
     ...(relatorias?.legislatura === legislatura() ? linhasDeRelatoria(relatorias.deputados[d.id], relatorias.comum) : []),
-    fonteCamara()
+    fonteCamara(false)
   );
 
   const quanto = blocoCusto(m, custo?.deputados[d.id], custo, verGastos);
@@ -1530,7 +1545,7 @@ async function paginaDeputado(id, cargo = cargoPadrao()) {
           h(
           "div",
           { class: "kpi-grid" },
-          METRICAS.map((m) =>
+          METRICAS.filter((m) => medianas[m.k] != null || d.m[m.k] != null).map((m) =>
             h(
               "div",
               { class: "kpi-cell" },
@@ -1650,7 +1665,7 @@ function renderAbaProposicoes(d) {
           ),
           fmtData(p.data),
           tituloSimples(p.ementa, 220).titulo,
-          h("span", { class: "badge" + (p.lei ? " lei" : "") }, p.lei ? "Virou lei" : p.situacao || "Em tramitação"),
+          !p.lei && /^não informad/i.test(p.situacao || "") ? "" : h("span", { class: "badge" + (p.lei ? " lei" : "") }, p.lei ? "Virou lei" : p.situacao || "Em tramitação"),
         ]),
       }),
       ...(visiveis.length < filtradas.length
@@ -3170,11 +3185,11 @@ function jogoEscolhaAsCegas(mesas) {
 
   function novaRodada() {
     const mesa = sortear(mesas);
-    const elegiveis = mesa.elenco(900, (d) => (mesa.tse ? mesa.medidas.some((m) => !m.soTema && d.m[m.k] != null) : (d.m.alinhamento_governo ?? d.m.governo_pct) != null));
-    const candidatos = elegiveis
-      .slice()
-      .sort(() => Math.random() - 0.5)
-      .slice(0, 3);
+    const elegiveis = mesa.elenco(900, (d) => mesa.medidas.some((m) => !m.soTema && d.m[m.k] != null));
+    // Perfis com os mesmos números não dão escolha: sorteia de novo.
+    const cara = (d) => mesa.medidas.filter((m) => !m.soTema).map((m) => d.m[m.k]).join();
+    let candidatos;
+    for (let i = 0; i < 40 && !(candidatos && new Set(candidatos.map(cara)).size === 3); i++) candidatos = embaralhar(elegiveis).slice(0, 3);
 
     const revelacao = h("div", { style: "margin-block-start:1.5rem;" });
 
@@ -3293,7 +3308,7 @@ async function paginaMetodologia() {
       ),
       h("p", {}, h("strong", {}, "O que é “o comum”: "), `colocamos em fila todos os que têm o mesmo cargo, com pelo menos ${rotuloMinimo()} nele, do menor para o maior número. O comum é o de quem está no meio da fila: metade tem mais, metade tem menos. Os estatísticos chamam de mediana.`),
       titulo("O que cada número dos deputados quer dizer"),
-      h("ul", {}, METRICAS.map((m) => h("li", {}, h("strong", {}, `${m.rot}: `), m.dica))),
+      h("ul", {}, METRICAS.filter((m) => medianas[m.k] != null).map((m) => h("li", {}, h("strong", {}, `${m.rot}: `), m.dica))),
       ...(temTeste() ? [
         titulo("Como funciona o teste de afinidade"),
         h(
@@ -3318,8 +3333,8 @@ async function paginaMetodologia() {
         ] : [
           h("li", {}, "Para este mandato, não temos as faltas justificadas separadas das não justificadas."),
         ]),
-        h("li", {}, "O limite mensal da Cota Parlamentar varia de estado para estado, conforme o custo das passagens aéreas até Brasília. Por isso comparamos quanto cada um usou do limite do próprio estado, contando só os dias em exercício (anexo do Ato da Mesa 43/2009 e, desde março de 2026, o reajuste do Ato 244/2026). O limite não inclui o adicional de líderes e presidentes de comissão nem as passagens reembolsadas à parte: por isso alguns passam de 100%."),
-        h("li", {}, "Alguns deputados aparecem mais por escolha nossa: os cartões da página inicial, o exemplo do comparador e os jogos usam uma lista de 30 nomes conhecidos no país, de partidos diferentes. Estar na lista não é elogio nem crítica, e ela não muda nenhum número nem a ordem dos rankings. Na página inicial só entra quem está no cargo (num mandato encerrado, quem estava no fim dele); quando alguém sai, entra o próximo da lista. Os senadores da página inicial são sorteados."),
+        medianas.cota_teto_pct != null && h("li", {}, "O limite mensal da Cota Parlamentar varia de estado para estado, conforme o custo das passagens aéreas até Brasília. Por isso comparamos quanto cada um usou do limite do próprio estado, contando só os dias em exercício (anexo do Ato da Mesa 43/2009 e, desde março de 2026, o reajuste do Ato 244/2026). O limite não inclui o adicional de líderes e presidentes de comissão nem as passagens reembolsadas à parte: por isso alguns passam de 100%."),
+        h("li", {}, "Alguns deputados aparecem mais por escolha nossa: os cartões da página inicial, o exemplo do comparador e os jogos usam uma lista de 30 nomes conhecidos no país, de partidos diferentes. Estar na lista não é elogio nem crítica, e ela não muda nenhum número nem a ordem dos rankings. Na página inicial só entra quem está no cargo (num mandato encerrado, quem estava no fim dele ou, sem essa data, quem passou pelo cargo); quando alguém sai, entra o próximo da lista. Os senadores da página inicial são sorteados."),
         h("li", {}, "Uma lei pode ter muitos autores. Separamos quem assina primeiro de quem assinou junto."),
         relatorias && h("li", {}, "O relator analisa uma proposta de outra pessoa e escreve o texto que vai a voto. A Câmara publica só o relator mais recente de cada proposta: quem relatou antes e passou adiante não aparece. Contamos as propostas numeradas neste mandato, e quantidade não mede qualidade.")
       ),
@@ -3368,7 +3383,7 @@ async function paginaMetodologia() {
       h("ul", {},
         h("li", {}, h("strong", {}, "Votações da Câmara antes de 2003: "), "os dados abertos quase não têm. Buscamos no serviço antigo de votações, também da Câmara (camara.leg.br/SitCamaraWS), que guarda o voto de cada deputado desde 1991. Ele quase nunca diz se a proposta passou nem o que o governo pediu: mostramos o placar e deixamos o resto sem resposta. Podem existir votações que a Câmara não publicou."),
         h("li", {}, h("strong", {}, "Presença e datas na Câmara antes de 2003: "), "não encontramos publicação confiável de quem entrou, saiu ou faltou."),
-        h("li", {}, h("strong", {}, "Senado nos anos 1990: "), "há votações e projetos, mas quase sem registro de faltas, de relatores e, para alguns senadores, do partido e das datas."),
+        h("li", {}, h("strong", {}, "Senado nos anos 1990: "), "há votações e projetos, mas o registro de faltas é incompleto, e em parte dos casos não há relatores, partido nem datas."),
         h("li", {}, h("strong", {}, "Gastos com a cota: "), "a Câmara e o Senado só publicam a partir de 2008."),
         h("li", {}, h("strong", {}, "Eleições: "), "o Tribunal Superior Eleitoral publica os eleitos desde 1994. Os arquivos de 1990 e 1992 não estão disponíveis."),
         h("li", {}, h("strong", {}, "Bens declarados: "), "só existem publicados de 2006 em diante. Antes disso não encontramos fonte pública e confiável."),

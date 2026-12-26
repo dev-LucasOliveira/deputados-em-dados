@@ -75,10 +75,10 @@ function perguntas(s, meta, verGastos, encerrado, comPerfil, { eleicoes, ligacoe
     p(`Inclui as votações secretas, que são ${fmtInt(meta.votacoes - meta.abertas)} de ${fmtInt(meta.votacoes)} no período.`), fonte());
 
   const lado = blocoPergunta("De que lado vota?",
-    m.governo_pct == null ? "Há poucos votos para dizer." : ladoDoGoverno(m.governo_pct),
+    m.governo_pct == null ? (comum.governo_pct == null ? "Não encontramos o que o governo pediu em cada votação." : "Há poucos votos para dizer.") : ladoDoGoverno(m.governo_pct),
     m.governo_pct != null && regua(m.governo_pct, comum.governo_pct, ["contra", "com o governo"]),
     m.governo_pct != null && p(`Votou como o líder do governo pediu em ${de100(m.governo_pct)} vezes. O comum é ${Math.round(comum.governo_pct)}.`),
-    p("Só entram as votações abertas em que o governo pediu Sim ou Não."), fonte());
+    comum.governo_pct != null && p("Só entram as votações abertas em que o governo pediu Sim ou Não."), fonte());
 
   const leis = s.projetos.filter((x) => x.lei).sort((a, b) => b.principal - a.principal).slice(0, 3);
   const relatou = m.relatorias == null

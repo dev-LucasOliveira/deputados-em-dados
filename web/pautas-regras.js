@@ -28,18 +28,29 @@ function enxugar(s) {
     .replace(/[;,.]$/, "");
 }
 
+// Ementas antigas vêm todas em maiúsculas. Baixamos a caixa e devolvemos só o que é seguro: siglas e nomes frequentes.
+const SIGLAS_EMENTA = /(?<!\p{L})(?:pis|pasep|cofins|inss|fgts|icms|ipi|iss|iof|cpmf|bndes|sus|tse|stf|stj|tst|tcu|clt|onu|unesco|oit|fust|sudene|sudam|ii|iii|iv|vi|vii|viii|ix|xi|xii)(?!\p{L})/gu;
+const NOMES_EMENTA = ["República Federativa do Brasil", "Congresso Nacional", "Constituição Federal", "Constituição", "Senado Federal", "Câmara dos Deputados", "Distrito Federal", "Poder Executivo", "Poder Judiciário", "Ministério Público", "Presidência da República", "Presidente da República", "Previdência Social", "Banco Central", "Nações Unidas", "América Latina", "Mercosul", "Amazônia", "Brasil", "União"];
+function semCaixaAlta(t) {
+  const letras = t.match(/\p{L}/gu) || [];
+  if (letras.length < 12 || letras.filter((l) => l !== l.toLowerCase()).length < letras.length * 0.7) return t;
+  let s = t.toLocaleLowerCase("pt-BR").replace(SIGLAS_EMENTA, (x) => x.toUpperCase());
+  for (const n of NOMES_EMENTA) s = s.replace(new RegExp(`(?<!\\p{L})${n}(?!\\p{L})`, "giu"), n);
+  return maiuscula(s);
+}
+
 /** Título a partir da ementa oficial: troca fórmulas e corta detalhes, sem reinterpretar o conteúdo. */
 export function tituloSimples(ementa, max = 150) {
   // Quando a ementa foi reescrita, vale só a versão nova.
-  const texto = (ementa || "")
-    .replace(/^[\s\S]*NOVA EMENTA:/i, "")
+  const texto = semCaixaAlta((ementa || "")
+    .replace(/^[\s\S]*NOVA EMENTA(?: DA REDAÇÃO(?: FINAL)?)?:/i, "").trim())
     .replace(/\s+/g, " ")
-    .replace(/,? e dá outras providências\.?/i, "")
+    .replace(/,? e d[áa] outras provid[êe]ncias\.?/i, "")
     .trim()
     .replace(/\.$/, "");
   if (!texto) return { titulo: "", altera: null };
 
-  let m = texto.match(/^Submete à (?:consideração|apreciação).*?o texto d[oa]s? (.+?)(?:, (?:assinad|celebrad|firmad|adotad|concluíd).*)?\.?$/i);
+  let m = texto.match(/^Submete [àa] (?:consideração|apreciação).*?o texto d[oa]s? (.+?)(?:, (?:assinad|celebrad|firmad|adotad|concluíd).*)?\.?$/i);
   if (m) return { titulo: encurtar(/^Acordo /i.test(m[1]) ? m[1].replace(/^Acordo/i, "Acordo internacional") : `Acordo internacional: ${maiuscula(m[1])}`, max), altera: null };
 
   m = texto.match(/^Aprova o texto d[oa]s? (.+?)(?:, (?:assinad|celebrad|firmad|adotad|concluíd).*)?\.?$/i);

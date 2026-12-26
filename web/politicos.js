@@ -4,7 +4,7 @@
 import { h } from "./pautas.js";
 import { CARGOS, juntarLista } from "./cargos.js";
 import { cargosDoEstado, chipsDeCargo, listaDeEleitos } from "./eleitos.js";
-import { cargosComDados, ehTse, eleicoesDe } from "./eleitos-dados.js";
+import { anoDaEleicao, cargosComDados, ehTse, eleicaoDoMandato, eleicaoEmTela, eleicoesDe } from "./eleitos-dados.js";
 import { botaoComparar } from "./comparar.js";
 import { escolhaDeMandato, legislaturas, mandatoAcabou, periodoPorExtenso } from "./legislatura.js";
 import { icone } from "./icones.js";
@@ -131,8 +131,19 @@ export const opcoesDeEstado = (atual) => UFS.map((u) => [u, NOME_UF[u]]).sort((a
   .map(([u, nome]) => h("option", { value: u, selected: atual === u }, nome));
 
 // ---------- Lista ----------
+/** Mandato guardado cuja eleição o TSE não publica: a lista abre em outra, e a tela diz isso. */
+async function listaDoTse(cargo, params) {
+  const [tela, { arquivada }, certa, emTela] = await Promise.all([listaDeEleitos(cargo, params), legislaturas(), eleicaoDoMandato(cargo), eleicaoEmTela(cargo)]);
+  if (arquivada && !certa && !params.get("ano")) {
+    const aviso = h("p", { class: "notice-banner", role: "note" }, `Não encontramos a eleição de ${anoDaEleicao(cargo, arquivada)} para este cargo. Mostramos a mais antiga que temos, de ${emTela}.`);
+    const topo = tela.querySelector(".pagina-topo");
+    if (topo) topo.after(aviso); else tela.prepend(aviso);
+  }
+  return tela;
+}
+
 export async function paginaPoliticos(params) {
-  if (ehTse(params.get("cargo")) && (await eleicoesDe(params.get("cargo"))).length) return listaDeEleitos(params.get("cargo"), params);
+  if (ehTse(params.get("cargo")) && (await eleicoesDe(params.get("cargo"))).length) return listaDoTse(params.get("cargo"), params);
   const [todos, camara, { atual, arquivada }, mandato] = await Promise.all([lerPoliticos(), baseCamara(), legislaturas(), escolhaDeMandato()]);
   const eleitos = await cargosComDados(Object.keys(CARGOS).filter(ehTse));
   const cargos = Object.keys(CARGOS).filter((c) => todos.some((p) => p.cargo === c));
@@ -140,7 +151,9 @@ export async function paginaPoliticos(params) {
   let cargo = cargos.includes(pedido) ? pedido : "";
   const emTela = arquivada || atual;
   const encerrado = arquivada || mandatoAcabou(atual);
-  const semDatas = todos.some((p) => p.cargo === "deputado") && todos.every((p) => p.cargo !== "deputado" || p.semDatas);
+  // Faltam as datas dos deputados; na lista só de senadores, o filtro e o aviso não têm motivo para mudar.
+  const camaraSemDatas = todos.some((p) => p.cargo === "deputado") && todos.every((p) => p.cargo !== "deputado" || p.semDatas);
+  const semDatas = () => camaraSemDatas && cargo !== "senador";
 
   const nome = h("input", { type: "search", placeholder: "Nome da pessoa", value: params.get("q") || "" });
   const uf = h("select", null, h("option", { value: "" }, "Todos os estados"), opcoesDeEstado(params.get("uf")));
@@ -148,7 +161,9 @@ export async function paginaPoliticos(params) {
     [...new Set(todos.map(partidoDe))].sort((a, b) => a.localeCompare(b, "pt-BR")).map((p) => h("option", { value: p, selected: params.get("partido") === p }, p)));
   const ordem = h("select");
   const campoOrdem = h("label", { class: "filter-field" }, h("span", null, "Ordenar por"), ordem);
-  const soCargo = h("input", { type: "checkbox", checked: !semDatas && params.get("todos") !== "1" });
+  const soCargo = h("input", { type: "checkbox", checked: params.get("todos") !== "1" });
+  const campoSo = h("label", { class: "filter-check" }, soCargo, encerrado ? "Só quem terminou o mandato" : "Só quem está no cargo");
+  const notaDatas = h("p", { class: "quiz-meta" }, SEM_DATAS);
   const status = h("p", { class: "lista-status", role: "status" });
   const notaOrdem = h("p", { class: "quiz-meta" });
   const quemSaiu = h("button", { type: "button", class: "btn-outline btn-sm", hidden: true, onclick: () => { soCargo.checked = false; mostrar(); status.tabIndex = -1; status.focus(); } });
@@ -178,7 +193,9 @@ export async function paginaPoliticos(params) {
     const passam = todos.filter((p) =>
       (!cargo || p.cargo === cargo) &&
       (!q || norm(p.nome).includes(q)) && (!uf.value || ufDe(p) === uf.value) && (!partido.value || partidoDe(p) === partido.value));
-    let lista = passam.filter((p) => !soCargo.checked || q || p.noCargo || p.tse); // quem busca pelo nome quer achar qualquer um
+    campoSo.hidden = semDatas();
+    notaDatas.hidden = !semDatas();
+    let lista = passam.filter((p) => !soCargo.checked || semDatas() || q || p.noCargo || p.tse); // quem busca pelo nome quer achar qualquer um
     const escondidos = passam.length - lista.length;
     if (ord !== "nome") {
       // Pouco tempo no cargo distorce médias e porcentagens: vai para o fim, sem sumir.
@@ -206,7 +223,7 @@ export async function paginaPoliticos(params) {
     emOutros.hidden = !outras.length;
     emOutros.replaceChildren("Procurar esse nome também entre os ", ...outras.flatMap((x, i) => [i ? " e os " : "", h("a", { class: "link", href: `#/politicos?${new URLSearchParams({ cargo: x, q: nome.value.trim() })}` }, CARGOS[x].varios)]), ".");
     // O endereço guarda os filtros: "voltar" e link copiado caem na mesma lista.
-    const novos = new URLSearchParams(Object.entries({ cargo, q: nome.value.trim(), uf: uf.value, partido: partido.value, ord: ord === "nome" ? "" : ord, todos: soCargo.checked || semDatas ? "" : "1" }).filter(([, v]) => v));
+    const novos = new URLSearchParams(Object.entries({ cargo, q: nome.value.trim(), uf: uf.value, partido: partido.value, ord: ord === "nome" ? "" : ord, todos: soCargo.checked || semDatas() ? "" : "1" }).filter(([, v]) => v));
     if (location.hash.startsWith("#/politicos") || /^#\/(deputados|senadores)/.test(location.hash)) history.replaceState(null, "", `#/politicos${novos.size ? `?${novos}` : ""}`);
   }
   prepararOrdem(params.get("ord") || "nome");
@@ -229,8 +246,8 @@ export async function paginaPoliticos(params) {
           h("label", { class: "filter-field" }, h("span", null, "Estado"), uf),
           h("label", { class: "filter-field" }, h("span", null, "Partido"), partido),
           campoOrdem,
-          !semDatas && h("label", { class: "filter-check" }, soCargo, encerrado ? "Só quem terminou o mandato" : "Só quem está no cargo")))),
-    semDatas && h("p", { class: "quiz-meta" }, SEM_DATAS),
+          campoSo))),
+    notaDatas,
     h("div", { class: "lista-linha" }, status, emOutros, doEstado), notaOrdem, area,
     h("div", { class: "load-more-wrap" }, quemSaiu));
 }

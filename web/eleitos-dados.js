@@ -36,6 +36,13 @@ const POSSE = { presidente: "01-05", governador: "01-06", estadual: "02-01", pre
 /** O mandato dessa eleição já começou? Entre a eleição e a posse, quem está no cargo é o eleito de antes. */
 export const jaComecou = (cargo, ano) => new Date() >= new Date(`${ano + 1}-${POSSE[cargo]}T00:00:00`);
 
+/** A eleição que combina com o mandato em tela, ou nulo quando não a temos: nunca outra no lugar. */
+export async function eleicaoDoMandato(cargo) {
+  const [anos, { arquivada }] = await Promise.all([eleicoesDe(cargo), legislaturas()]);
+  const certa = arquivada ? anoDaEleicao(cargo, arquivada) : anos.find((a) => jaComecou(cargo, a));
+  return anos.includes(certa) ? certa : null;
+}
+
 /** Num mandato guardado, a eleição que combina com ele; hoje, a última cujo mandato já começou. */
 export async function eleicaoEmTela(cargo) {
   const [anos, { arquivada }] = await Promise.all([eleicoesDe(cargo), legislaturas()]);

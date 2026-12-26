@@ -94,6 +94,9 @@ function sorteioDeterministico(lista, n, semente = "") {
 const comFotoSenado = (s) => ({ ...s, urlFoto: `data/senado/fotos/${s.id}.webp`, urlFotoReserva: `https://legis.senado.leg.br/senadores/fotos-oficiais/${s.id}` });
 
 // ---------- Cadastro dos cargos ----------
+// Mandato em que a fonte não diz o que o governo pediu: a linha sai, em vez de um traço em todos.
+const semGoverno = (m, comum, chave) => m.semGoverno || (Object.keys(comum).length > 0 && comum[chave] == null);
+
 export const CARGOS = {
   senador: {
     um: "senador",
@@ -110,13 +113,14 @@ export const CARGOS = {
     temAfinidade: false,
     temConhecidos: false,
     explica: "Cada estado tem três, com mandato de oito anos. Votam as leis do país e aprovam nomes para cargos como o de ministro do Supremo. Se um deles sai ou tira licença longa, o suplente assume.",
-    numeros: (m, c = {}) => [m.votou_pct == null && m.votou ? ["Votações em que votou", fmtInt(m.votou)] : ["Votações em que votou", fmtPct0(m.votou_pct), c.votou_pct != null && fmtPct0(c.votou_pct)], ["Votou com o governo", fmtPct0(m.governo_pct), c.governo_pct != null && fmtPct0(c.governo_pct)], ["Projetos de lei assinados", fmtInt(m.projetos), c.projetos > 0 && fmtInt(c.projetos)]],
+    numeros: (m, c = {}) => [m.votou_pct == null && m.votou ? ["Votos registrados", fmtInt(m.votou)] : ["Votações em que votou", fmtPct0(m.votou_pct), c.votou_pct != null && fmtPct0(c.votou_pct)], ...(semGoverno(m, c, "governo_pct") ? [] : [["Votou com o governo", fmtPct0(m.governo_pct), c.governo_pct != null && fmtPct0(c.governo_pct)]]), ["Projetos de lei assinados", fmtInt(m.projetos), c.projetos > 0 && fmtInt(c.projetos)]],
     ordens: () => [["votou_pct", "Votações em que votou"], ["governo_pct", "Votou como o governo pediu"], ["projetos", "Projetos de lei que assinou"], ["leis_principal", "Leis em que é o primeiro autor"], ["cota_mensal", "Gasto médio por mês com a cota"]],
     async lerLista(n) {
       try {
         const [lista, senado, camara] = await Promise.all(["senado/senadores", "senado/meta", "meta"].map((arq) => getJSON(`data/${arq}.json`, n)));
         if (senado.legislatura !== camara.legislatura) return [];
-        return lista.map((s) => ({ ...comFotoSenado(s), cargo: "senador", noCargo: s.no_cargo,
+        const falta = lista.every((s) => s.m.governo_pct == null);
+        return lista.map((s) => ({ ...comFotoSenado(s), m: { ...s.m, semGoverno: falta }, cargo: "senador", noCargo: s.no_cargo,
           dias: s.dias || (s.no_cargo ? 1461 : 0), semDatas: !s.dias })); // chegou ao fim, mas o Senado não publica as datas
       } catch {
         return [];
@@ -200,12 +204,13 @@ export const CARGOS = {
     temAfinidade: true,
     temConhecidos: true,
     explica: "Votam as leis do país e o orçamento, com mandato de quatro anos. Cada estado tem de 8 a 70, conforme a população.",
-    numeros: (m, c = {}) => [m.participacao_votos == null && m.votos ? ["Votações em que votou", fmtInt(m.votos)] : ["Votações em que votou", fmtPct0(m.participacao_votos), c.participacao_votos != null && fmtPct0(c.participacao_votos)], ["Votou com o governo", fmtPct0(m.alinhamento_governo), c.alinhamento_governo != null && fmtPct0(c.alinhamento_governo)], ["Projetos assinados", fmtInt(m.projetos_peso), c.projetos_peso != null && fmtInt(c.projetos_peso)]],
+    numeros: (m, c = {}) => [m.participacao_votos == null && m.votos ? ["Votos registrados", fmtInt(m.votos)] : ["Votações em que votou", fmtPct0(m.participacao_votos), c.participacao_votos != null && fmtPct0(c.participacao_votos)], ...(semGoverno(m, c, "alinhamento_governo") ? [] : [["Votou com o governo", fmtPct0(m.alinhamento_governo), c.alinhamento_governo != null && fmtPct0(c.alinhamento_governo)]]), ["Projetos assinados", fmtInt(m.projetos_peso), c.projetos_peso != null && fmtInt(c.projetos_peso)]],
     ordens: (camara) => camara.metricas.map((m) => [m.k, m.rot]),
     async lerLista(n) {
       const lista = await getJSON("data/deputados.json", n);
       const ultimoDia = lista.reduce((max, d) => (d.m.fim > max ? d.m.fim : max), "");
-      return lista.map((d) => ({ ...d, cargo: "deputado", noCargo: !ultimoDia || d.m.fim === ultimoDia, dias: d.m.dias, semDatas: !d.m.inicio }));
+      const falta = lista.every((d) => d.m.alinhamento_governo == null);
+      return lista.map((d) => ({ ...d, m: { ...d.m, semGoverno: falta }, cargo: "deputado", noCargo: !ultimoDia || d.m.fim === ultimoDia, dias: d.m.dias, semDatas: !d.m.inicio }));
     },
     lerPerfil: (id, n) => getJSON(`data/deputados/${id}.json`, n),
     lerComum: (n) => getJSON("data/medianas.json", n),

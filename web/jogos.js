@@ -15,6 +15,12 @@ export const embaralhar = (lista) => lista.map((x) => [Math.random(), x]).sort((
 const SEM_SIGLA = ["Sem partido", "Partido não informado"];
 
 // ---------- Mesas ----------
+/** Medida em que todos empatam (ou que a fonte não publica) não vira pergunta. */
+function varia(lista, { k, dif = 0 }) {
+  const valores = lista.map((p) => p.m[k]).filter((v) => v != null);
+  return valores.length > 1 && valores.reduce((a, v) => Math.max(a, v)) - valores.reduce((a, v) => Math.min(a, v)) > dif;
+}
+
 async function montarMesa(cargo, n, { emTela, atual, minDias, ativos }) {
   const info = CARGOS[cargo];
   // O cargo principal do mandato em tela vem na ordem do arquivo: o link de uma rodada antiga depende dela.
@@ -25,7 +31,7 @@ async function montarMesa(cargo, n, { emTela, atual, minDias, ativos }) {
   const maximo = lista.reduce((max, p) => Math.max(max, p.dias), 0);
   const corte = (dias) => (emTela ? minDias(dias) : Math.min(dias, maximo / 2));
   const { tse } = info;
-  const medidas = (info.medidasJogos ? info.medidasJogos(tse ? n : 2023 + 4 * (n - 57), lista) : []).filter((m) => lista.some((p) => p.m[m.k] != null));
+  const medidas = (info.medidasJogos ? info.medidasJogos(tse ? n : 2023 + 4 * (n - 57), lista) : []).filter((m) => varia(lista, m));
   const mesa = {
     cargo, n, emTela, medidas,
     ...info,

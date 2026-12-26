@@ -40,6 +40,9 @@
   box-sizing: border-box;
 }
 
+/* Vale mais que o display do próprio elemento. */
+[hidden] { display: none !important; }
+
 html {
   scroll-behavior: smooth;
   scroll-padding-top: calc(var(--header-h) + 12px);
