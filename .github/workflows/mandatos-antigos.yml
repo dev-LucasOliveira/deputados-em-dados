@@ -77,5 +77,6 @@ jobs:
             echo "Nenhum mandato novo."
           else
             git commit -m "dados: mandatos antigos"
+            git pull --rebase -X theirs
             git push
           fi

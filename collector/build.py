@@ -8,6 +8,7 @@ import materias
 import painel
 import relatorias
 import teto
+import votos_antigos
 from exercicio import Janela, condicao, faixas_fora, periodos
 from legislatura import DADOS, GUARDADA, LEG, OUT, RAW, INICIO as INICIO_LEG, FIM as FIM_LEG, YEARS
 
@@ -140,6 +141,26 @@ def main():
                 sigla = (r["deputado_"].get("siglaPartido") or "").upper()
                 partido_no_voto[did][vid] = ALIAS_BANCADA.get(sigla, sigla)
         gc.collect()
+    antigas = votos_antigos.novas_do_mandato(deps, vot, votos)
+    for v in antigas:  # o que só o serviço antigo da Câmara tem
+        vid = v["id"]
+        vot[vid] = {"id": vid, "data": v["data"], "descricao": v["descricao"][:400], "aprovacao": v["aprovacao"],
+                    "idProposicao": v["idProposicao"], "objeto": v["objeto"][:300], "nome": v["nome"], "placar": v["placar"]}
+        for did, cod in v["por_id"].items():
+            votos[did][vid] = cod
+            partido_no_voto[did][vid] = ALIAS_BANCADA.get(v["partidos"][did], v["partidos"][did])
+        for bancada, o in v["orientacoes"].items():
+            if o not in ("Sim", "Não"):
+                continue
+            b = bancada.upper()
+            if b in ("GOVERNO", "GOV."):
+                orient_gov[vid] = o
+            else:  # bloco: "PFL/PST/PL"
+                for sigla in b.replace("REPR.", "").split("/"):
+                    orient_party[vid].setdefault(ALIAS_BANCADA.get(sigla.strip(), sigla.strip()), o)
+    for did, d in deps.items():  # mandato antigo: a lista às vezes não diz o partido, mas o voto diz
+        if not d.get("siglaPartido") and partido_no_voto[did]:
+            d["siglaPartido"] = partido_no_voto[did][max(partido_no_voto[did], key=lambda v: vot[v]["data"])]
     vot_ids_com_voto = {vid for m in votos.values() for vid in m}
     vot = {k: v for k, v in vot.items() if k in vot_ids_com_voto}
     ordenadas = sorted(vot.values(), key=lambda v: (v["data"], v["id"]))
@@ -245,16 +266,21 @@ def main():
     dias_minimos = min(365, (hoje - to_date(INICIO_LEG)).days // 2)
     historicos = load("historicos.json")
     # Até onde os dados vão: quem segue no cargo é contado até aqui.
-    ultima = max([v["data"][:10] for v in ordenadas] + [max(x) for x in pres_datas.values()] + [INICIO_LEG])
+    ultima = FIM_LEG if GUARDADA else max([v["data"][:10] for v in ordenadas] + [max(x) for x in pres_datas.values()] + [INICIO_LEG])
+    # Até 2002 a Câmara não publica entradas e saídas: sem saber quem estava no cargo em cada dia,
+    # nada de participação, de projetos por ano nem de aviso de pouco tempo no mandato.
+    tem_historico = sum(1 for h in historicos.values() if any(periodos(h, LEG))) > len(historicos) / 2
     fora = 0  # votos em dia que o histórico não dá como exercício
     for did, d in deps.items():
         datas = [x for x in pres_datas.get(did, []) + [vot[v]["data"][:10] for v in votos.get(did, {}) if v in vot]
                  if x >= INICIO_LEG]
-        exercicios, licencas = periodos(historicos[str(did)], LEG)
+        exercicios, licencas = periodos(historicos.get(str(did), []), LEG)
         if not exercicios and not licencas and datas:  # histórico vazio: vale a atividade registrada
             exercicios = [[min(datas), max(datas)]]
         janela = Janela(exercicios, INICIO_LEG, ultima, set(datas))
         ini, fim, dias = janela.inicio, janela.fim, janela.dias
+        if not tem_historico:  # os dias ficam como estimativa interna; a data de entrada e a de saída, ninguém publicou
+            ini = fim = None
         anos = dias / 365
 
         # participação em votações nominais do plenário
@@ -262,12 +288,12 @@ def main():
         em_janela = [v["id"] for v in ordenadas if v["data"][:10] in janela]
         n_votou = sum(1 for v in em_janela if v in meus_votos)
         fora += len(meus_votos) - n_votou
-        part_votos = round(100 * n_votou / len(em_janela), 1) if len(em_janela) >= MIN_EVENTOS else None
+        part_votos = round(100 * n_votou / len(em_janela), 1) if tem_historico and len(em_janela) >= MIN_EVENTOS else None
 
         # presença em sessões deliberativas do plenário
         sess_janela = [e for e, dt in plen.items() if dt in janela]
         presentes = len(pres_plen[did] & set(sess_janela))
-        pres_plen_pct = round(100 * presentes / len(sess_janela), 1) if len(sess_janela) >= MIN_EVENTOS else None
+        pres_plen_pct = round(100 * presentes / len(sess_janela), 1) if tem_historico and len(sess_janela) >= MIN_EVENTOS else None
 
         # alinhamento
         def alinhamento(orient_fn):
@@ -282,6 +308,8 @@ def main():
         al_par, n_par = alinhamento(lambda vid: orient_party.get(vid, {}).get(partido_no_voto[did].get(vid)))
         if n_par < MIN_ALINHAMENTO_PARTIDO:
             al_par = None
+        if antigas and n_gov < MIN_ALINHAMENTO_PARTIDO:  # a orientação só é publicada de 1998 em diante
+            al_gov = None
 
         # proposições
         lista = props.get(did, [])
@@ -305,9 +333,9 @@ def main():
         cota_teto_pct = round(100 * cota_em_exercicio / lim, 1) if lim else None
 
         aviso = []
-        if dias and dias < dias_minimos:
+        if tem_historico and dias and dias < dias_minimos:
             aviso.append("Pouco tempo em exercício (licença, suplência ou mandato parcial).")
-        if ini and ini > f"{INICIO_LEG[:4]}-03-15":
+        if tem_historico and ini and ini > f"{INICIO_LEG[:4]}-03-15":
             aviso.append(f"Começou a exercer o mandato em {to_date(ini):%d/%m/%Y}, depois do início da legislatura.")
 
         m = {
@@ -319,7 +347,7 @@ def main():
             "proposicoes_total": len(lista), "por_grupo": dict(por_grupo),
             "projetos_peso": len(peso), "projetos_peso_autor_principal": len(peso_princ),
             "leis": len(leis), "leis_principal": leis_princ, "leis_coautor": len(leis) - leis_princ,
-            "projetos_peso_por_ano": round(peso_em_exercicio / anos, 2) if dias >= MIN_DIAS_POR_ANO else None,
+            "projetos_peso_por_ano": round(peso_em_exercicio / anos, 2) if tem_historico and dias >= MIN_DIAS_POR_ANO else None,
             "licencas": licencas,
             "cota_total": total_cota, "cota_mensal": cota_mensal, "cota_teto_pct": cota_teto_pct,
             "avisos": aviso,
@@ -328,7 +356,7 @@ def main():
 
         resumo = {k: d.get(k) for k in ("id", "nome", "siglaPartido", "siglaUf", "urlFoto", "email")}
         resumo["m"] = m
-        situacao = condicao(historicos[str(did)], LEG)
+        situacao = condicao(historicos.get(str(did), []), LEG)
         resumo.update(situacao)
         index.append(resumo)
 
@@ -341,7 +369,7 @@ def main():
             "proposicoes": sorted([p for p in lista if TIPO_GRUPO.get(p["tipo"]) in ("legislativa", "fiscalizacao")],
                                   key=lambda p: p["data"], reverse=True),
             "votos": sorted([[vidx[v], c] for v, c in meus_votos.items()]),
-            "fora": faixas_fora(janela, [v["data"] for v in ordenadas], {vidx[v] for v in meus_votos}),
+            "fora": faixas_fora(janela, [v["data"] for v in ordenadas], {vidx[v] for v in meus_votos}) if tem_historico else None,
             "cota_categorias": [[k, round(v, 2)] for k, v in cats],
             "cota_mensal_serie": sorted([[k, round(v, 2)] for k, v in cota_mes[did].items()]),
             "cota_fornecedores": [[k, round(v, 2)] for k, v in sorted(cota_forn[did].items(), key=lambda kv: -kv[1])[:8]],
@@ -370,9 +398,11 @@ def main():
                 prop_label = nome_prop[cand_pid]
                 pid = cand_pid
                 break
+        prop_label = prop_label or v.get("nome")
         votacoes_out.append({
             "id": v["id"], "data": v["data"], "descricao": v["descricao"], "aprovacao": v["aprovacao"],
             "prop": prop_label, "idProp": pid or root_pid, "gov": orient_gov.get(v["id"]),
+            **({"antiga": 1, "placar": v["placar"]} if "nome" in v else {}),
         })
 
     # --- matriz de afinidade (pautas curadas + votos de todos os 648 deputados) ----
@@ -582,8 +612,12 @@ def main():
         dump("afinidade.json", {"pautas": PAUTAS, "niveis": {"rapido": 5, "medio": 12, "completo": len(PAUTAS)}, "votos": matriz_deps})
 
     cobertura = {
-        "votos": "nao_publicado" if not votacoes_out else "parcial" if YEARS[0] < 2001 or len(votacoes_out) < 50 else "completo",
-        "presenca": "nao_publicado" if not plen else "completo",
+        "votos": "nao_publicado" if not votacoes_out else "parcial" if len(votacoes_out) < 50 else "completo",
+        # Antes de 2003 há só pedaços da lista de presença.
+        "presenca": "nao_publicado" if not plen or not tem_historico else "completo",
+        "exercicio": "completo" if tem_historico else "nao_publicado",
+        "orientacoes": "nao_publicado" if not orient_gov else "parcial" if YEARS[0] < 1998 else "completo",
+        "votacoes_antigas": len(antigas),
         "gastos": "completo" if YEARS[0] >= 2008 else "parcial" if YEARS[-1] >= 2008 and bool(cota_mes) else "nao_publicado",
         "projetos": "completo" if any(props.values()) else "nao_publicado",
     }
@@ -595,7 +629,7 @@ def main():
                        "votacoes": len(votacoes_out),
                        "cobertura": cobertura,
                        "anteriores": [] if GUARDADA else guardados(),
-                       "fontes": "dadosabertos.camara.leg.br; camara.leg.br/cotas"})
+                       "fontes": "dadosabertos.camara.leg.br; camara.leg.br/cotas" + ("; camara.leg.br/SitCamaraWS" if antigas else "")})
     for antigo in (OUT / "deputados").glob("*.json"):  # quem saiu na virada
         if int(antigo.stem) not in deps:
             antigo.unlink()

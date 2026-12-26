@@ -2,6 +2,7 @@
 import sys, json, time, urllib.request, zipfile
 from concurrent.futures import ThreadPoolExecutor
 
+import votos_antigos
 from legislatura import LEG, RAW, YEARS, HOJE
 
 B = "https://dadosabertos.camara.leg.br/arquivos"
@@ -88,7 +89,9 @@ def fetch_deputados():
         if not dados:
             break
         for d in dados:
-            seen[d["id"]] = d
+            # Até 2007 a lista traz gente de outro mandato, com o número do mandato errado.
+            if LEG > votos_antigos.ULTIMO or d["idLegislatura"] == LEG:
+                seen[d["id"]] = d
         if len(dados) < 100:
             break
         page += 1
@@ -157,5 +160,6 @@ if __name__ == "__main__":
         for msg in ex.map(get, files()):
             erros += msg.startswith("ERRO")
             print(msg, flush=True)
+    votos_antigos.baixar()
     if erros:  # não publicar dados pela metade
         sys.exit(f"{erros} arquivo(s) falharam")

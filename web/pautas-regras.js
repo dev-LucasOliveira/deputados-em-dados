@@ -104,6 +104,12 @@ export function classificar(descricao, ap) {
   const rejeitado = ap === 0 || d.startsWith("rejeitad");
   const r = (tipo, peso, rotulo, tom, frase) => ({ tipo, peso, rotulo, tom, frase });
 
+  // Votação antiga: a Câmara guardou o voto de cada um e o que foi votado, mas não se passou.
+  if (ap == null && !/aprovad|rejeitad|mantid|suprimid/.test(d)) {
+    const texto = String(descricao || "").trim().replace(/[.\s]+$/, "");
+    const peso = /urgencia/.test(d) ? 5 : /destaque|dvs|emenda|requerimento|recurso|questao/.test(d) ? 2 : /projeto|substitutivo|proposta|turno|medida provisoria|redacao/.test(d) ? 7 : 0;
+    return r("sem-resultado", peso, "", "neutro", texto ? `Foi votado: ${texto.charAt(0).toLowerCase()}${texto.slice(1)}` : "A Câmara não diz o que foi votado");
+  }
   if (/requerimento de urgencia|solicita urgencia/.test(d)) {
     return rejeitado
       ? r("urgencia", 5, "Pressa negada", "nao", "Rejeitaram o pedido de urgência")
