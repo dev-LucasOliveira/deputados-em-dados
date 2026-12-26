@@ -55,7 +55,7 @@ def median(xs):
 
 
 # Mandatos antes deste ficam em data/{n}/, mas fora do seletor até conferirmos cada um na tela.
-PRIMEIRO_NO_SITE = 53
+PRIMEIRO_NO_SITE = 49
 
 
 def guardados():

@@ -161,7 +161,7 @@ function confronto(cargo, lados, votacoes, atual) {
     h("div", null,
       h("strong", { class: "titulo-md", style: "display:block;" }, l.d.nome),
       h("span", { class: "quiz-meta" }, daEleicao ? `${[partidoDe(l.p), l.p.municipio, ufDe(l.p)].filter(Boolean).join(", ")}. Venceu a eleição de ${l.n}.`
-        : `${partidoDe(l.p)}, ${ufDe(l.p)}. ${nomePeriodo(cargo, l.n)}, ${fmtInt(diasDe(l.p))} dias no cargo.`),
+        : `${partidoDe(l.p)}, ${ufDe(l.p)}. ${nomePeriodo(cargo, l.n)}${l.p.semDatas ? "" : `, ${fmtInt(diasDe(l.p))} dias no cargo`}.`),
       l.p.etiqueta && h("p", { class: "etiqueta" }, l.p.etiqueta),
       h("div", null, h("a", { class: "link", href: daEleicao ? linkDe(l.p) : enderecoDe(l.n, atual, linkDe(l.p)) }, "Ver perfil")))));
 

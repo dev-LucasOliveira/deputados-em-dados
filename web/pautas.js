@@ -466,6 +466,7 @@ function linhaVoto(a) {
     codigo.replace(" ", "\u00a0"),
     `${principal.info.frase}${placarTexto}`,
     principal.gov ? `Governo orientou ${principal.gov}` : null,
+    principal.antiga ? "Registro do serviço antigo da Câmara" : null,
   ].filter(Boolean);
   return h(
     a.prop ? "a" : "div",

@@ -14,8 +14,10 @@ export { CARGOS };
 
 export const partidoDe = (p) => {
   const sigla = p.siglaPartido ?? p.partido;
-  return !sigla || sigla === "S/Partido" || sigla === "Sem registro" || sigla === "S.PART." ? "Sem partido" : sigla;
+  if (!sigla || sigla === "Sem registro") return "Partido não informado";
+  return sigla === "S/Partido" || sigla === "S.PART." ? "Sem partido" : sigla;
 };
+const SEM_DATAS = "Antes de 2003, a Câmara não publica quando cada deputado entrou e saiu. A lista tem todos os que passaram pelo cargo no período, também os suplentes.";
 export const ufDe = (p) => p.siglaUf ?? p.uf;
 export const linkDe = (p) => p.href || `#/${CARGOS[p.cargo].rota}/${p.id}`;
 export const contar = (n, cargo) => `${fmtInt(n)} ${n === 1 ? CARGOS[cargo].um : CARGOS[cargo].varios}`;
@@ -138,6 +140,7 @@ export async function paginaPoliticos(params) {
   let cargo = cargos.includes(pedido) ? pedido : "";
   const emTela = arquivada || atual;
   const encerrado = arquivada || mandatoAcabou(atual);
+  const semDatas = todos.some((p) => p.cargo === "deputado") && todos.every((p) => p.cargo !== "deputado" || p.semDatas);
 
   const nome = h("input", { type: "search", placeholder: "Nome da pessoa", value: params.get("q") || "" });
   const uf = h("select", null, h("option", { value: "" }, "Todos os estados"), opcoesDeEstado(params.get("uf")));
@@ -145,7 +148,7 @@ export async function paginaPoliticos(params) {
     [...new Set(todos.map(partidoDe))].sort((a, b) => a.localeCompare(b, "pt-BR")).map((p) => h("option", { value: p, selected: params.get("partido") === p }, p)));
   const ordem = h("select");
   const campoOrdem = h("label", { class: "filter-field" }, h("span", null, "Ordenar por"), ordem);
-  const soCargo = h("input", { type: "checkbox", checked: params.get("todos") !== "1" });
+  const soCargo = h("input", { type: "checkbox", checked: !semDatas && params.get("todos") !== "1" });
   const status = h("p", { class: "lista-status", role: "status" });
   const notaOrdem = h("p", { class: "quiz-meta" });
   const quemSaiu = h("button", { type: "button", class: "btn-outline btn-sm", hidden: true, onclick: () => { soCargo.checked = false; mostrar(); status.tabIndex = -1; status.focus(); } });
@@ -203,7 +206,7 @@ export async function paginaPoliticos(params) {
     emOutros.hidden = !outras.length;
     emOutros.replaceChildren("Procurar esse nome também entre os ", ...outras.flatMap((x, i) => [i ? " e os " : "", h("a", { class: "link", href: `#/politicos?${new URLSearchParams({ cargo: x, q: nome.value.trim() })}` }, CARGOS[x].varios)]), ".");
     // O endereço guarda os filtros: "voltar" e link copiado caem na mesma lista.
-    const novos = new URLSearchParams(Object.entries({ cargo, q: nome.value.trim(), uf: uf.value, partido: partido.value, ord: ord === "nome" ? "" : ord, todos: soCargo.checked ? "" : "1" }).filter(([, v]) => v));
+    const novos = new URLSearchParams(Object.entries({ cargo, q: nome.value.trim(), uf: uf.value, partido: partido.value, ord: ord === "nome" ? "" : ord, todos: soCargo.checked || semDatas ? "" : "1" }).filter(([, v]) => v));
     if (location.hash.startsWith("#/politicos") || /^#\/(deputados|senadores)/.test(location.hash)) history.replaceState(null, "", `#/politicos${novos.size ? `?${novos}` : ""}`);
   }
   prepararOrdem(params.get("ord") || "nome");
@@ -226,7 +229,8 @@ export async function paginaPoliticos(params) {
           h("label", { class: "filter-field" }, h("span", null, "Estado"), uf),
           h("label", { class: "filter-field" }, h("span", null, "Partido"), partido),
           campoOrdem,
-          h("label", { class: "filter-check" }, soCargo, encerrado ? "Só quem terminou o mandato" : "Só quem está no cargo")))),
+          !semDatas && h("label", { class: "filter-check" }, soCargo, encerrado ? "Só quem terminou o mandato" : "Só quem está no cargo")))),
+    semDatas && h("p", { class: "quiz-meta" }, SEM_DATAS),
     h("div", { class: "lista-linha" }, status, emOutros, doEstado), notaOrdem, area,
     h("div", { class: "load-more-wrap" }, quemSaiu));
 }
@@ -264,6 +268,7 @@ export async function paginaEstado(sigla) {
     return h("section", { class: "estado-cargo", "aria-labelledby": `cargo-${cargo}` },
       h("h2", { class: "titulo-md", id: `cargo-${cargo}` }, `${contar(agora.length, cargo)}`),
       h("p", { class: "quiz-meta" }, info.explica),
+      cargo === "deputado" && pessoas.every((p) => p.semDatas) && h("p", { class: "quiz-meta" }, SEM_DATAS),
       agora.length > 8 && h("p", { class: "quiz-meta" }, h("strong", null, "Por partido: "), partidos.map(([p, n]) => `${p}\u00a0${n}`).join(", "), "."),
       gradeDe(agora, arquivada || atual, { destaque: true }, 12),
       saiu.length > 0 && h("details", { class: "pt-dobra", open: saiu.length <= 6 },
@@ -275,7 +280,7 @@ export async function paginaEstado(sigla) {
     h("div", { class: "pagina-topo" },
     h("p", { class: "voltar" }, h("a", { class: "link", href: "#estados" }, icone("voltar", 16), "Mapa dos estados")),
     h("h1", { class: "titulo-lg" }, `Quem ${encerrado ? "representou" : "representa"} ${O_UF[DE_UF[u]]}${NOME_UF[u]}`),
-    h("p", { class: "lead-copy" }, `${encerrado ? "Quem estava no cargo no fim do mandato" : "Quem está no cargo hoje"}. Toque em um nome para saber mais.`),
+    h("p", { class: "lead-copy" }, `${daqui.some((p) => p.cargo === "deputado" && p.semDatas) ? "Quem passou pelo cargo no período" : encerrado ? "Quem estava no cargo no fim do mandato" : "Quem está no cargo hoje"}. Toque em um nome para saber mais.`),
     h("div", { class: "lista-topo" }, h("label", { class: "mandato-escolha" }, h("span", null, "Estado"), troca), mandato)),
     governador, secoes, outros);
 }

@@ -3522,3 +3522,5 @@ a.pt-chip { display: inline-flex; align-items: center; }
 .comp-dep-box { padding: 1.1rem 1.4rem; }
 .lista-linha { margin-block: 0.25rem 1.25rem; }
 .lista-status:focus { outline: none; } /* recebe o foco só para o leitor de tela anunciar a contagem */
+.foto-credito { margin: 0.75rem 0 0; font-size: 0.8125rem; color: var(--ink-soft); }
+.presidente-vice { margin: 0.4rem 0 0; }

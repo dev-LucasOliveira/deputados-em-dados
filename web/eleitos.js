@@ -70,7 +70,7 @@ export function blocoEleicoesSenador(lista, anoDaVaga) {
   const bens = lista.filter((t) => t.bens != null).map((t) => [t.ano, t.bens]).sort((a, b) => a[0] - b[0]);
   return h("section", { class: "pergunta pergunta-larga" },
     h("h2", null, "Como chegou lá?"),
-    h("p", { class: "pergunta-resposta" }, vaga ? `${resultadoDaEleicao(vaga, anoDaVaga).replace(/\.$/, "")}, em ${anoDaVaga}.` : `Não encontramos no TSE a candidatura de ${anoDaVaga}, que elegeu esta vaga.`),
+    h("p", { class: "pergunta-resposta" }, vaga ? `${resultadoDaEleicao(vaga, anoDaVaga).replace(/\.$/, "")}, em ${anoDaVaga}.` : anoDaVaga < 1994 ? `A eleição desta vaga foi em ${anoDaVaga}, e o Tribunal Superior Eleitoral só publica os eleitos de 1994 em diante.` : `Não encontramos no TSE a candidatura de ${anoDaVaga}, que elegeu esta vaga.`),
     vaga?.votos > 0 && p(`${/SUPLENTE/.test(vaga.cargo) ? "A chapa recebeu" : "Recebeu"} ${fmtInt(vaga.votos)} votos.`),
     vaga?.cidades?.length > 0 && h("h3", null, vaga.n_cidades > vaga.cidades.length ? `Cidades com mais votos, entre ${fmtInt(vaga.n_cidades)}` : "Cidades onde teve votos"),
     vaga?.cidades?.length > 0 && h("ul", null, vaga.cidades.map(([cidade, v]) => h("li", null, `${nomeDeCidade(cidade)}: ${fmtInt(v)} votos, ${parteDosVotos(v, vaga.votos)} do total`))),

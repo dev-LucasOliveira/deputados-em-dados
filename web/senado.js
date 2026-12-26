@@ -54,6 +54,8 @@ function blocoSuplentes(s, comPerfil, encerrado) {
     outros.map((x) => p("Depois, pela ordem: ", nome(x), `, ${x[0]}º suplente.`)), regra);
 }
 
+const fonte = () => h("p", { class: "pergunta-fonte" }, "Fonte: Senado Federal, dados abertos.");
+
 function perguntas(s, meta, verGastos, encerrado, comPerfil, { eleicoes, ligacoes }) {
   const { m } = s;
   const { comum } = meta;
@@ -62,29 +64,33 @@ function perguntas(s, meta, verGastos, encerrado, comPerfil, { eleicoes, ligacoe
 
   const perto = faixa(m.votou_pct, comum.votou_pct, 5);
   const v = s.votacoes;
+  const semFaltas = meta.cobertura?.ausencias === "nao_publicado";
   const aparece = blocoPergunta("Aparece para votar?",
-    m.votou_pct == null ? "Ficou pouco tempo no cargo para medir." : `Votou em ${de100(m.votou_pct)} votações.`,
+    semFaltas ? `Votou em ${fmtInt(v.votou)} das votações publicadas.` : m.votou_pct == null ? "Ficou pouco tempo no cargo para medir." : `Votou em ${de100(m.votou_pct)} votações.`,
     m.votou_pct != null && regua(m.votou_pct, comum.votou_pct, ["nenhuma", "todas"]),
     perto && p(`${perto}, que é ${Math.round(comum.votou_pct)}.`),
+    semFaltas && p("O Senado quase não registrou quem faltou às votações deste período. Por isso não calculamos a porcentagem."),
     h("ul", null, item("Votou", v.votou), item("Estava presente e não votou", v.presente), item("Em atividade do Senado fora do Plenário", v.atividade),
       item("Faltou", v.faltou), item("De licença (fora da conta)", v.licenca), item("Presidia a sessão (fora da conta)", v.presidiu)),
-    p(`Inclui as votações secretas, que são ${fmtInt(meta.votacoes - meta.abertas)} de ${fmtInt(meta.votacoes)} no período.`));
+    p(`Inclui as votações secretas, que são ${fmtInt(meta.votacoes - meta.abertas)} de ${fmtInt(meta.votacoes)} no período.`), fonte());
 
   const lado = blocoPergunta("De que lado vota?",
     m.governo_pct == null ? "Há poucos votos para dizer." : ladoDoGoverno(m.governo_pct),
     m.governo_pct != null && regua(m.governo_pct, comum.governo_pct, ["contra", "com o governo"]),
     m.governo_pct != null && p(`Votou como o líder do governo pediu em ${de100(m.governo_pct)} vezes. O comum é ${Math.round(comum.governo_pct)}.`),
-    p("Só entram as votações abertas em que o governo pediu Sim ou Não."));
+    p("Só entram as votações abertas em que o governo pediu Sim ou Não."), fonte());
 
   const leis = s.projetos.filter((x) => x.lei).sort((a, b) => b.principal - a.principal).slice(0, 3);
-  // Antes de 2019 o Senado não publica a autoria dos projetos de forma que dê para contar: sem dado, nunca zero.
-  const trabalho = !comum.projetos && !m.projetos ? blocoPergunta("Pelo que trabalha?", SEM_DADO_OFICIAL, p("Neste período, os projetos de cada senador não aparecem na base do Senado."),
-    m.relatorias > 0 && p(`Recebeu para relatar ${fmtInt(m.relatorias)} ${m.relatorias === 1 ? "proposta" : "propostas"}.`)) : blocoPergunta("Pelo que trabalha?",
+  const relatou = m.relatorias == null
+    ? p("Não encontramos, nos dados do Senado, quem relatou as propostas deste período.")
+    : p(`Recebeu para relatar ${fmtInt(m.relatorias)} ${m.relatorias === 1 ? "proposta" : "propostas"} em comissões e no Plenário (o comum: ${fmtInt(comum.relatorias)}). O relator analisa a proposta de outra pessoa e escreve o texto que vai a voto.`);
+  const trabalho = meta.cobertura?.projetos === "nao_publicado" ? blocoPergunta("Pelo que trabalha?", SEM_DADO_OFICIAL, p("Neste período, os projetos de cada senador não aparecem na base do Senado."),
+    relatou, fonte()) : blocoPergunta("Pelo que trabalha?",
     `${fmtInt(m.projetos)} ${m.projetos === 1 ? "projeto" : "projetos"} de lei.`,
     p(`É o que assinou, sozinho ou com colegas (o comum: ${fmtInt(comum.projetos)}). Também assinou ${fmtInt(m.pecs)} ${m.pecs === 1 ? "proposta" : "propostas"} de mudança na Constituição (o comum: ${fmtInt(comum.pecs)}), que precisam da assinatura de 27 senadores para começar.`),
-    p(m.leis ? `${fmtInt(m.leis)} ${m.leis === 1 ? "virou" : "viraram"} lei, ${m.leis_principal ? `${fmtInt(m.leis_principal)} como primeiro autor` : "nenhuma como primeiro autor"}.` : "Nenhuma das propostas virou lei até agora."),
+    p(m.leis ? `${fmtInt(m.leis)} ${m.leis === 1 ? "virou" : "viraram"} lei, ${m.leis_principal ? `${fmtInt(m.leis_principal)} como primeiro autor` : "nenhuma como primeiro autor"}.` : `Nenhuma das propostas virou lei${encerrado ? "" : " até agora"}.`),
     leis.length > 0 && h("ul", null, leis.map((x) => h("li", null, linkMateria(x), `: ${tituloSimples(x.ementa, 110).titulo}`))),
-    p(`Recebeu para relatar ${fmtInt(m.relatorias)} ${m.relatorias === 1 ? "proposta" : "propostas"} em comissões e no Plenário (o comum: ${fmtInt(comum.relatorias)}). O relator analisa a proposta de outra pessoa e escreve o texto que vai a voto.`));
+    relatou, fonte());
 
   const total = s.gastos.reduce((soma, [, x]) => soma + x, 0);
   const cobGastos = meta.cobertura?.gastos || (meta.cota_ate ? "completo" : "nao_publicado");
@@ -99,7 +105,7 @@ function perguntas(s, meta, verGastos, encerrado, comPerfil, { eleicoes, ligacoe
       cobGastos === "parcial"
         ? p("O Senado só publica os gastos da cota a partir de 2008. Sem todos os anos do mandato, não calculamos a média mensal.")
         : p("A cota paga despesas do mandato, como passagens, escritório e divulgação. O limite muda de um estado para outro. Salário e equipe não entram nessa conta."),
-      total > 0 && h("button", { type: "button", class: "btn-outline btn-sm", onclick: verGastos }, "Ver em que gastou"));
+      total > 0 && h("button", { type: "button", class: "btn-outline btn-sm", onclick: verGastos }, "Ver em que gastou"), fonte());
 
   const contato = !encerrado && s.no_cargo && blocoContato({ telefone: s.telefone, email: s.email, fonte: "Fonte: Senado Federal." });
   return h("div", { class: "perguntas" }, aparece, lado, trabalho, gasto, eleicoes, ligacoes, blocoSuplentes(s, comPerfil, encerrado), contato);
@@ -260,7 +266,7 @@ export async function paginaSenador(id) {
           h("p", { class: "perfil-partido" }, `Senado Federal, ${partidoDe(s)}, ${s.uf}`),
           h("p", { class: "quiz-meta", style: "margin:0.35rem 0 0;" },
             s.suplente ? `Vaga de ${s.suplente_de}, mandato de ${anos}.` : `Mandato de ${anos}.`))),
-      numerosDe({ ...s, cargo: "senador" }, "numeros-topo", { comum: meta.comum }),
+      numerosDe({ ...s, m: { ...s.m, votou: s.votacoes.votou }, cargo: "senador" }, "numeros-topo", { comum: meta.comum }),
       avisoSituacao({ ...s, cargo: "senador", noCargo: s.no_cargo }, { encerrado, comPerfil }),
       h("div", { class: "perfil-acoes" },
         h("a", { class: "btn-dark btn-sm", href: `#/comparar?cargo=senador&a=${id}` }, "Comparar com outro"),
@@ -268,6 +274,6 @@ export async function paginaSenador(id) {
         h("a", { class: "btn-outline btn-sm", href: s.pagina, target: "_blank", rel: "noopener" }, "Página no Senado"))),
     outros.length > 0 && h("p", { class: "quiz-meta" }, "Outro mandato: ", outros.map((o, i) => [i > 0 && ", ", h("a", { class: "link", href: o.href }, o.periodo)]), ". ",
       h("a", { class: "link", href: compararMandatos("senador", id, nesta, outros[0].n) }, "Comparar os dois mandatos")),
-    h("p", { class: "notice-banner", role: "note" }, `Os números contam desde fevereiro de ${2023 + 4 * (meta.legislatura - 57)}, ${fmtInt(s.dias)} dias no cargo.`),
+    h("p", { class: "notice-banner", role: "note" }, `Os números contam desde fevereiro de ${2023 + 4 * (meta.legislatura - 57)}${s.dias ? `, ${fmtInt(s.dias)} dias no cargo` : ". O Senado não publica as datas de entrada e saída desta pessoa"}.`),
     barra, painel);
 }

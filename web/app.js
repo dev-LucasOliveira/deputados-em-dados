@@ -875,7 +875,7 @@ async function paginaHome() {
       "div",
       { class: "stats-strip" },
       ...[
-        [fmtInt(noCargo.length), `${nomesCargos} ${encerrado ? "no fim do mandato" : "no cargo"}`],
+        [fmtInt(noCargo.length), `${nomesCargos} ${semHistorico() ? "que passaram pelo cargo" : encerrado ? "no fim do mandato" : "no cargo"}`],
         [fmtInt(totalVotacoes), `votações ${nomesCasas} desde ${anoInicio()}`],
         ...(anteriores.length ? [[fmtInt(anteriores.length + 1), `mandatos ${nomesCasas}, de ${periodoDe(Math.min(...anteriores)).slice(0, 4)} até hoje`]] : []),
         ["100%", "dados de fontes oficiais"],
@@ -887,8 +887,11 @@ async function paginaHome() {
   const cargosRank = cargos.filter((c) => CARGOS[c].rankings);
   const pessoasDoRank = Object.fromEntries(cargosRank.map((c) => [c, politicos.filter((p) => p.cargo === c && p.dias >= minDias(365))]));
   const rankingsDe = Object.fromEntries(cargosRank.map((c) => [c, CARGOS[c].rankings(pessoasDoRank[c])]));
+  // Ranking que a fonte não permite em nenhum cargo deste mandato sai do menu.
+  const temNoRank = (k) => cargosRank.some((c) => rankingsDe[c][k] && pessoasDoRank[c].some((p) => p.m[rankingsDe[c][k].chave] != null));
   let rankCargo = cargosRank.includes(cargoPadrao()) ? cargoPadrao() : cargosRank[0];
-  let rankAtivo = Object.keys(rankingsDe[rankCargo])[0];
+  const rankTemDado = (k) => pessoasDoRank[rankCargo].some((p) => p.m[rankingsDe[rankCargo][k].chave] != null);
+  let rankAtivo = Object.keys(rankingsDe[rankCargo]).find(rankTemDado) || Object.keys(rankingsDe[rankCargo])[0];
   const tituloRank = h("h3", { class: "rank-panel-title" });
   const subRank = h("p", { class: "rank-panel-sub" });
   const listaRank = h("div", { class: "rank-listas" });
@@ -950,7 +953,7 @@ async function paginaHome() {
   const trocaRank = h("div", { class: "pt-filtros rank-cargos", role: "group", "aria-label": "Cargo" }, cargosRank.map((c) =>
     h("button", { type: "button", class: "pt-chip", "data-cargo": c, onclick: () => { rankCargo = c; renderRanking(); } }, CARGOS[c].titulo)));
 
-  for (const [k, cfg] of Object.entries(rankingsDe[rankCargo])) {
+  for (const [k, cfg] of Object.entries(rankingsDe[rankCargo]).filter(([k]) => temNoRank(k))) {
     menuRank.append(
       h(
         "button",
@@ -1164,7 +1167,7 @@ async function paginaHome() {
       "div",
       { class: "uf-texto" },
       h("h2", { class: "titulo-lg" }, encerrado ? "Quem representou o seu estado?" : "Quem representa o seu estado?"),
-      h("p", { class: "lead-copy" }, `Toque no estado para ver ${juntarLista([...(outrosCargos.includes("governador") ? ["o governador"] : []), ...cargos.map((c) => `os ${CARGOS[c].varios}`)])} dele. O número é de quantos ${nomesCargos} ${encerrado ? "estavam no cargo no fim do mandato" : "estão no cargo"}.`),
+      h("p", { class: "lead-copy" }, `Toque no estado para ver ${juntarLista([...(outrosCargos.includes("governador") ? ["o governador"] : []), ...cargos.map((c) => `os ${CARGOS[c].varios}`)])} dele. O número é de quantos ${nomesCargos} ${semHistorico() ? "passaram pelo cargo no período" : encerrado ? "estavam no cargo no fim do mandato" : "estão no cargo"}.`),
       leituraUF
     ),
     h(
@@ -3280,7 +3283,7 @@ async function paginaMetodologia() {
       h(
         "p",
         {},
-        `Tudo aqui é coletado automaticamente de fontes oficiais: ${atual ? "a Câmara dos Deputados (votos, presença, propostas e gastos), o Senado Federal (senadores), o Portal da Transparência (emendas) e o Tribunal Superior Eleitoral (eleição e bens)" : "os dados abertos da Câmara dos Deputados"}. Os números cobrem o mandato ${periodo()}, que começou em fevereiro de ${anoInicio()}. A Câmara chama esse período de quatro anos de ${legislatura()}ª Legislatura.`
+        `Tudo aqui é coletado automaticamente de fontes oficiais: ${atual ? "a Câmara dos Deputados (votos, presença, propostas e gastos), o Senado Federal (senadores), o Portal da Transparência (emendas) e o Tribunal Superior Eleitoral (eleição e bens)" : "a Câmara dos Deputados, o Senado Federal e o Tribunal Superior Eleitoral (eleições)"}. Os números cobrem o mandato ${periodo()}, que começou em fevereiro de ${anoInicio()}. A Câmara chama esse período de quatro anos de ${legislatura()}ª Legislatura.`
       ),
       titulo("Por que não damos nota"),
       h(
@@ -3309,7 +3312,7 @@ async function paginaMetodologia() {
         "ul",
         {},
         h("li", {}, "Só entram votações em que o voto de cada um fica registrado (as “nominais”). Muita coisa é aprovada sem esse registro, por acordo, e não aparece aqui."),
-        h("li", {}, "Períodos de licença registrados no histórico da Câmara são descontados. Ausência pontual, justificada ou não (atestado, missão oficial), continua contando nas porcentagens de presença e de participação em votações."),
+        semHistorico() ? h("li", {}, "A Câmara não publica quando cada deputado deste mandato entrou, saiu ou tirou licença. Sem isso não calculamos porcentagens de presença nem de participação, e a lista inclui os suplentes que passaram pelo cargo.") : h("li", {}, "Períodos de licença registrados no histórico da Câmara são descontados. Ausência pontual, justificada ou não (atestado, missão oficial), continua contando nas porcentagens de presença e de participação em votações."),
         ...(presenca?.legislatura === legislatura() ? [
           h("li", {}, "No perfil, os dias de presença, falta justificada e falta sem justificativa no Plenário vêm da página de cada deputado no site da Câmara, que decide quais justificativas aceita. Lá a conta é por dia, não por sessão, e por ano completo de calendário: os números podem diferir um pouco da porcentagem de presença, e o primeiro ano pode incluir dias de janeiro, ainda do mandato anterior."),
         ] : [
@@ -3360,7 +3363,17 @@ async function paginaMetodologia() {
       ] : []),
       titulo("Presidente, governadores, deputados estaduais, prefeitos e vereadores"),
       h("p", {}, "Destes cargos o site mostra a eleição e os bens declarados, dos arquivos abertos do Tribunal Superior Eleitoral. Cada lista tem quem venceu a eleição, e não quem está no cargo hoje: o TSE não informa quem saiu depois. Votos, gastos e projetos dessas pessoas ficam em sites separados de cada estado e cidade, e ainda não entram."),
-      h("p", {}, "Dos prefeitos, entram só os das capitais. A mesma pessoa em cargos diferentes é ligada pelo cadastro da Justiça Eleitoral, nunca só pelo nome.")
+      h("p", {}, "A mesma pessoa em cargos diferentes é ligada pelo cadastro da Justiça Eleitoral, nunca só pelo nome."),
+      titulo("Dados antigos: o que encontramos e o que falta"),
+      h("ul", {},
+        h("li", {}, h("strong", {}, "Votações da Câmara antes de 2003: "), "os dados abertos quase não têm. Buscamos no serviço antigo de votações, também da Câmara (camara.leg.br/SitCamaraWS), que guarda o voto de cada deputado desde 1991. Ele quase nunca diz se a proposta passou nem o que o governo pediu: mostramos o placar e deixamos o resto sem resposta. Podem existir votações que a Câmara não publicou."),
+        h("li", {}, h("strong", {}, "Presença e datas na Câmara antes de 2003: "), "não encontramos publicação confiável de quem entrou, saiu ou faltou."),
+        h("li", {}, h("strong", {}, "Senado nos anos 1990: "), "há votações e projetos, mas quase sem registro de faltas, de relatores e, para alguns senadores, do partido e das datas."),
+        h("li", {}, h("strong", {}, "Gastos com a cota: "), "a Câmara e o Senado só publicam a partir de 2008."),
+        h("li", {}, h("strong", {}, "Eleições: "), "o Tribunal Superior Eleitoral publica os eleitos desde 1994. Os arquivos de 1990 e 1992 não estão disponíveis."),
+        h("li", {}, h("strong", {}, "Bens declarados: "), "só existem publicados de 2006 em diante. Antes disso não encontramos fonte pública e confiável."),
+        h("li", {}, h("strong", {}, "Vices: "), "vêm do Tribunal Superior Eleitoral. A exceção é a eleição presidencial de 1994, em que o tribunal lista dois nomes: usamos a biografia oficial da Presidência da República, que confirma Marco Maciel."),
+        h("li", {}, h("strong", {}, "Fotos: "), "vêm da Câmara, do Senado e, de 2006 em diante, do Tribunal Superior Eleitoral. Para eleições mais antigas, usamos a foto de uma eleição posterior da mesma pessoa ou da Wikimedia Commons, e o perfil diz qual."))
     )
   );
 }

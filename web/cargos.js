@@ -26,7 +26,10 @@ export function getJSON(url, n) {
         if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
         return r.json();
       }).then((dado) => {
-        for (const d of Array.isArray(dado) ? dado : [dado]) if (typeof d?.nome === "string") d.nome = nomeLegivel(d.nome);
+        for (const d of Array.isArray(dado) ? dado : [dado]) {
+          if (typeof d?.nome === "string") d.nome = nomeLegivel(d.nome);
+          if (typeof d?.siglaPartido === "string") d.siglaPartido = d.siglaPartido.replace(/\*+$/, ""); // "PP**": a Câmara marca siglas usadas por mais de um partido
+        }
         return dado;
       })
     );
@@ -107,13 +110,14 @@ export const CARGOS = {
     temAfinidade: false,
     temConhecidos: false,
     explica: "Cada estado tem três, com mandato de oito anos. Votam as leis do país e aprovam nomes para cargos como o de ministro do Supremo. Se um deles sai ou tira licença longa, o suplente assume.",
-    numeros: (m, c = {}) => [["Votações em que votou", fmtPct0(m.votou_pct), c.votou_pct != null && fmtPct0(c.votou_pct)], ["Votou com o governo", fmtPct0(m.governo_pct), c.governo_pct != null && fmtPct0(c.governo_pct)], ["Projetos de lei assinados", fmtInt(m.projetos), c.projetos > 0 && fmtInt(c.projetos)]],
+    numeros: (m, c = {}) => [m.votou_pct == null && m.votou ? ["Votações em que votou", fmtInt(m.votou)] : ["Votações em que votou", fmtPct0(m.votou_pct), c.votou_pct != null && fmtPct0(c.votou_pct)], ["Votou com o governo", fmtPct0(m.governo_pct), c.governo_pct != null && fmtPct0(c.governo_pct)], ["Projetos de lei assinados", fmtInt(m.projetos), c.projetos > 0 && fmtInt(c.projetos)]],
     ordens: () => [["votou_pct", "Votações em que votou"], ["governo_pct", "Votou como o governo pediu"], ["projetos", "Projetos de lei que assinou"], ["leis_principal", "Leis em que é o primeiro autor"], ["cota_mensal", "Gasto médio por mês com a cota"]],
     async lerLista(n) {
       try {
         const [lista, senado, camara] = await Promise.all(["senado/senadores", "senado/meta", "meta"].map((arq) => getJSON(`data/${arq}.json`, n)));
         if (senado.legislatura !== camara.legislatura) return [];
-        return lista.map((s) => ({ ...comFotoSenado(s), cargo: "senador", noCargo: s.no_cargo, dias: s.dias }));
+        return lista.map((s) => ({ ...comFotoSenado(s), cargo: "senador", noCargo: s.no_cargo,
+          dias: s.dias || (s.no_cargo ? 1461 : 0), semDatas: !s.dias })); // chegou ao fim, mas o Senado não publica as datas
       } catch {
         return [];
       }
@@ -148,7 +152,7 @@ export const CARGOS = {
       const diasDe = (p) => p.dias ?? p.m.dias;
       return MEDIDAS_SENADO.map((m) => {
         if (!(periodosDiferentes && m.total)) return [m.rot, m.fmt, m.pct, lados.map((l) => l.d.m[m.k]), lados.map((l) => l.comum[m.k])];
-        const porAno = (p) => (diasDe(p) ? (p.m[m.k] * 365) / diasDe(p) : null);
+        const porAno = (p) => (diasDe(p) && p.m[m.k] != null ? (p.m[m.k] * 365) / diasDe(p) : null);
         return [`${m.rot}, por ano`, fmtDec, false, lados.map((l) => porAno(l.p)), lados.map((l) => comumDe(l.lista, porAno))];
       });
     },
@@ -196,12 +200,12 @@ export const CARGOS = {
     temAfinidade: true,
     temConhecidos: true,
     explica: "Votam as leis do país e o orçamento, com mandato de quatro anos. Cada estado tem de 8 a 70, conforme a população.",
-    numeros: (m, c = {}) => [["Votações em que votou", fmtPct0(m.participacao_votos), c.participacao_votos != null && fmtPct0(c.participacao_votos)], ["Votou com o governo", fmtPct0(m.alinhamento_governo), c.alinhamento_governo != null && fmtPct0(c.alinhamento_governo)], ["Projetos assinados", fmtInt(m.projetos_peso), c.projetos_peso != null && fmtInt(c.projetos_peso)]],
+    numeros: (m, c = {}) => [m.participacao_votos == null && m.votos ? ["Votações em que votou", fmtInt(m.votos)] : ["Votações em que votou", fmtPct0(m.participacao_votos), c.participacao_votos != null && fmtPct0(c.participacao_votos)], ["Votou com o governo", fmtPct0(m.alinhamento_governo), c.alinhamento_governo != null && fmtPct0(c.alinhamento_governo)], ["Projetos assinados", fmtInt(m.projetos_peso), c.projetos_peso != null && fmtInt(c.projetos_peso)]],
     ordens: (camara) => camara.metricas.map((m) => [m.k, m.rot]),
     async lerLista(n) {
       const lista = await getJSON("data/deputados.json", n);
       const ultimoDia = lista.reduce((max, d) => (d.m.fim > max ? d.m.fim : max), "");
-      return lista.map((d) => ({ ...d, cargo: "deputado", noCargo: !ultimoDia || d.m.fim === ultimoDia, dias: d.m.dias }));
+      return lista.map((d) => ({ ...d, cargo: "deputado", noCargo: !ultimoDia || d.m.fim === ultimoDia, dias: d.m.dias, semDatas: !d.m.inicio }));
     },
     lerPerfil: (id, n) => getJSON(`data/deputados/${id}.json`, n),
     lerComum: (n) => getJSON("data/medianas.json", n),

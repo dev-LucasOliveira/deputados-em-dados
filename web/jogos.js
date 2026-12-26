@@ -12,6 +12,8 @@ import { baseCamara, fmtData, fmtInt, NOME_UF } from "./app.js";
 export const sortear = (lista) => lista[Math.floor(Math.random() * lista.length)];
 export const embaralhar = (lista) => lista.map((x) => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
 
+const SEM_SIGLA = ["Sem partido", "Partido não informado"];
+
 // ---------- Mesas ----------
 async function montarMesa(cargo, n, { emTela, atual, minDias, ativos }) {
   const info = CARGOS[cargo];
@@ -85,8 +87,8 @@ const comPlacar = (v) => `O placar foi de ${fmtInt(v.placar[0])} votos Sim e ${f
 const FORMATOS = {
   partido(mesa, elenco) {
     const p = sortear(elenco);
-    const op = embaralhar([p.siglaPartido, ...embaralhar([...new Set(mesa.lista.map((x) => x.siglaPartido))].filter((s) => s !== p.siglaPartido && s !== "Sem partido")).slice(0, 3)]);
-    if (op.length < 4 || p.siglaPartido === "Sem partido") return null;
+    const op = embaralhar([p.siglaPartido, ...embaralhar([...new Set(mesa.lista.map((x) => x.siglaPartido))].filter((s) => s !== p.siglaPartido && !SEM_SIGLA.includes(s))).slice(0, 3)]);
+    if (op.length < 4 || SEM_SIGLA.includes(p.siglaPartido)) return null;
     return { cat: "Partido", p: `Qual ${mesa.passado ? "era" : "é"} o partido de ${p.nome} (${p.siglaUf})?`, op, c: op.indexOf(p.siglaPartido), dep: p,
       exp: `Nos registros de ${mesa.lugar}, ${p.nome} aparece no ${p.siglaPartido}.` };
   },
