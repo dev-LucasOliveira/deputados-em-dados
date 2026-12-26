@@ -8,21 +8,39 @@ com as fotos de quem venceu. Grava web/data/eleitos/fotos/{ano}/{número}.webp (
 Quem não tem foto no TSE (ele só publica de 2006 em diante) ganha uma de outra fonte, sempre dita na tela: a coluna
 `foto_de` aponta a foto oficial da mesma pessoa em outra eleição, na Câmara ou no Senado; sem nenhuma, vale a do
 Wikimedia Commons (coluna `wiki`), guardada em commons/ com autor e licença em commons.json.
+Até 2016, e em parte de 2018, o TSE publicou as fotos em preto e branco: `foto` vale 2 e, se houver uma colorida da mesma
+pessoa, ela é apontada do mesmo jeito. Para senadores, a troca fica em senado/fotos.json, com a origem.
 Precisa do Pillow, para reduzir o arquivo. Sem lista nova, sai sem baixar nada. Foto que faltar não para nada: a tela mostra as iniciais.
 """
-import html, io, json, re, sys, time, urllib.parse, urllib.request, zipfile
+import html, io, json, re, shutil, sys, time, urllib.parse, urllib.request, zipfile
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
+from functools import cache
 
 from PIL import Image
 
-from eleitos import CAPITAIS, OUT, chave, gravar
+from eleitos import CAPITAIS, OUT, chave, gravar, na_wikipedia, nascido, wikidata
 from tse import norm
 
 URL = "https://cdn.tse.jus.br/estatistica/sead/eleicoes/eleicoes{0}/fotos/foto_cand{0}_{1}_div.zip"
 CARGOS = ("presidente", "governador", "estadual", "prefeito", "vereador")
 FOTOS_DESDE = 2006  # antes, o TSE não publica fotos
 PEQUENAS = ("prefeito", "vereador")  # nas listas a foto deles é pequena: arquivo menor
+ANOS_PERTO = 8  # uma foto colorida de mais longe que isso não substitui a daquela eleição
+
+# Retratos oficiais no Wikimedia Commons, para a foto do presidente ser da época dele. Os outros vêm da Wikidata.
+_FHC, _LULA = "Fernando Henrique Cardoso (1999).jpg", "Lula - foto oficial - 05 jan 2007 (3x4).jpg"
+_DILMA = "Dilma Rousseff - foto oficial 2011-01-09 (cropped).jpg"
+RETRATOS = {"presidente-1994": _FHC, "presidente-1998": _FHC, "Q230578": _FHC, "presidente-2002": _LULA, "presidente-2006": _LULA,
+            "presidente-2010": _DILMA, "presidente-2014": _DILMA, "presidente-2018": "Jair Bolsonaro 2019 Portrait (3x4 cropped).jpg"}
+
+
+def tem_cor(arquivo):
+    """Falso em foto preto e branco: a diferença média entre o canal mais forte e o mais fraco é quase zero."""
+    with Image.open(arquivo) as foto:
+        _, cor, luz = foto.convert("RGB").resize((40, 56)).convert("HSV").split()
+    pontos = list(zip(cor.getdata(), luz.getdata()))
+    return sum(c * v / 255 for c, v in pontos) / len(pontos) >= 4
 
 
 def numero_da_foto(nome):
@@ -95,37 +113,107 @@ def do_estado(tarefa):
     return ano, feitas
 
 
-def do_senado():
-    """Senadores de todos os mandatos: o Senado manda cada foto com até 300 KB, e a tela demorava a abrir."""
-    pasta = OUT.parent / "senado" / "fotos"
+def abrir(url):
+    with urllib.request.urlopen(url, timeout=60) as r:
+        return r.read()
+
+
+def salvar(dado, destino, tamanho):
+    foto = Image.open(io.BytesIO(dado)).convert("RGB")
+    foto.thumbnail(tamanho)
+    foto.save(destino, "WEBP", quality=82)
+
+
+FOTO_DA_CAMARA = "https://www.camara.leg.br/internet/deputado/bandep/{}.jpg"
+
+
+@cache
+def camara_em_cor(i):
+    try:
+        return tem_cor(io.BytesIO(abrir(FOTO_DA_CAMARA.format(i))))
+    except Exception:
+        return False
+
+
+def do_senado(em_cor):
+    """Senadores de todos os mandatos: o Senado manda cada foto com até 300 KB, e a tela demorava a abrir.
+    Quem ele não tem, ou só tem em preto e branco, ganha a de outra fonte, no mesmo arquivo. A origem vai para
+    senado/fotos.json: {id: ["tse", ano], ["camara"], ["commons", código], ["pb"] (só há a em preto e branco) ou null (sem foto)}."""
+    pasta, registro = OUT.parent / "senado" / "fotos", OUT.parent / "senado" / "fotos.json"
     pasta.mkdir(parents=True, exist_ok=True)
-    ids = {s["id"] for f in OUT.parent.glob("**/senado/senadores.json") for s in json.loads(f.read_text())}
+    origem = json.loads(registro.read_text()) if registro.exists() else {}
+    ids = sorted({str(s["id"]) for f in OUT.parent.glob("**/senado/senadores.json") for s in json.loads(f.read_text())})
 
     def baixar(i):
-        if (pasta / f"{i}.webp").exists():
-            return
+        """Verdadeiro quando a foto em uso é a do Senado."""
+        if (pasta / f"{i}.webp").exists() and i not in origem:
+            return True
         try:
-            with urllib.request.urlopen(f"https://legis.senado.leg.br/senadores/fotos-oficiais/{i}", timeout=60) as r:
-                foto = Image.open(io.BytesIO(r.read())).convert("RGB")
-            foto.thumbnail((480, 640))
-            foto.save(pasta / f"{i}.webp", "WEBP", quality=82)
+            salvar(abrir(f"https://legis.senado.leg.br/senadores/fotos-oficiais/{i}"), pasta / f"{i}.webp", (480, 640))
+            return True
         except Exception as e:
             print(f"foto do senador {i}: {type(e).__name__}", flush=True)
+            return origem.get(i) == ["pb"] and (pasta / f"{i}.webp").exists()
 
     with ThreadPoolExecutor(4) as ex:
-        list(ex.map(baixar, ids))
+        do_proprio = dict(zip(ids, ex.map(baixar, ids)))
+    faltam = {i: "pb" if ok else None for i, ok in do_proprio.items() if not ok or not tem_cor(pasta / f"{i}.webp")}
+    ligacoes = json.loads((OUT / "ligacoes.json").read_text())
+    novas, sem = {}, []
+    for i in faltam:
+        no_tse = [x for x in ligacoes.get(f"senador/{i}", []) if isinstance(x[0], int) and str(chave(x[0], x[2], x[3])) in em_cor[x[0]]]
+        na_camara = next((x[1] for x in ligacoes.get(f"senador/{i}", []) if x[0] == "deputado" and camara_em_cor(x[1])), None)
+        if no_tse:
+            ano, _, uf, num = min(no_tse, key=lambda x: x[0])[:4]  # a mais antiga: quase todos os que faltam são dos anos 1990
+            shutil.copyfile(OUT / "fotos" / str(ano) / f"{chave(ano, uf, num)}.webp", pasta / f"{i}.webp")
+            novas[i] = ["tse", ano]
+            continue
+        try:
+            if na_camara:
+                salvar(abrir(FOTO_DA_CAMARA.format(na_camara)), pasta / f"{i}.webp", (480, 640))
+                novas[i] = ["camara"]
+                continue
+        except Exception as e:
+            print(f"foto do senador {i} na Câmara: {type(e).__name__}", flush=True)
+        sem.append(i)
+
+    wiki, codigos = wikidata() if sem else {}, {}
+    arquivos = {q: img for gente in wiki.values() for q, _, img in gente} | RETRATOS
+    for i in sem:
+        try:
+            p = json.loads(abrir(urllib.request.Request(f"https://legis.senado.leg.br/dadosabertos/senador/{i}.json", headers={"Accept": "application/json"})))["DetalheParlamentar"]["Parlamentar"]
+            quem = p["IdentificacaoParlamentar"]
+            codigos[i] = na_wikipedia({"NM_CANDIDATO": quem["NomeCompletoParlamentar"], "NM_URNA_CANDIDATO": quem["NomeParlamentar"], "cargo": "SENADOR",
+                                       "DT_NASCIMENTO": nascido(p["DadosBasicosParlamentar"].get("DataNascimento"))}, wiki)
+        except Exception as e:
+            print(f"sem os dados pessoais do senador {i}: {type(e).__name__}", flush=True)
+    livres = do_commons({q: arquivos[q] for q in codigos.values() if q})
+    for i in sem:
+        q = codigos.get(i)
+        do_commons_em_cor = q in livres and (faltam[i] is None or tem_cor(OUT / "commons" / f"{q}.webp"))
+        if do_commons_em_cor:
+            shutil.copyfile(OUT / "commons" / f"{q}.webp", pasta / f"{i}.webp")
+            novas[i] = ["commons", q]
+        elif not wiki and origem.get(i, ["pb"])[0] == "commons" and (pasta / f"{i}.webp").exists():
+            novas[i] = origem[i]  # a Wikidata não respondeu: fica a que já tínhamos
+        else:
+            novas[i] = ["pb"] if faltam[i] else None
+    gravar(registro, novas)
+    print(f"senadores: {len(ids)}, {len(faltam)} sem foto colorida no Senado, {sum(v is None for v in novas.values())} seguem sem foto", flush=True)
 
 
-def de_outra_fonte(ano, ligadas, com_foto, senado):
-    """A foto oficial da mesma pessoa em outro lugar: [ano, uf, número] no TSE, ou ["camara" ou "senado", número]."""
-    no_tse = [x for x in ligadas or [] if isinstance(x[0], int) and str(chave(x[0], x[2], x[3])) in com_foto[x[0]]]
+def de_outra_fonte(ano, ligadas, com_foto, senado, em_cor=False):
+    """A foto oficial da mesma pessoa em outro lugar: [ano, uf, número] no TSE, ou ["camara" ou "senado", número].
+    `em_cor`: só serve colorida, e do TSE só de até ANOS_PERTO anos de distância."""
+    no_tse = [x for x in ligadas or [] if isinstance(x[0], int) and str(chave(x[0], x[2], x[3])) in com_foto[x[0]]
+              and (not em_cor or abs(x[0] - ano) <= ANOS_PERTO)]
     if no_tse:
         perto = min(no_tse, key=lambda x: abs(x[0] - ano))
         return [perto[0], perto[2], perto[3]]
     for x in ligadas or []:
         if x[0] == "senador" and str(x[1]) in senado:
             return ["senado", x[1]]
-    return next((["camara", x[1]] for x in ligadas or [] if x[0] == "deputado"), None)
+    return next((["camara", x[1]] for x in ligadas or [] if x[0] == "deputado" and (not em_cor or camara_em_cor(x[1]))), None)
 
 
 MINUTOS_COMMONS = 25  # o Commons é lento: cada coleta traz uma parte e guarda, em vez de estourar o tempo e perder tudo
@@ -135,10 +223,12 @@ def do_commons(arquivos):
     """Baixa as fotos {código: arquivo} e guarda {código: [autor, licença, página]}: a licença pede o crédito."""
     pasta, creditos = OUT / "commons", OUT / "commons.json"
     feitos = json.loads(creditos.read_text()) if creditos.exists() else {}
-    faltam = [(q, a) for q, a in arquivos.items() if q not in feitos or not (pasta / f"{q}.webp").exists()]
+    limpo = lambda nome: urllib.parse.unquote(nome).split("File:")[-1].replace("_", " ")
+    # Também baixa de novo quem passou a usar outro arquivo.
+    faltam = [(q, a) for q, a in arquivos.items() if q not in feitos or not (pasta / f"{q}.webp").exists() or limpo(feitos[q][2]) != limpo(a)]
     pasta.mkdir(parents=True, exist_ok=True)
 
-    def abrir(url):
+    def insistir(url):
         for tentativa in range(5):
             try:
                 with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "dados-politicos/1.0 (dados abertos)"}), timeout=60) as r:
@@ -155,7 +245,7 @@ def do_commons(arquivos):
             break
         lote = faltam[i:i + 40]
         try:
-            r = json.loads(abrir("https://commons.wikimedia.org/w/api.php?" + urllib.parse.urlencode({
+            r = json.loads(insistir("https://commons.wikimedia.org/w/api.php?" + urllib.parse.urlencode({
                 "action": "query", "format": "json", "formatversion": 2, "prop": "imageinfo", "iiprop": "url|extmetadata", "iiurlwidth": 500,
                 "iiextmetadatafilter": "Artist|LicenseShortName", "titles": "|".join(f"File:{a}" for _, a in lote)})))["query"]
         except Exception as e:
@@ -172,7 +262,7 @@ def do_commons(arquivos):
             if not licenca:  # sem licença declarada, não usamos
                 continue
             try:
-                foto = Image.open(io.BytesIO(abrir(info["thumburl"]))).convert("RGB")
+                foto = Image.open(io.BytesIO(insistir(info["thumburl"]))).convert("RGB")
                 foto.thumbnail((400, 560))
                 foto.save(pasta / f"{q}.webp", "WEBP", quality=82)
                 feitos[q] = [texto(info["extmetadata"], "Artist")[:120] or "autor não informado", licenca, info["descriptionurl"]]
@@ -185,7 +275,6 @@ def do_commons(arquivos):
 
 
 def main():
-    do_senado()
     so = set(sys.argv[1:])  # `fotos.py governador presidente` limita os cargos
     listas, pedidos = [], defaultdict(dict)
     com_foto = defaultdict(set)
@@ -209,21 +298,36 @@ def main():
     with ThreadPoolExecutor(12) as ex:
         for ano, feitas in ex.map(do_estado, pedidos.items()):
             com_foto[ano] |= feitas
-    senado = {f.stem for f in (OUT.parent / "senado" / "fotos").glob("*.webp")}
-    sem_oficial = {}  # código: 0 para presidente e governador, que vêm primeiro
+    with ThreadPoolExecutor() as ex:
+        em_cor = {ano: {n for n, cor in zip(nomes, ex.map(lambda n: tem_cor(OUT / "fotos" / str(ano) / f"{n}.webp"), nomes)) if cor}
+                  for ano, nomes in com_foto.items()}
+    em_cor = defaultdict(set, em_cor)
+    do_senado(em_cor)
+    trocadas = json.loads((OUT.parent / "senado" / "fotos.json").read_text())
+    senado = {f.stem for f in (OUT.parent / "senado" / "fotos").glob("*.webp")} - {i for i, o in trocadas.items() if o != ["pb"]}
+    senado_em_cor = senado - set(trocadas)
+    pedidas = {}  # código: 0 para presidente e governador, que vêm primeiro
     for arq, ano, dado, col in listas:
+        cargo = arq.stem.split("-")[0]
         dado["campos"] += ["foto", "foto_de"]
         for x in dado["linhas"]:
-            tem = str(chave(ano, x[col["uf"]], x[col["id"]])) in com_foto[ano]
-            outra = None if tem else de_outra_fonte(ano, x[col["tambem"]], com_foto, senado)
-            x += [int(tem), outra]
-            if not tem and not outra and x[col["wiki"]]:
-                sem_oficial[x[col["wiki"]]] = min(sem_oficial.get(x[col["wiki"]], 1), int(arq.stem.split("-")[0] not in ("presidente", "governador")))
-    arquivos = json.loads((OUT / "wikidata.json").read_text()) if listas else {}
-    livres = do_commons({q: arquivos[q] for q in sorted(sem_oficial, key=lambda q: (sem_oficial[q], q)) if q in arquivos}) if sem_oficial else set()
+            num = str(chave(ano, x[col["uf"]], x[col["id"]]))
+            tem = 1 if num in em_cor[ano] else 2 if num in com_foto[ano] else 0
+            retrato = tem != 1 and f"{cargo}-{ano}" in RETRATOS
+            outra = None if tem == 1 or retrato else de_outra_fonte(ano, x[col["tambem"]], em_cor if tem else com_foto, senado_em_cor if tem else senado, em_cor=bool(tem))
+            if retrato:
+                x[col["wiki"]] = f"{cargo}-{ano}"
+            elif tem == 1 or outra or tem and cargo != "governador":  # foto de outra época só troca a em preto e branco de quem é mais procurado
+                x[col["wiki"]] = None
+            x += [tem, outra]
+            if x[col["wiki"]]:
+                pedidas[x[col["wiki"]]] = min(pedidas.get(x[col["wiki"]], 1), int(cargo not in ("presidente", "governador")))
+    arquivos = json.loads((OUT / "wikidata.json").read_text()) | RETRATOS if listas else {}
+    livres = do_commons({q: arquivos[q] for q in sorted(pedidas, key=lambda q: (pedidas[q], q)) if q in arquivos}) if pedidas else set()
     for arq, ano, dado, col in listas:
         for x in dado["linhas"]:  # só fica o código de quem usa a foto de lá
-            if x[col["wiki"]] not in livres or x[-2] or x[-1]:
+            q = x[col["wiki"]]
+            if q and (q not in livres or x[-2] and not tem_cor(OUT / "commons" / f"{q}.webp")):
                 x[col["wiki"]] = None
         gravar(arq, dado)
 

@@ -4,7 +4,7 @@ import { marcarNoEndereco, noEndereco } from "./rotas.js";
 import { h } from "./pautas.js";
 import { CARGOS } from "./cargos.js";
 import { compararMandatos, enderecoDe, legislaturas, mandatoAcabou, outrosMandatos, periodoDe } from "./legislatura.js";
-import { blocoEleicoesSenador, blocoLigacoes } from "./eleitos.js";
+import { blocoEleicoesSenador, blocoLigacoes, creditoDoSenador } from "./eleitos.js";
 import { lerLigacoes } from "./eleitos-dados.js";
 import { avisoSituacao, numerosDe, partidoDe, voltarAoEstado } from "./politicos.js";
 import { tituloSimples } from "./pautas-regras.js";
@@ -222,9 +222,10 @@ export async function paginaSenador(id) {
     getJSON(`data/senado/senadores/${id}.json`), getJSON("data/senado/votacoes.json"), getJSON("data/senado/meta.json"), legislaturas(),
   ]);
   const s = comFoto(bruto);
-  const [doTse, ligacoes] = await Promise.all([
+  const [doTse, ligacoes, credito] = await Promise.all([
     fetch("data/senado/tse.json").then((r) => (r.ok ? r.json() : null)).catch(() => null), // o mesmo arquivo serve a todos os mandatos
     lerLigacoes().then((l) => blocoLigacoes(l[`senador/${id}`])),
+    fetch("data/senado/fotos.json").then((r) => (r.ok ? r.json() : null)).then((trocas) => trocas && creditoDoSenador(trocas[id])).catch(() => null),
   ]);
   const eleicoes = doTse && blocoEleicoesSenador(doTse.senadores[id], Number(s.mandato[0].slice(0, 4)) - 1);
   const outros = await outrosMandatos(id, CARGOS.senador.rota, CARGOS.senador.pasta);
@@ -266,7 +267,8 @@ export async function paginaSenador(id) {
           h("h1", { class: "titulo-lg" }, s.nome),
           h("p", { class: "perfil-partido" }, `Senado Federal, ${partidoDe(s)}, ${s.uf}`),
           h("p", { class: "quiz-meta", style: "margin:0.35rem 0 0;" },
-            s.suplente ? `Vaga de ${s.suplente_de}, mandato de ${anos}.` : `Mandato de ${anos}.`))),
+            s.suplente ? `Vaga de ${s.suplente_de}, mandato de ${anos}.` : `Mandato de ${anos}.`),
+          credito && h("p", { class: "foto-credito" }, credito))),
       numerosDe({ ...s, m: { ...s.m, votou: s.votacoes.votou }, cargo: "senador" }, "numeros-topo", { comum: meta.comum }),
       avisoSituacao({ ...s, cargo: "senador", noCargo: s.no_cargo }, { encerrado, comPerfil }),
       h("div", { class: "perfil-acoes" },

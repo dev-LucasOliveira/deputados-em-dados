@@ -22,12 +22,26 @@ const p = (...t) => h("p", null, ...t);
 const fora = (href, ...t) => h("a", { class: "link", href, target: "_blank", rel: "noopener" }, ...t);
 
 /** De onde veio a foto do perfil. A licença do Wikimedia Commons pede autor, licença e link. */
-async function creditoDaFoto({ semFoto, origemFoto: o, ano }) {
+export async function creditoDaFoto({ semFoto, origemFoto: o, ano }) {
   if (semFoto || !o) return ano < TSE_COMPLETO ? "Não encontramos uma foto. O TSE só publica as das eleições de 2006 em diante." : "Não encontramos a foto na fonte oficial.";
-  if (o.tipo === "tse") return o.ano === ano ? `Foto: TSE, eleição de ${ano}.` : `Foto: TSE, da eleição de ${o.ano}. Não encontramos a de ${ano}.`;
-  if (o.tipo !== "commons") return `Foto: ${o.tipo === "senado" ? "Senado Federal" : "Câmara dos Deputados"}. Pode ser de outra época.`;
+  if (o.tipo === "tse" && o.ano === ano) return `Foto: TSE, eleição de ${ano}.${o.pb ? " O tribunal a publicou em preto e branco." : ""}`;
+  const motivo = o.pb ? ` A de ${ano} foi publicada em preto e branco pelo TSE.` : "";
+  if (o.tipo === "tse") return `Foto: TSE, da eleição de ${o.ano}.${motivo || ` Não encontramos a de ${ano}.`}`;
+  if (o.tipo !== "commons") return `Foto: ${o.tipo === "senado" ? "Senado Federal" : "Câmara dos Deputados"}. Pode ser de outra época.${motivo}`;
   const [autor, licenca, pagina] = (await lerCreditos())[o.codigo] || [];
-  return [`Foto: ${autor ? `${autor}, ` : ""}`, pagina ? fora(pagina, "Wikimedia Commons") : "Wikimedia Commons", `${licenca ? `, licença ${licenca}` : ""}. Não é a foto da candidatura e pode ser de outra época.`];
+  return [`Foto: ${autor ? `${autor}, ` : ""}`, pagina ? fora(pagina, "Wikimedia Commons") : "Wikimedia Commons", `${licenca ? `, licença ${licenca}` : ""}. ${o.codigo.startsWith("presidente-") ? "É o retrato oficial da Presidência" : `${ano ? "Não é a foto da candidatura e pode" : "Pode"} ser de outra época`}.${motivo}`];
+}
+
+/** O mesmo para senador: `troca` vem de senado/fotos.json e só existe quando a foto não é a do Senado. */
+export async function creditoDoSenador(troca) {
+  if (troca === undefined) return "Foto: Senado Federal.";
+  if (!troca) return "O Senado não publica a foto desta pessoa, e não encontramos outra.";
+  const [tipo, valor] = troca;
+  if (tipo === "pb") return "Foto: Senado Federal, que a publicou em preto e branco.";
+  const motivo = " O Senado não publica uma foto colorida desta pessoa.";
+  if (tipo === "tse") return `Foto: TSE, da eleição de ${valor}.${motivo}`;
+  if (tipo === "camara") return `Foto: Câmara dos Deputados. Pode ser de outra época.${motivo}`;
+  return [...await creditoDaFoto({ origemFoto: { tipo, codigo: valor } }), motivo];
 }
 
 const lugarDe = (x) => (x.municipio ? `${x.municipio} (${x.uf})` : x.uf ? NOME_UF[x.uf] : "Brasil");

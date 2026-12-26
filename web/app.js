@@ -3394,7 +3394,7 @@ async function paginaMetodologia() {
         h("li", {}, h("strong", {}, "Eleições: "), "o Tribunal Superior Eleitoral publica os eleitos desde 1994. Os arquivos de 1990 e 1992 não estão disponíveis."),
         h("li", {}, h("strong", {}, "Bens declarados: "), "só existem publicados de 2006 em diante. Antes disso não encontramos fonte pública e confiável."),
         h("li", {}, h("strong", {}, "Vices: "), "vêm do Tribunal Superior Eleitoral. A exceção é a eleição presidencial de 1994, em que o tribunal lista dois nomes: usamos a biografia oficial da Presidência da República, que confirma Marco Maciel."),
-        h("li", {}, h("strong", {}, "Fotos: "), "vêm da Câmara, do Senado e, de 2006 em diante, do Tribunal Superior Eleitoral. Para eleições mais antigas, usamos a foto de uma eleição posterior da mesma pessoa ou da Wikimedia Commons, e o perfil diz qual."))
+        h("li", {}, h("strong", {}, "Fotos: "), "vêm da Câmara, do Senado e, de 2006 em diante, do Tribunal Superior Eleitoral. Para eleições mais antigas, usamos a foto de uma eleição posterior da mesma pessoa ou da Wikimedia Commons. O tribunal publicou em preto e branco as fotos até 2016 e parte das de 2018: quando há uma colorida da mesma pessoa em outra fonte oficial ou na Wikimedia Commons, usamos essa. O perfil diz de onde veio cada foto."))
     )
   );
 }

@@ -44,20 +44,22 @@ const fotoGuardada = (ano, uf, n) => `data/eleitos/fotos/${ano}/${ano < 2010 ? `
 const fotoDoPacote = (ano, uf, n, p, t) => `/api/foto?${new URLSearchParams({ ano, uf, n, p, t })}`;
 
 /** [endereço, de onde veio]. Primeiro a foto oficial daquela eleição; depois a oficial da mesma pessoa em outro lugar
- *  e, por último, a do Wikimedia Commons. O perfil diz a origem (creditoDaFoto). */
+ *  e, por último, a do Wikimedia Commons. `foto` 2: o TSE publicou a daquela eleição em preto e branco, e ela só vale
+ *  se não houver uma colorida. O perfil diz a origem (creditoDaFoto). */
 function fotoDe(x, ano, posicoes, emprestadas) {
-  if (x.foto) return [fotoGuardada(ano, x.uf, x.id), { tipo: "tse", ano }];
+  const pb = x.foto === 2;
+  if (x.foto && !(pb && (x.foto_de || x.wiki))) return [fotoGuardada(ano, x.uf, x.id), { tipo: "tse", ano, pb }];
   const aqui = posicoes?.[x.id];
-  if (aqui?.[1]) return [fotoDoPacote(ano, x.uf, x.id, ...aqui), { tipo: "tse", ano }];
+  if (aqui?.[1]) return [fotoDoPacote(ano, x.uf, x.id, ...aqui), { tipo: "tse", ano, pb: ano <= 2016 }]; // até 2016, todas são em preto e branco
   if (x.foto_de) {
     const [a, b, c] = x.foto_de;
-    if (a === "senado") return [`data/senado/fotos/${b}.webp`, { tipo: "senado" }];
-    if (a === "camara") return [`https://www.camara.leg.br/internet/deputado/bandep/${b}.jpg`, { tipo: "camara" }];
-    return [fotoGuardada(a, b, c), { tipo: "tse", ano: a }];
+    if (a === "senado") return [`data/senado/fotos/${b}.webp`, { tipo: "senado", pb }];
+    if (a === "camara") return [`https://www.camara.leg.br/internet/deputado/bandep/${b}.jpg`, { tipo: "camara", pb }];
+    return [fotoGuardada(a, b, c), { tipo: "tse", ano: a, pb }];
   }
   const outra = emprestadas?.[x.id];
   if (outra) return [fotoDoPacote(...outra), { tipo: "tse", ano: outra[0] }];
-  return x.wiki ? [`data/eleitos/commons/${x.wiki}.webp`, { tipo: "commons", codigo: x.wiki }] : [null, null];
+  return x.wiki ? [`data/eleitos/commons/${x.wiki}.webp`, { tipo: "commons", codigo: x.wiki, pb }] : [null, null];
 }
 
 // Em 1994 o TSE lista dois vices na chapa eleita, porque houve troca, e não diz qual ficou.

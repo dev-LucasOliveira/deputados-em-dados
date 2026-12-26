@@ -262,11 +262,16 @@ def gastos():
 
 
 def partido_no_mandato(cod):
-    """A filiação publicada que alcança o mandato, ou vazio. A sigla na autoria dos projetos não serve: Mário Covas sai como MDB em 1991."""
+    """A filiação publicada que alcança o mandato, ou vazio. A sigla na autoria dos projetos não serve: Mário Covas sai como MDB em 1991.
+    As filiações vêm da mais nova para a mais antiga, e muitas trazem só o ano. Sem nenhuma data, só vale a primeira."""
     p = ler(f"{API}/senador/{cod}/filiacoes.json").get("FiliacaoParlamentar", {}).get("Parlamentar") or {}
-    valem = [f for f in lista((p.get("Filiacoes") or {}).get("Filiacao"))
-             if (f.get("DataFiliacao") or "9") <= ATE and (f.get("DataDesfiliacao") or "9") >= INICIO]
-    return max(valem, key=lambda f: f["DataFiliacao"])["Partido"]["SiglaPartido"] if valem else ""
+    for i, f in enumerate(lista((p.get("Filiacoes") or {}).get("Filiacao"))):
+        entrou = f.get("DataFiliacao") or f.get("AnoFiliacao") and f"{f['AnoFiliacao']}-01-01"
+        saiu = f.get("DataDesfiliacao") or f.get("AnoDesfiliacao") and f"{f['AnoDesfiliacao']}-12-31"
+        if (entrou or saiu or i == 0) and (entrou or "") <= ATE and (saiu or "9") >= INICIO:
+            partido = f.get("Partido") or {}
+            return partido.get("SiglaPartido") or partido.get("NomePartido") or ""
+    return ""
 
 
 def pct(a, b, minimo=MIN_VOTOS):
@@ -338,6 +343,14 @@ def main():
             "votou": sum(c[k] for k in VOTOU), "presente": c["P"], "atividade": c["M"], "licenca": c["L"], "faltou": c["F"], "presidiu": c["X"]},
             "projetos": projetos, "relatorias": relatorias,
             "gastos": [[k, round(v)] for k, v in por_tipo.most_common()], "gastos_ano": [[a, round(por_ano[a])] for a in sorted(por_ano)]}
+
+    # A lista de 1991 a 1995 traz quem morreu ou saiu antes. Sem datas, sem projetos e com no máximo um voto
+    # (há voto anotado para quem já tinha morrido), nada mostra que a pessoa exerceu o mandato.
+    ausentes = [] if not GUARDADO else [cod for cod, p in gente.items() if not p["dias"] and not fichas[cod]["projetos"] and not fichas[cod]["relatorias"] and sum(conta[cod].values()) <= 1]
+    if ausentes:
+        print("fora da lista, sem sinal de exercício:", [gente[cod]["nome"] for cod in ausentes])
+    for cod in ausentes:
+        del gente[cod], fichas[cod]
 
     base = [p["m"] for p in gente.values() if p["dias"] >= minimo or p["no_cargo"] and not p["dias"]] or [p["m"] for p in gente.values()]
     comum = {k: round(median(x), 1) for k in base[0] if (x := [m[k] for m in base if m[k] is not None])}
