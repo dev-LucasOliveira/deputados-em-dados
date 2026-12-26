@@ -1,1 +1,1 @@
-{"campos":["id","nome","partido","uf","municipio","votos","pct","turno","bens","vice","tambem","foto"],"linhas":[[280000000005,"DILMA","PT","BR",null,55752529,56.1,2,1066347,["MICHEL TEMER","PMDB"],[[2014,"presidente","BR","280000000083",""]],1]]}
+{"campos":["id","nome","partido","uf","municipio","votos","pct","turno","bens","vice","tambem","wiki","foto","foto_de"],"linhas":[[280000000005,"DILMA","PT","BR",null,55752529,56.1,2,1066347,["MICHEL TEMER","PMDB"],[[2014,"presidente","BR","280000000083",""]],null,1,null]]}

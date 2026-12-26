@@ -1,1 +1,1 @@
-{"campos":["id","nome","partido","uf","municipio","votos","pct","turno","bens","vice","tambem","foto"],"linhas":[[280000614517,"JAIR BOLSONARO","PSL","BR",null,57797847,55.1,2,2286779,["GENERAL MOURÃO","PRTB"],[["deputado","74847",55]],1]]}
+{"campos":["id","nome","partido","uf","municipio","votos","pct","turno","bens","vice","tambem","wiki","foto","foto_de"],"linhas":[[280000614517,"JAIR BOLSONARO","PSL","BR",null,57797847,55.1,2,2286779,["GENERAL MOURÃO","PRTB"],[["deputado","74847",55]],null,1,null]]}
