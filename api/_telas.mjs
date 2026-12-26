@@ -87,10 +87,10 @@ function leitor(origem, leg) {
     const ano = Number(n) > 1900 ? Number(n) : anoDaEleicao(cargo, Number(n) || (await lerMeta()).legislatura);
     return (await eleitos(cargo, ano, uf)).find((p) => p.id === id || p.outrosIds?.includes(id));
   }
-  /** "Mandato de 2015 a 2019". */
-  async function periodo(n) {
+  /** "Mandato de 2015 a 2019". O do senador dura oito anos, e os números são só destes quatro. */
+  async function periodo(n, cargo) {
     const inicio = 2023 + 4 * ((n || (await guardado()) || (await lerMeta()).legislatura) - 57);
-    return `Mandato de ${inicio} a ${inicio + 4}`;
+    return `${cargo === "senador" ? "Números" : "Mandato"} de ${inicio} a ${inicio + 4}`;
   }
   return { json, guardado, lista, pessoa, periodo };
 }
@@ -122,7 +122,7 @@ ABAS.propostas = ABAS.proposicoes;
 async function telaPessoa(d, p, aba) {
   if (!p) return null;
   const onde = CARGOS[p.cargo].onde(p);
-  const quando = p.tse ? `Eleição de ${p.ano}` : await d.periodo(p.n);
+  const quando = p.tse ? `Eleição de ${p.ano}` : await d.periodo(p.n, p.cargo);
   const base = { tipo: "pessoa", foto: p, topo: onde, nome: p.nome, linha: [p.partido, quando].filter(Boolean).join(". "), aviso: situacao(p) };
   const frase = (ns) => ns.map(([rot, v]) => `${v} ${rot}`).join(", ");
 
@@ -197,7 +197,7 @@ async function telaComparar(d, q) {
     return id ? d.pessoa(cargo, id, n).catch(() => null) : null;
   }));
   if (!dois[0] || !dois[1]) return { titulo: "Compare dois políticos", texto: "Escolha duas pessoas do mesmo cargo e veja votos, projetos, gastos e bens lado a lado.", imagem: { tipo: "texto", topo: "Comparar", desenho: "duelo", titulo: "Compare dois políticos do mesmo cargo" } };
-  const lados = await Promise.all(dois.map(async (p) => ({ foto: p, nome: p.nome, linha: siglas(p), quando: p.tse ? `Eleição de ${p.ano}` : await d.periodo(p.n), numeros: numerosDe(p) })));
+  const lados = await Promise.all(dois.map(async (p) => ({ foto: p, nome: p.nome, linha: siglas(p), quando: p.tse ? `Eleição de ${p.ano}` : await d.periodo(p.n, p.cargo), numeros: numerosDe(p) })));
   // Só o que os dois têm, na mesma ordem.
   const chave = (rot) => rot.replace(/^(voto|projeto|lei)s\b/, "$1"); // "1 projeto" e "5 projetos" são o mesmo número
   const comuns = lados[0].numeros.map(([rot]) => chave(rot)).filter((c) => lados[1].numeros.some(([r]) => chave(r) === c));
