@@ -88,13 +88,14 @@ async function eleicoesDaPessoa(x) {
   const uf = x.uf || "BR";
   const outras = x.tambem.filter((l) => typeof l[0] === "number" && l[1] === x.cargo && l[2] === uf && legivel(l[4]) === x.municipio);
   const lidas = await Promise.all(outras.map(([ano, cargo, , sq]) => lerEleito(ano, cargo, uf, sq)));
-  return [x, ...lidas.filter(Boolean)].sort((a, b) => b.ano - a.ano);
+  const unicas = new Map([x, ...lidas.filter(Boolean)].map((e) => [`${e.ano}/${e.id}`, e]));
+  return [...unicas.values()].sort((a, b) => b.ano - a.ano);
 }
 
 /** Quem venceu cada eleição do cargo no mesmo país, estado ou cidade. */
 async function vencedoresDoLugar(x) {
   const listas = await Promise.all((await eleicoesDe(x.cargo)).map((ano) => CARGOS[x.cargo].lerLista(ano, x.uf)));
-  return listas.map((l) => l.find((v) => v.uf === x.uf && v.municipio === x.municipio)).filter(Boolean);
+  return listas.flatMap((l) => l.filter((v) => v.uf === x.uf && v.municipio === x.municipio));
 }
 
 function linhaDeEleicao(x, _, todas) {
@@ -110,6 +111,7 @@ function linhaDeEleicao(x, _, todas) {
       votos == null && p("Não encontramos os votos na fonte oficial."),
       p(`Pelo partido ${partidoDe(x)}${x.vice ? `, com ${x.vice[0]} (${x.vice[1]}) de vice` : ""}.`),
       x.fonteVice && p("O TSE lista dois vices nesta chapa, porque houve troca. O nome de quem ficou vem da ", fora(x.fonteVice.href, x.fonteVice.fonte), "."),
+      x.mesmaChapa && p("O TSE lista dois nomes nesta chapa, com os mesmos votos, porque houve troca de candidato. Ele não diz qual dos dois ficou. O outro nome é ", h("a", { class: "link", href: x.mesmaChapa.href }, x.mesmaChapa.nome), "."),
       CARGOS[x.cargo].executivo && !x.vice && p("Não encontramos com segurança quem foi o vice.")));
 }
 
@@ -170,6 +172,7 @@ async function perfilDoEleito(pedida) {
           h("h1", { class: "titulo-lg" }, x.nome),
           h("p", { class: "perfil-partido" }, pais ? `${partidoDe(x)}, Presidência da República` : `${partidoDe(x)}, ${lugarDe(x)}`),
           h("p", { class: "quiz-meta", style: "margin:0.35rem 0 0;" }, `Venceu a eleição para ${info.um} em ${anosPorExtenso(eleicoes.map((e) => e.ano).reverse())}.`,
+            x.mesmaChapa && ` Em ${x.ano}, o TSE lista dois nomes na chapa eleita e não diz qual ficou.`,
             futura && ` O mandato da eleição de ${futura.ano} começa em ${futura.ano + 1}.`),
           pais && x.vice && h("p", { class: "presidente-vice" }, "Vice: ", h("strong", null, x.vice[0]), ` (${x.vice[1]})`),
           pais && h("p", { class: "presidente-faz" }, info.explica),
@@ -186,7 +189,8 @@ async function perfilDoEleito(pedida) {
         return h("li", null, h("a", { href: v.href, "aria-current": mesma ? "true" : null },
           h("span", { class: "rosto" }, imgDeputado(v)), h("span", { class: "vencedor-ano" }, String(v.ano)), h("strong", null, v.nome),
           h("small", null, [partidoDe(v), v.m.pct != null && `${fmtPct(v.m.pct)} dos votos`].filter(Boolean).join(", ")),
-          v.vice && h("small", null, `Vice: ${v.vice[0]} (${v.vice[1]})`)));
+          v.vice && h("small", null, `Vice: ${v.vice[0]} (${v.vice[1]})`),
+          v.mesmaChapa && h("small", null, "Um de dois nomes da chapa")));
       })),
       h("p", { class: "pergunta-fonte" }, "Fonte: TSE. As eleições de 1994 em diante são as que têm o resultado de cada candidato publicado.")));
 }

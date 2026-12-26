@@ -121,19 +121,41 @@ function pessoaDe(cargo, ano, campos, linha, posicoes, emprestadas) {
   };
 }
 
+/** Em 2000 o TSE dá como eleitos dois nomes da mesma chapa a prefeito, com os mesmos votos: houve troca de candidato,
+ *  e ele não diz qual ficou. Os dois aparecem, avisando (`mesmaChapa`). Registro repetido da mesma pessoa vira um só. */
+function marcarTrocas(pessoas) {
+  const chapas = Map.groupBy ? Map.groupBy(pessoas, (p) => p.municipio) : pessoas.reduce((m, p) => m.set(p.municipio, [...(m.get(p.municipio) || []), p]), new Map());
+  const repetidas = new Set();
+  for (const grupo of chapas.values()) {
+    if (grupo.length < 2) continue;
+    for (const p of grupo) {
+      if (repetidas.has(p)) continue;
+      const juntos = grupo.filter((o) => o !== p && o.partido === p.partido && o.m.votos != null && o.m.votos === p.m.votos);
+      for (const o of juntos.filter((o) => o.nome === p.nome)) {
+        repetidas.add(o);
+        (p.outrosIds ||= []).push(o.id);
+      }
+      const outro = juntos.find((o) => o.nome !== p.nome);
+      if (outro) Object.assign(p, { mesmaChapa: { nome: outro.nome, href: outro.href }, etiqueta: "Um de dois nomes da chapa eleita" });
+    }
+  }
+  return pessoas.filter((p) => !repetidas.has(p));
+}
+
 async function pessoasDo(arquivo, cargo, ano) {
   const uf = MUNICIPAIS.includes(cargo) && arquivo.split("-")[1];
   const antigo = ano < TSE_COMPLETO;
   const ondeEstado = arquivo.split("-")[1];
   const [dado, posicoes, emprestadas] = await Promise.all([ler(`${ano}/${arquivo}`), !antigo && uf && ler(`posicoes/${ano}/${uf}`),
     antigo && ondeEstado && ondeEstado !== "jogos" && ler(`emprestadas/${ano}/${ondeEstado}`)]);
-  return dado ? dado.linhas.map((l) => pessoaDe(cargo, ano, dado.campos, l, posicoes, emprestadas)) : [];
+  const pessoas = dado ? dado.linhas.map((l) => pessoaDe(cargo, ano, dado.campos, l, posicoes, emprestadas)) : [];
+  return cargo === "prefeito" ? marcarTrocas(pessoas) : pessoas;
 }
 
 /** Uma pessoa pelo endereço; null se não existe. */
 export async function lerEleito(ano, cargo, uf, sq) {
   if (!CARGOS_TSE[cargo]) return null;
-  return (await pessoasDo(CARGOS_TSE[cargo].porEstado ? `${cargo}-${uf}` : cargo, cargo, ano)).find((p) => p.id === `${uf}-${sq}`) || null;
+  return (await pessoasDo(CARGOS_TSE[cargo].porEstado ? `${cargo}-${uf}` : cargo, cargo, ano)).find((p) => p.id === `${uf}-${sq}` || p.outrosIds?.includes(`${uf}-${sq}`)) || null;
 }
 
 // ---------- Cadastro ----------

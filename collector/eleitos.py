@@ -109,7 +109,8 @@ def vice_de(r, vices):
 
 
 def ordinaria(tipo):
-    return "ORDINARIA" in norm(tipo) or not tipo
+    """As suplementares vêm como "Eleição Extraordinária", que também contém "ordinária"."""
+    return not tipo or "ORDINARIA" in norm(tipo).replace("EXTRAORDINARIA", "")
 
 
 def venceu(resultado):
@@ -308,11 +309,11 @@ def bens(ano, sqs):
 
 def votacao(ano, sqs, com_cidades):
     """({(candidato, turno): votos}, {(cargo, lugar, turno): votos válidos}, {(candidato, turno): cidades})."""
-    votos, validos, cidades = Counter(), Counter(), defaultdict(Counter)
+    votos, chapas_votadas, cidades = Counter(), defaultdict(Counter), defaultdict(Counter)
     arquivo = baixar("votacao_candidato_munzona", f"votacao_candidato_munzona_{ano}")
-    cols = ["SQ_CANDIDATO", "NR_TURNO", "DS_CARGO", "SG_UE", "SG_UF", "NM_MUNICIPIO", "NM_TIPO_ELEICAO", "QT_VOTOS_NOMINAIS_VALIDOS", "QT_VOTOS_NOMINAIS"]
+    cols = ["SQ_CANDIDATO", "NR_TURNO", "DS_CARGO", "SG_UE", "SG_UF", "NM_MUNICIPIO", "NM_TIPO_ELEICAO", "QT_VOTOS_NOMINAIS_VALIDOS", "QT_VOTOS_NOMINAIS", "NR_CANDIDATO"]
     executivo = {}  # evita normalizar o mesmo texto milhões de vezes
-    for sq, turno, cargo, ue, uf, municipio, tipo, v, nominais in linhas(arquivo, cols):
+    for sq, turno, cargo, ue, uf, municipio, tipo, v, nominais, urna in linhas(arquivo, cols):
         if cargo not in executivo:
             executivo[cargo] = CARGOS.get(norm(cargo)) in EXECUTIVO
         sq = chave(ano, "BR" if cargo.upper() == "PRESIDENTE" else uf, sq, ue)
@@ -322,13 +323,15 @@ def votacao(ano, sqs, com_cidades):
         if executivo[cargo] and ordinaria(tipo):
             c = norm(cargo)
             # Em 2010 a coluna do lugar traz a cidade, mesmo para presidente e governador.
-            validos[c, "BR" if c == "PRESIDENTE" else uf if c == "GOVERNADOR" else ue, turno] += n
+            chapas_votadas[c, "BR" if c == "PRESIDENTE" else uf if c == "GOVERNADOR" else ue, turno][urna, sq] += n
         if sq in sqs:
             votos[sq, turno] += n
             if n and sq in com_cidades:
                 cidades[sq, turno][municipio] += n
     arquivo.unlink()
-    return dict(votos), dict(validos), dict(cidades)
+    # Em 2000, chapa com troca de candidato vem duas vezes, com o mesmo número e os mesmos votos: conta uma vez só.
+    validos = {lugar: sum(n for _, n in {(urna, n) for (urna, _), n in c.items()}) for lugar, c in chapas_votadas.items()}
+    return dict(votos), validos, dict(cidades)
 
 
 def receitas(ano, sqs):
@@ -412,7 +415,7 @@ def main():
         titulares = {}
         if ano in GERAIS:
             for r in linhas(PASTA / f"consulta_cand_{ano}.zip", COLS):
-                if norm(r[5]) == "SENADOR":
+                if norm(r[5]) == "SENADOR" and ordinaria(r[0]):
                     titulares[r[3], r[7]] = chave(ano, r[2], r[6])
         senador_de[ano] = outros, titulares
         tarefas.append((ano, eleitos, outros, titulares, com_votos))
