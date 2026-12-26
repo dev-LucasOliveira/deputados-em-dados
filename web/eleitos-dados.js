@@ -40,7 +40,7 @@ export const jaComecou = (cargo, ano) => new Date() >= new Date(`${ano + 1}-${PO
 export async function eleicaoEmTela(cargo) {
   const [anos, { arquivada }] = await Promise.all([eleicoesDe(cargo), legislaturas()]);
   const certa = arquivada ? anoDaEleicao(cargo, arquivada) : anos.find((a) => jaComecou(cargo, a));
-  return anos.includes(certa) ? certa : anos[0];
+  return anos.includes(certa) ? certa : arquivada ? anos.at(-1) : anos[0]; // mandato de antes da primeira eleição que temos: a mais antiga
 }
 
 // ---------- Pessoa ----------
@@ -65,32 +65,62 @@ export function iniciais(nome) {
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
-/** Endereço da foto: a guardada no site ou, para prefeito e vereador, a que api/foto.mjs tira do pacote do TSE. */
-function enderecoDaFoto(x, ano, posicoes) {
-  if (x.foto) return `data/eleitos/fotos/${ano}/${ano < 2010 ? `${x.uf}-` : ""}${x.id}.webp`; // até 2008 o número se repete entre estados
-  const [p, t] = posicoes?.[x.id] || [];
-  return t ? `/api/foto?${new URLSearchParams({ ano, uf: x.uf, n: x.id, p, t })}` : null;
+/** O TSE só publica fotos e bens das eleições de 2006 em diante. */
+export const TSE_COMPLETO = 2006;
+
+const fotoGuardada = (ano, uf, n) => `data/eleitos/fotos/${ano}/${ano < 2010 ? `${uf}-` : ""}${n}.webp`; // até 2008 o número se repete entre estados
+const fotoDoPacote = (ano, uf, n, p, t) => `/api/foto?${new URLSearchParams({ ano, uf, n, p, t })}`;
+
+/** [endereço, de onde veio]. Primeiro a foto oficial daquela eleição; depois a oficial da mesma pessoa em outro lugar
+ *  e, por último, a do Wikimedia Commons. O perfil diz a origem (creditoDaFoto). */
+function fotoDe(x, ano, posicoes, emprestadas) {
+  if (x.foto) return [fotoGuardada(ano, x.uf, x.id), { tipo: "tse", ano }];
+  const aqui = posicoes?.[x.id];
+  if (aqui?.[1]) return [fotoDoPacote(ano, x.uf, x.id, ...aqui), { tipo: "tse", ano }];
+  if (x.foto_de) {
+    const [a, b, c] = x.foto_de;
+    if (a === "senado") return [`data/senado/fotos/${b}.webp`, { tipo: "senado" }];
+    if (a === "camara") return [`https://www.camara.leg.br/internet/deputado/bandep/${b}.jpg`, { tipo: "camara" }];
+    return [fotoGuardada(a, b, c), { tipo: "tse", ano: a }];
+  }
+  const outra = emprestadas?.[x.id];
+  if (outra) return [fotoDoPacote(...outra), { tipo: "tse", ano: outra[0] }];
+  return x.wiki ? [`data/eleitos/commons/${x.wiki}.webp`, { tipo: "commons", codigo: x.wiki }] : [null, null];
 }
 
-function pessoaDe(cargo, ano, campos, linha, posicoes) {
+/** { código: [autor, licença, página] } das fotos do Wikimedia Commons. */
+export const lerCreditos = () => ler("commons").then((x) => x || {});
+
+// Em 1994 o TSE lista dois vices na chapa eleita, porque houve troca, e não diz qual ficou.
+const VICE_DE_OUTRA_FONTE = {
+  "presidente-1994": { nome: ["Marco Maciel", "PFL"], fonte: "Presidência da República", href: "https://www.gov.br/planalto/pt-br/vice-presidencia/acesso-a-informacao/institucional/biografia-dos-vice-presidentes-da-republica/marco-maciel" },
+};
+
+function pessoaDe(cargo, ano, campos, linha, posicoes, emprestadas) {
   const x = Object.fromEntries(campos.map((c, i) => [c, linha[i]]));
   const nome = legivel(x.nome);
-  const foto = enderecoDaFoto(x, ano, posicoes);
+  const [foto, origemFoto] = fotoDe(x, ano, posicoes, emprestadas);
+  const viceDeFora = !x.vice && VICE_DE_OUTRA_FONTE[`${cargo}-${ano}`];
   return {
     id: `${x.uf}-${x.id}`, cargo, ano, tse: true, nome,
     partido: siglaLegivel(x.partido), uf: x.uf === "BR" ? "" : x.uf, municipio: x.municipio ? legivel(x.municipio) : "",
-    m: { votos: x.votos, pct: x.pct, bens: x.bens }, turno: x.turno, vice: x.vice && [legivel(x.vice[0]), siglaLegivel(x.vice[1])], tambem: x.tambem || [],
+    m: { votos: x.votos, pct: x.pct, bens: ano < TSE_COMPLETO ? null : x.bens }, turno: x.turno,
+    vice: x.vice ? [legivel(x.vice[0]), siglaLegivel(x.vice[1])] : viceDeFora ? viceDeFora.nome : null, fonteVice: viceDeFora || null,
+    tambem: x.tambem || [],
     // `dias` igual para todos: nenhum corte por tempo no cargo vale aqui, a fonte só conta a eleição.
     dias: 1461, noCargo: false, etiqueta: null,
-    semFoto: !foto, urlFoto: foto || iniciais(nome),
+    semFoto: !foto, origemFoto, urlFoto: foto || iniciais(nome),
     href: `#/eleito/${ano}/${cargo}/${x.uf}/${x.id}`,
   };
 }
 
 async function pessoasDo(arquivo, cargo, ano) {
   const uf = MUNICIPAIS.includes(cargo) && arquivo.split("-")[1];
-  const [dado, posicoes] = await Promise.all([ler(`${ano}/${arquivo}`), uf && ler(`posicoes/${ano}/${uf}`)]);
-  return dado ? dado.linhas.map((l) => pessoaDe(cargo, ano, dado.campos, l, posicoes)) : [];
+  const antigo = ano < TSE_COMPLETO;
+  const ondeEstado = arquivo.split("-")[1];
+  const [dado, posicoes, emprestadas] = await Promise.all([ler(`${ano}/${arquivo}`), !antigo && uf && ler(`posicoes/${ano}/${uf}`),
+    antigo && ondeEstado && ondeEstado !== "jogos" && ler(`emprestadas/${ano}/${ondeEstado}`)]);
+  return dado ? dado.linhas.map((l) => pessoaDe(cargo, ano, dado.campos, l, posicoes, emprestadas)) : [];
 }
 
 /** Uma pessoa pelo endereço; null se não existe. */
@@ -165,7 +195,7 @@ export const CARGOS_TSE = {
     explica: "Votam as leis do estado e fiscalizam o governador, por quatro anos. No Distrito Federal são os deputados distritais.",
   }),
   prefeito: cargoTse("prefeito", {
-    um: "prefeito", varios: "prefeitos", titulo: "Prefeitos", casa: "Prefeitura", executivo: true, porEstado: true, recorte: "Só capitais.",
+    um: "prefeito", varios: "prefeitos", titulo: "Prefeitos", casa: "Prefeitura", executivo: true, porEstado: true,
     explica: "Quem governa a cidade, por quatro anos: creches, postos de saúde, ônibus, lixo e ruas.",
   }),
   vereador: cargoTse("vereador", {

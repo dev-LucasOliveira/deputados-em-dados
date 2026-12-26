@@ -201,7 +201,7 @@ export const CARGOS = {
     async lerLista(n) {
       const lista = await getJSON("data/deputados.json", n);
       const ultimoDia = lista.reduce((max, d) => (d.m.fim > max ? d.m.fim : max), "");
-      return lista.map((d) => ({ ...d, cargo: "deputado", noCargo: d.m.fim === ultimoDia, dias: d.m.dias }));
+      return lista.map((d) => ({ ...d, cargo: "deputado", noCargo: !ultimoDia || d.m.fim === ultimoDia, dias: d.m.dias }));
     },
     lerPerfil: (id, n) => getJSON(`data/deputados/${id}.json`, n),
     lerComum: (n) => getJSON("data/medianas.json", n),

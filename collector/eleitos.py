@@ -7,7 +7,7 @@ os arquivos grandes, só para testar.
 O TSE diz quem foi eleito, não quem está no cargo hoje: a tela precisa avisar.
 CPF, nome completo e nascimento só servem para achar a mesma pessoa, na memória; nunca são gravados.
 """
-import csv, io, json, re, shutil, sys, time, urllib.request, zipfile
+import csv, io, json, re, shutil, sys, time, urllib.parse, urllib.request, zipfile
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from datetime import date
@@ -21,7 +21,7 @@ CARGOS = {"PRESIDENTE": "presidente", "GOVERNADOR": "governador", "DEPUTADO ESTA
           "DEPUTADO DISTRITAL": "estadual", "PREFEITO": "prefeito", "VEREADOR": "vereador"}
 POR_ESTADO = ("estadual", "prefeito", "vereador")
 EXECUTIVO = ("presidente", "governador", "prefeito")
-CAMPOS = ["id", "nome", "partido", "uf", "municipio", "votos", "pct", "turno", "bens", "vice", "tambem"]
+CAMPOS = ["id", "nome", "partido", "uf", "municipio", "votos", "pct", "turno", "bens", "vice", "tambem", "wiki"]
 CONTAS_DESDE = 2018  # antes, o arquivo de receitas tem outro formato
 CAPITAIS = {"AC": "RIO BRANCO", "AL": "MACEIO", "AM": "MANAUS", "AP": "MACAPA", "BA": "SALVADOR", "CE": "FORTALEZA",
             "ES": "VITORIA", "GO": "GOIANIA", "MA": "SAO LUIS", "MG": "BELO HORIZONTE", "MS": "CAMPO GRANDE",
@@ -34,9 +34,10 @@ def apurada(ano):
     return HOJE >= date(ano, 11, 5)
 
 
-# Antes de 2006 o TSE não publica as fotos nem os bens de quem se candidatou.
-GERAIS = [a for a in range(2006, HOJE.year + 1, 4) if apurada(a)]
-MUNICIPAIS = [a for a in range(2008, HOJE.year + 1, 4) if apurada(a)]
+# De antes de 1994 o TSE não tem o resultado por candidato; de antes de 2006, não tem fotos nem bens.
+BENS_DESDE = 2006
+GERAIS = [a for a in range(1994, HOJE.year + 1, 4) if apurada(a)]
+MUNICIPAIS = [a for a in range(1996, HOJE.year + 1, 4) if apurada(a)]
 
 
 def baixar(pasta, nome):
@@ -81,13 +82,30 @@ def linhas(arquivo, colunas, comeco=""):
                 yield [r[i] if i is not None else "" for i in onde]
 
 
-def chave(ano, uf, sq):
-    """Até 2008 o número da candidatura recomeça em cada estado; sozinho, juntaria pessoas diferentes."""
+def chave(ano, uf, sq, ue=""):
+    """Até 2008 o número da candidatura recomeça em cada estado e, em 2000 e 2004, em cada cidade: sozinho,
+    juntaria pessoas diferentes. `ue` é o código da cidade, só nas eleições municipais."""
+    if ano in (2000, 2004) and ue:
+        sq = f"{int(ue)}{int(sq):06d}"
     return f"{uf}-{sq}" if ano < 2010 else sq
 
 
 def numero(k):
     return int(k.split("-")[-1])
+
+
+def chapas(r):
+    """Por onde ligar o vice ao titular. Até 2000 o número do vice é outro, com o do próprio partido no começo
+    (15 e 151; em 1994, 111 e 115): vale a coligação ou, sem ela, o partido."""
+    cargo, ue, n = r["cargo"].removeprefix("VICE-"), r["SG_UE"], r["NR_CANDIDATO"]
+    if r["ano"] > 2000:
+        return [(cargo, ue, n, r["NR_TURNO"]), (cargo, ue, n, "1")]
+    junta = r["NM_COLIGACAO"]
+    return [(cargo, ue, junta)] * (junta[:1] not in ("", "#") and norm(junta) != "PARTIDO ISOLADO") + [(cargo, ue, n[:2])]
+
+
+def vice_de(r, vices):
+    return next((vices[k] for k in chapas(r) if vices.get(k)), None)
 
 
 def ordinaria(tipo):
@@ -102,7 +120,7 @@ def venceu(resultado):
 # ---------- Congresso: a quem ligar ----------
 def ler(url):
     req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "quadro-politico/1.0"})
-    for tentativa in range(12):  # a Câmara às vezes passa minutos sem responder ao GitHub
+    for tentativa in range(20):  # a Câmara às vezes passa minutos sem responder ao GitHub
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
                 return json.load(r)
@@ -172,16 +190,60 @@ class Pessoas:
             self.pai[self.raiz(k)] = um
 
 
-def chaves(cpf, nome, nasc):
-    ks = [(norm(nome), nasc)]
+def chaves(cpf, nome, nasc, registro):
+    """Sem nascimento, só o nome juntaria homônimos: vale o próprio registro."""
+    ks = [(norm(nome), nasc if re.fullmatch(r"\d\d/\d\d/19\d\d|\d\d/\d\d/20\d\d", nasc) else registro)]
     if re.fullmatch(r"\d{11}", cpf) and len(set(cpf)) > 1:
         ks.append(cpf)
     return ks
 
 
+# ---------- Wikidata ----------
+def wikidata():
+    """{nascimento: [(código, nomes, arquivo da foto no Wikimedia Commons)]} dos políticos brasileiros com foto livre.
+    Serve a quem o TSE não tem foto, sobretudo de antes de 2006. Sem resposta, a tela mostra as iniciais."""
+    pergunta = """SELECT ?p ?nome ?civil ?nasc ?img WHERE { ?p wdt:P27 wd:Q155; wdt:P106 wd:Q82955; wdt:P18 ?img;
+      p:P569/psv:P569 [wikibase:timeValue ?nasc; wikibase:timePrecision 11].
+      OPTIONAL { ?p rdfs:label ?nome FILTER(LANG(?nome) = "pt") } OPTIONAL { ?p wdt:P1477 ?civil } }"""
+    pedido = urllib.request.Request("https://query.wikidata.org/sparql?" + urllib.parse.urlencode({"query": pergunta}),
+                                    headers={"Accept": "application/sparql-results+json", "User-Agent": "dados-politicos/1.0 (dados abertos)"})
+    for tentativa in range(5):
+        try:
+            with urllib.request.urlopen(pedido, timeout=90) as r:
+                achados = json.load(r)["results"]["bindings"]
+            break
+        except Exception as e:
+            print(f"Wikidata: {type(e).__name__}: {e}", flush=True)
+            time.sleep(70)  # o limite de lá é por minuto
+    else:
+        return {}
+    pessoas = {}
+    for x in achados:
+        q = x["p"]["value"].split("/")[-1]
+        _, nomes, img = pessoas.setdefault(q, (nascido(x["nasc"]["value"]), set(), urllib.parse.unquote(x["img"]["value"].split("/")[-1])))
+        nomes |= {partes_do_nome(x[c]["value"]) for c in ("nome", "civil") if c in x}
+    saida = defaultdict(list)
+    for q, (nasc, nomes, img) in pessoas.items():
+        saida[nasc].append((q, nomes, img))
+    return saida
+
+
+def partes_do_nome(nome):
+    return frozenset(p for p in norm(nome).replace(".", " ").split() if p not in ("DE", "DA", "DO", "DAS", "DOS", "E"))
+
+
+def na_wikipedia(r, wiki):
+    """O código da pessoa: mesmo nascimento e ao menos dois nomes iguais. Na dúvida entre duas, nenhuma."""
+    cheio, urna = partes_do_nome(r["NM_CANDIDATO"]), partes_do_nome(r["NM_URNA_CANDIDATO"])
+    certos = [q for q, nomes, _ in wiki.get(r["DT_NASCIMENTO"], []) if any(len(n & (cheio | urna)) > 1 or n == urna for n in nomes)]
+    if not certos and r["cargo"] in ("PRESIDENTE", "GOVERNADOR"):  # são poucos e conhecidos: basta o nome completo igual, porque o TSE erra nascimentos
+        certos = [q for gente in wiki.values() for q, nomes, _ in gente if cheio in nomes]
+    return certos[0] if len(certos) == 1 else None
+
+
 # ---------- TSE ----------
 COLS = ["NM_TIPO_ELEICAO", "NR_TURNO", "SG_UF", "SG_UE", "NM_UE", "DS_CARGO", "SQ_CANDIDATO", "NR_CANDIDATO", "NM_CANDIDATO",
-        "NM_URNA_CANDIDATO", "SG_PARTIDO", "DT_NASCIMENTO", "NR_CPF_CANDIDATO", "DS_SIT_TOT_TURNO"]
+        "NM_URNA_CANDIDATO", "SG_PARTIDO", "DT_NASCIMENTO", "NR_CPF_CANDIDATO", "DS_SIT_TOT_TURNO", "NM_COLIGACAO"]
 
 
 def presidente_de_2006(arquivo):
@@ -193,11 +255,17 @@ def presidente_de_2006(arquivo):
     return max(votos, key=lambda k: (k[0], votos[k]))
 
 
+def nome_na_urna(r):
+    """Nas eleições mais antigas o nome de urna falta ou vem cortado em 30 letras."""
+    urna = r["NM_URNA_CANDIDATO"]
+    return r["NM_CANDIDATO"] if not urna or urna.startswith("#") or r["ano"] == 1994 and len(urna) > 28 else urna
+
+
 def candidatos(ano, nomes):
     """Eleitos e, nas eleições gerais, também as candidaturas de quem passou pelo Congresso."""
     eleitos, vices, outros, congressistas = [], {}, [], set()
     arquivo = baixar("consulta_cand", f"consulta_cand_{ano}")
-    todos = [dict(zip(COLS, r)) for r in linhas(arquivo, COLS) if ordinaria(r[0])]
+    todos = [dict(zip(COLS, map(str.strip, r))) for r in linhas(arquivo, COLS) if ordinaria(r[0])]
     if ano == 2006:
         turno, sq = presidente_de_2006(baixar("votacao_candidato_munzona", f"votacao_candidato_munzona_{ano}"))
         for r in todos:
@@ -205,11 +273,14 @@ def candidatos(ano, nomes):
                 r["DS_SIT_TOT_TURNO"], r["NR_TURNO"] = "ELEITO", turno
     for r in todos:
         r["cargo"], r["ano"] = norm(r["DS_CARGO"]), ano
-        r["SQ_CANDIDATO"] = chave(ano, r["SG_UF"], r["SQ_CANDIDATO"])
-        r["chaves"] = chaves(r["NR_CPF_CANDIDATO"], r["NM_CANDIDATO"], r["DT_NASCIMENTO"])
+        r["SQ_CANDIDATO"] = chave(ano, r["SG_UF"], r["SQ_CANDIDATO"], r["SG_UE"])
+        r["chaves"] = chaves(r["NR_CPF_CANDIDATO"], r["NM_CANDIDATO"], r["DT_NASCIMENTO"], f"{ano}/{r['SQ_CANDIDATO']}")
         # Até 2010 o vice da chapa vem sem resultado ("#NULO"); depois, isso é candidatura trocada.
         if r["cargo"].startswith("VICE-") and r["DS_SIT_TOT_TURNO"].startswith("#") == (ano <= 2010):
-            vices[r["cargo"][5:], r["SG_UE"], r["NR_CANDIDATO"], r["NR_TURNO"]] = [r["NM_URNA_CANDIDATO"], r["SG_PARTIDO"]]
+            vice = [nome_na_urna(r), r["SG_PARTIDO"]]
+            for k in chapas(r)[:1] if ano > 2000 else chapas(r):
+                # Até 2000 dois vices na mesma chapa são uma troca, e o arquivo não diz qual ficou.
+                vices[k] = None if ano <= 2000 and vices.get(k, vice) != vice else vice
         if r["cargo"] in CARGOS and venceu(r["DS_SIT_TOT_TURNO"]):
             eleitos.append(r)
         if r["chaves"][0] in nomes:
@@ -244,7 +315,7 @@ def votacao(ano, sqs, com_cidades):
     for sq, turno, cargo, ue, uf, municipio, tipo, v, nominais in linhas(arquivo, cols):
         if cargo not in executivo:
             executivo[cargo] = CARGOS.get(norm(cargo)) in EXECUTIVO
-        sq = chave(ano, "BR" if cargo.upper() == "PRESIDENTE" else uf, sq)
+        sq = chave(ano, "BR" if cargo.upper() == "PRESIDENTE" else uf, sq, ue)
         if not (executivo[cargo] or sq in sqs):
             continue
         n = int(v or nominais or 0)
@@ -286,11 +357,11 @@ def tratar(ano, eleitos, outros, titulares, com_votos):
     """A parte pesada de uma eleição; roda em processo próprio."""
     dos_senadores = {da_chapa(r, titulares) for r in outros}
     sqs = {r["SQ_CANDIDATO"] for r in eleitos + outros} | dos_senadores
-    b = bens(ano, sqs)
+    b = bens(ano, sqs) if ano >= BENS_DESDE else {}
     votos, validos, cidades = votacao(ano, sqs, dos_senadores) if com_votos else ({}, {}, {})
     # Coluna que mudou de nome viria como zero para todos: melhor parar do que publicar zero.
     votados = {s for s, _ in votos}
-    if not any(b.values()) or com_votos and sum(r["SQ_CANDIDATO"] in votados for r in eleitos) < 0.9 * len(eleitos):
+    if ano >= BENS_DESDE and not any(b.values()) or com_votos and sum(r["SQ_CANDIDATO"] in votados for r in eleitos) < 0.9 * len(eleitos):
         raise RuntimeError(f"{ano}: bens ou votos vieram vazios do TSE")
     contas = {}
     if com_votos and outros and ano >= CONTAS_DESDE:
@@ -358,8 +429,9 @@ def main():
 
     if com_votos and OUT.exists():
         for velho in OUT.iterdir():
-            if velho.is_dir() and velho.name not in ("fotos", "posicoes"):  # são de fotos.py e posicoes.py
+            if velho.is_dir() and velho.name not in ("fotos", "posicoes", "emprestadas", "commons"):  # são de fotos.py e posicoes.py
                 shutil.rmtree(velho)
+    wiki = wikidata()
     totais, jogos = defaultdict(dict), defaultdict(lambda: defaultdict(list))
     for ano, (eleitos, vices, _) in por_ano.items():
         _, b, votos, validos, _, _ = prontos[ano]
@@ -372,10 +444,11 @@ def main():
             p = pessoas.raiz(r["chaves"][0])
             v = votos.get((sq, turnos.get(sq, turno)))
             total = validos.get((r["cargo"], r["SG_UE"], turno))
-            linha = [numero(sq), r["NM_URNA_CANDIDATO"], r["SG_PARTIDO"], r["SG_UF"], r["NM_UE"] if cargo in ("prefeito", "vereador") else None,
-                     v, round(100 * v / total, 1) if v and total else None, int(turno), round(b.get(sq, 0)),
-                     vices.get((r["cargo"], r["SG_UE"], r["NR_CANDIDATO"], turno)) or vices.get((r["cargo"], r["SG_UE"], r["NR_CANDIDATO"], "1")),
-                     (no_congresso(p) + [x for x in lugares[p] if x[:4] != [ano, cargo, r["SG_UE"] if cargo == "presidente" else r["SG_UF"], str(numero(sq))]]) or None]
+            linha = [numero(sq), nome_na_urna(r), r["SG_PARTIDO"], r["SG_UF"], r["NM_UE"] if cargo in ("prefeito", "vereador") else None,
+                     v, round(100 * v / total, 1) if v and total else None, int(turno), round(b.get(sq, 0)) if ano >= BENS_DESDE else None,
+                     vice_de(r, vices),
+                     (no_congresso(p) + [x for x in lugares[p] if x[:4] != [ano, cargo, r["SG_UE"] if cargo == "presidente" else r["SG_UF"], str(numero(sq))]]) or None,
+                     na_wikipedia(r, wiki)]
             grupos[cargo, r["SG_UF"] if cargo in POR_ESTADO else None].append(linha)
         for (cargo, uf), itens in grupos.items():
             itens.sort(key=lambda x: (x[4] or "", -(x[5] or 0), x[1]))
@@ -387,6 +460,9 @@ def main():
     for cargo, por in jogos.items():
         for ano, itens in por.items():
             gravar(OUT / str(ano) / f"{cargo}-jogos.json", {"campos": CAMPOS, "linhas": itens})
+
+    usados = {x[-1] for f in OUT.glob("[0-9]*/*.json") if (d := json.loads(f.read_text()))["campos"] == CAMPOS for x in d["linhas"]}
+    gravar(OUT / "wikidata.json", {q: img for gente in wiki.values() for q, _, img in gente if q in usados})
 
     ligacoes = {}
     for p, meus in dono.items():
@@ -407,7 +483,8 @@ def main():
             r = max(rs, key=lambda r: (not r["DS_SIT_TOT_TURNO"].startswith("#"), int(r["NR_TURNO"])))
             sq, chapa = r["SQ_CANDIDATO"], da_chapa(r, titulares)
             item = {"ano": ano, "cargo": r["DS_CARGO"].upper(), "uf": r["SG_UF"], "resultado": r["DS_SIT_TOT_TURNO"].upper()}
-            item["bens"] = round(b.get(sq, 0))
+            if ano >= BENS_DESDE:
+                item["bens"] = round(b.get(sq, 0))
             turno = turno_de(votos, chapa)
             if turno and votos[chapa, turno]:
                 item["votos"] = votos[chapa, turno]

@@ -124,7 +124,7 @@ const notaPautas = () => (legislatura() === 57 ? "" : " As pautas são do mandat
 // da lista; o sorteio, com a data dos dados como semente, só completa quando faltam.
 function ativosAgora() {
   const ultimo = indice.reduce((max, d) => (d.m.fim > max ? d.m.fim : max), "");
-  return new Set(indice.filter((d) => d.m.fim === ultimo).map((d) => d.id));
+  return new Set(indice.filter((d) => !ultimo || d.m.fim === ultimo).map((d) => d.id)); // mandato sem datas publicadas: todos
 }
 
 export function destaquesNoCargo(n) {
@@ -169,7 +169,7 @@ export async function baseCamara() {
 
 // ---------- Componentes Reutilizáveis ----------
 export function imgDeputado(d) {
-  const img = h("img", { src: d.urlFoto, alt: d.semFoto ? "" : `Foto oficial de ${d.nome}`, loading: "lazy" });
+  const img = h("img", { src: d.urlFoto, alt: d.semFoto ? "" : `${d.origemFoto?.tipo === "commons" ? "Foto" : "Foto oficial"} de ${d.nome}`, loading: "lazy" });
   // Enquanto a foto não chega, ou se ela falhar, ficam as iniciais: nunca um quadro vazio.
   if (!d.semFoto) {
     img.style.background = `url("${iniciais(d.nome)}") center / cover`;
@@ -1229,6 +1229,8 @@ export function blocoPergunta(pergunta, resposta, ...detalhes) {
 }
 
 export const milhar = (n) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL", notation: "compact", maximumFractionDigits: 1 });
+/** Antes de 2003 a Câmara não publica quando cada um entrou e saiu: sem isso não dá para calcular porcentagens. */
+const semHistorico = () => meta.cobertura?.exercicio === "nao_publicado";
 const cargoTse = (c) => (c.endsWith("SUPLENTE") ? `${c.toLowerCase()} no Senado` : c.toLowerCase());
 
 // Frases sem gênero; "ELEITO POR QP" e "ELEITO POR MÉDIA" são a mesma notícia para o leitor.
@@ -1435,6 +1437,8 @@ function linhasDoPlenario(dias, comum) {
   ];
 }
 
+const fonteCamara = () => h("p", { class: "pergunta-fonte" }, meta.cobertura?.votacoes_antigas ? "Fonte: Câmara dos Deputados, dados abertos e serviço antigo de votações." : "Fonte: Câmara dos Deputados.");
+
 function perguntasDoPerfil(d, verGastos, { tse, emendas, custo, presenca, relatorias, contato, ligacoes }) {
   const m = d.m;
   const linha = (...t) => h("p", {}, ...t);
@@ -1444,21 +1448,23 @@ function perguntasDoPerfil(d, verGastos, { tse, emendas, custo, presenca, relato
   const dias = diasNoPlenario(presenca, d.id);
   const aparece = blocoPergunta(
     "Aparece para votar?",
-    semVotos ? SEM_DADO_OFICIAL : m.participacao_votos == null ? "Ficou pouco tempo no cargo para medir." : `Votou em ${de100(m.participacao_votos)} votações.`,
+    semVotos ? SEM_DADO_OFICIAL : semHistorico() ? (d.votos?.length ? `Votou em ${fmtInt(d.votos.length)} das votações que encontramos.` : "Não encontramos nenhum voto desta pessoa.") : m.participacao_votos == null ? "Ficou pouco tempo no cargo para medir." : `Votou em ${de100(m.participacao_votos)} votações.`,
     m.participacao_votos != null && medianas.participacao_votos != null && regua(m.participacao_votos, medianas.participacao_votos, ["nenhuma", "todas"]),
+    semHistorico() && linha("Não calculamos a porcentagem, porque a Câmara não publica as datas em que cada um estava no cargo."),
     comparecimento && linha(`${comparecimento}, que é ${Math.round(medianas.participacao_votos)}.`),
     // Sem os dias separados, fica a porcentagem de sessões.
     ...(dias
       ? linhasDoPlenario(dias, presenca.comum)
-      : [m.presenca_plenario != null && linha(`Registrou presença em ${de100(m.presenca_plenario)} sessões do Plenário (o comum: ${Math.round(medianas.presenca_plenario)}).`)])
+      : [m.presenca_plenario != null && linha(`Registrou presença em ${de100(m.presenca_plenario)} sessões do Plenário (o comum: ${Math.round(medianas.presenca_plenario)}).`), fonteCamara()])
   );
 
   const lado = blocoPergunta(
     "De que lado vota?",
-    semVotos ? SEM_DADO_OFICIAL : m.alinhamento_governo == null ? "Há poucos votos para dizer." : ladoDoGoverno(m.alinhamento_governo),
+    semVotos ? SEM_DADO_OFICIAL : m.alinhamento_governo == null ? (meta.cobertura?.orientacoes === "nao_publicado" ? "Não encontramos o que o governo pediu em cada votação." : "Há poucos votos para dizer.") : ladoDoGoverno(m.alinhamento_governo),
     m.alinhamento_governo != null && regua(m.alinhamento_governo, medianas.alinhamento_governo, ["contra", "com o governo"]),
     m.alinhamento_governo != null && linha(`Votou como o líder do governo pediu em ${de100(m.alinhamento_governo)} vezes. O comum é ${Math.round(medianas.alinhamento_governo)}.`),
-    m.alinhamento_partido != null && linha(`Votou como o próprio partido pediu em ${de100(m.alinhamento_partido)} vezes.`)
+    m.alinhamento_partido != null && linha(`Votou como o próprio partido pediu em ${de100(m.alinhamento_partido)} vezes.`),
+    fonteCamara()
   );
 
   const temas = d.temas.slice(0, 3).map(([t]) => t);
@@ -1470,7 +1476,8 @@ function perguntasDoPerfil(d, verGastos, { tse, emendas, custo, presenca, relato
     linha(fraseLeis(m)),
     leis.length > 0 &&
       h("ul", {}, leis.map((p) => h("li", {}, h("a", { class: "table-link", href: p.url || fichaProp(p.id), target: "_blank", rel: "noopener" }, `${p.tipo} ${p.numero}/${p.ano}`), `: ${tituloSimples(p.ementa, 110).titulo}`))),
-    ...(relatorias?.legislatura === legislatura() ? linhasDeRelatoria(relatorias.deputados[d.id], relatorias.comum) : [])
+    ...(relatorias?.legislatura === legislatura() ? linhasDeRelatoria(relatorias.deputados[d.id], relatorias.comum) : []),
+    fonteCamara()
   );
 
   const quanto = blocoCusto(m, custo?.deputados[d.id], custo, verGastos);
@@ -1589,11 +1596,12 @@ async function paginaDeputado(id, cargo = cargoPadrao()) {
           { style: "min-inline-size:0;" },
           h("h1", { class: "titulo-lg" }, d.nome),
           h("p", { class: "perfil-partido" }, `Câmara dos Deputados, ${partidoDe(d)}, ${d.siglaUf}`),
-          h("p", { class: "quiz-meta", style: "margin:0.35rem 0 0;" }, d.m.dias ? `${noCargo ? `No cargo desde ${fmtData(d.m.inicio)}` : `No cargo entre ${fmtData(d.m.inicio)} e ${fmtData(d.m.fim)}`}. Ao todo, ${fmtInt(d.m.dias)} dias.` : "Sem período no cargo registrado")
+          h("p", { class: "quiz-meta", style: "margin:0.35rem 0 0;" }, !d.m.inicio && semHistorico() ? "A Câmara não publica as datas de entrada e saída deste mandato." : d.m.dias ? `${noCargo ? `No cargo desde ${fmtData(d.m.inicio)}` : `No cargo entre ${fmtData(d.m.inicio)} e ${fmtData(d.m.fim)}`}. Ao todo, ${fmtInt(d.m.dias)} dias.` : "Sem período no cargo registrado")
         )
       ),
       numerosDe({ ...d, cargo }, "numeros-topo", { comum: medianas }),
       avisoSituacao({ ...d, cargo, noCargo: ateOFim }, { encerrado }),
+      h("p", { class: "foto-credito" }, "Foto: Câmara dos Deputados. Pode ser de outra época."),
       h(
         "div",
         { class: "perfil-acoes" },

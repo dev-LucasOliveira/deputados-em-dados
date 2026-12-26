@@ -4,7 +4,7 @@
 // app.js, politicos.js e este arquivo se importam: nada daqui pode usar os outros antes de uma página abrir.
 import { h } from "./pautas.js";
 import { CARGOS } from "./cargos.js";
-import { cargosComDados, eleicaoEmTela, eleicoesDe, jaComecou, lerEleito, legivel, nBens } from "./eleitos-dados.js";
+import { cargosComDados, eleicaoEmTela, eleicoesDe, jaComecou, lerCreditos, lerEleito, legivel, nBens, TSE_COMPLETO } from "./eleitos-dados.js";
 import { enderecoDe, legislaturas, periodoPorExtenso } from "./legislatura.js";
 import { botaoComparar } from "./comparar.js";
 import { DE_UF, gradeDe, numerosDe, opcoesDeEstado, partidoDe, ufDe } from "./politicos.js";
@@ -15,7 +15,19 @@ import { icone } from "./icones.js";
 
 const FONTE = "Fonte: TSE. Os bens são informados pela própria pessoa, sem correção pela inflação; um aumento não indica irregularidade.";
 const AVISO = "O TSE informa quem venceu a eleição. Ele não diz se a pessoa assumiu ou se continua no cargo hoje.";
+const SOBRE_FOTOS = "Antes de 2006 ele não publica fotos nem bens: as fotos vêm de outras fontes, ditas no perfil de cada pessoa.";
+const SEM_BENS = "Não encontramos os bens declarados antes de 2006 em nenhuma fonte pública confiável.";
 const p = (...t) => h("p", null, ...t);
+const fora = (href, ...t) => h("a", { class: "link", href, target: "_blank", rel: "noopener" }, ...t);
+
+/** De onde veio a foto do perfil. A licença do Wikimedia Commons pede autor, licença e link. */
+async function creditoDaFoto({ semFoto, origemFoto: o, ano }) {
+  if (semFoto || !o) return ano < TSE_COMPLETO ? "Não encontramos uma foto. O TSE só publica as das eleições de 2006 em diante." : "Não encontramos a foto na fonte oficial.";
+  if (o.tipo === "tse") return o.ano === ano ? `Foto: TSE, eleição de ${ano}.` : `Foto: TSE, da eleição de ${o.ano}. Não encontramos a de ${ano}.`;
+  if (o.tipo !== "commons") return `Foto: ${o.tipo === "senado" ? "Senado Federal" : "Câmara dos Deputados"}. Pode ser de outra época.`;
+  const [autor, licenca, pagina] = (await lerCreditos())[o.codigo] || [];
+  return [`Foto: ${autor ? `${autor}, ` : ""}`, pagina ? fora(pagina, "Wikimedia Commons") : "Wikimedia Commons", `${licenca ? `, licença ${licenca}` : ""}. Não é a foto da candidatura e pode ser de outra época.`];
+}
 
 const lugarDe = (x) => (x.municipio ? `${x.municipio} (${x.uf})` : x.uf ? NOME_UF[x.uf] : "Brasil");
 
@@ -96,7 +108,9 @@ function linhaDeEleicao(x, _, todas) {
       pct != null && h("span", { class: "bens-trilho" }, h("span", { class: "bens-barra", style: `inline-size:${pct}%` })),
       pct != null && p(pct === 100 ? "Todos os votos válidos foram para esta candidatura." : `${fmtPct(pct)} dos votos válidos${turno && `, ${turno}`}.`),
       votos == null && p("Não encontramos os votos na fonte oficial."),
-      p(`Pelo partido ${partidoDe(x)}${x.vice ? `, com ${x.vice[0]} (${x.vice[1]}) de vice` : ""}.`)));
+      p(`Pelo partido ${partidoDe(x)}${x.vice ? `, com ${x.vice[0]} (${x.vice[1]}) de vice` : ""}.`),
+      x.fonteVice && p("O TSE lista dois vices nesta chapa, porque houve troca. O nome de quem ficou vem da ", fora(x.fonteVice.href, x.fonteVice.fonte), "."),
+      CARGOS[x.cargo].executivo && !x.vice && p("Não encontramos com segurança quem foi o vice.")));
 }
 
 const anosPorExtenso = (anos) => anos.length > 1 ? `${anos.slice(0, -1).join(", ")} e ${anos.at(-1)}` : String(anos[0]);
@@ -119,12 +133,13 @@ async function perfilDoEleito(pedida) {
   const { ano, m } = x;
   const futura = eleicoes.find((e) => !jaComecou(cargo, e.ano));
   const pais = cargo === "presidente";
-  const [comum, ligacoes, vencedores, cargos] = await Promise.all([
+  const [comum, ligacoes, vencedores, cargos, credito] = await Promise.all([
     info.porEstado || cargo === "governador" ? info.lerComum(ano, x.uf) : {},
     blocoLigacoes([...new Map(eleicoes.flatMap((e) => e.tambem).map((l) => [l.join(), l])).values()]
       .filter((l) => !eleicoes.some((e) => l[0] === e.ano && l[1] === cargo && e.id === `${l[2]}-${l[3]}`))),
     info.executivo ? vencedoresDoLugar(x) : [],
     pais ? cargosComDados(Object.keys(CARGOS)) : [],
+    creditoDaFoto(x),
   ]);
   const grupo = cargo === "governador" ? `os governadores eleitos em ${ano}` : `os ${info.varios} eleitos ${x.uf === "DF" ? "no" : `no estado ${DE_UF[x.uf]}`} ${NOME_UF[x.uf]} em ${ano}`;
   const lista = `#/politicos?${new URLSearchParams({ cargo, ano, ...(info.porEstado ? { uf: x.uf } : {}) })}`;
@@ -137,11 +152,12 @@ async function perfilDoEleito(pedida) {
   const comBens = eleicoes.filter((e) => e.m.bens != null).map((e) => [e.ano, e.m.bens]).sort((a, b) => b[0] - a[0]);
   const ultimo = comBens.find(([a]) => a === ano) || comBens[0]; // o mesmo ano dos números do topo
   const bens = blocoPergunta("O que declarou ter?",
-    !ultimo ? SEM_DADO_OFICIAL : `${ultimo[1] ? `${nBens(ultimo[1])} em bens` : "Não declarou nenhum bem"}, em ${ultimo[0]}.`,
+    !ultimo ? (ano < TSE_COMPLETO ? SEM_BENS : SEM_DADO_OFICIAL) : `${ultimo[1] ? `${nBens(ultimo[1])} em bens` : "Não declarou nenhum bem"}, em ${ultimo[0]}.`,
     comBens.length > 1 && barrasDeBens(comBens),
+    ultimo && eleicoes.some((e) => e.ano < TSE_COMPLETO) && p(SEM_BENS),
     comBens.some(([, v]) => v > 1e9 || (v > 0 && v < 100)) && p("Valor como consta no TSE. Pode haver erro de digitação no registro."),
     comum.bens != null && m.bens != null && p(`O comum entre ${grupo}: ${nBens(comum.bens)}.`),
-    h("p", { class: "pergunta-fonte" }, FONTE));
+    ultimo && h("p", { class: "pergunta-fonte" }, FONTE));
   const faz = h("section", { class: "pergunta" }, h("h2", null, "O que faz quem ocupa este cargo?"), p(info.explica));
 
   return h("div", { class: "container section-pad perfil" },
@@ -155,8 +171,9 @@ async function perfilDoEleito(pedida) {
           h("p", { class: "perfil-partido" }, pais ? `${partidoDe(x)}, Presidência da República` : `${partidoDe(x)}, ${lugarDe(x)}`),
           h("p", { class: "quiz-meta", style: "margin:0.35rem 0 0;" }, `Venceu a eleição para ${info.um} em ${anosPorExtenso(eleicoes.map((e) => e.ano).reverse())}.`,
             futura && ` O mandato da eleição de ${futura.ano} começa em ${futura.ano + 1}.`),
-          x.semFoto && h("p", { class: "quiz-meta" }, "Não encontramos a foto na fonte oficial."),
-          pais && h("p", { class: "presidente-faz" }, info.explica))),
+          pais && x.vice && h("p", { class: "presidente-vice" }, "Vice: ", h("strong", null, x.vice[0]), ` (${x.vice[1]})`),
+          pais && h("p", { class: "presidente-faz" }, info.explica),
+          h("p", { class: "foto-credito" }, credito))),
       numerosDe(x, "numeros-topo", { sufixo: ` em ${ano}`, comum }),
       !pais && h("div", { class: "perfil-acoes" },
         h("a", { class: "btn-dark btn-sm", href: `#/comparar?cargo=${cargo}&a=${x.id}.${ano}` }, "Comparar com outro"),
@@ -168,8 +185,10 @@ async function perfilDoEleito(pedida) {
         const mesma = eleicoes.some((e) => e.ano === v.ano && e.id === v.id);
         return h("li", null, h("a", { href: v.href, "aria-current": mesma ? "true" : null },
           h("span", { class: "rosto" }, imgDeputado(v)), h("span", { class: "vencedor-ano" }, String(v.ano)), h("strong", null, v.nome),
-          h("small", null, [partidoDe(v), v.m.pct != null && `${fmtPct(v.m.pct)} dos votos`].filter(Boolean).join(", "))));
-      }))));
+          h("small", null, [partidoDe(v), v.m.pct != null && `${fmtPct(v.m.pct)} dos votos`].filter(Boolean).join(", ")),
+          v.vice && h("small", null, `Vice: ${v.vice[0]} (${v.vice[1]})`)));
+      })),
+      h("p", { class: "pergunta-fonte" }, "Fonte: TSE. As eleições de 1994 em diante são as que têm o resultado de cada candidato publicado.")));
 }
 
 // ---------- Lista ----------
@@ -201,7 +220,7 @@ async function paginaGovernadores(ano, anos, cargos) {
       h("span", { class: "governador-texto" }, h("span", { class: "governador-uf" }, NOME_UF[x.uf]), h("strong", null, x.nome),
         h("small", null, [partidoDe(x), x.m.pct != null && `${fmtPct(x.m.pct)} dos votos`].filter(Boolean).join(", ")),
         x.m.bens != null && h("small", null, x.m.bens ? `${nBens(x.m.bens)} em bens` : "Não declarou bens"))), botaoComparar(x, ano)))),
-    h("p", { class: "pergunta-fonte" }, `Fonte: TSE. ${AVISO}`));
+    h("p", { class: "pergunta-fonte" }, `Fonte: TSE. ${AVISO} ${SOBRE_FOTOS}`));
 }
 
 export async function listaDeEleitos(cargo, params) {
@@ -220,7 +239,7 @@ export async function listaDeEleitos(cargo, params) {
   const uf = h("select", null, h("option", { value: "" }, info.porEstado ? "Escolha o estado" : "Todos os estados"), opcoesDeEstado(params.get("uf")));
   const partido = h("select");
   const eleicao = h("select", null, anos.map((a) => h("option", { value: a, selected: a === ano }, String(a))));
-  const ordem = h("select", null, [["nome", "Ordem alfabética"], ...info.ordens()].map(([k, rot]) => h("option", { value: k, selected: params.get("ord") === k }, rot)));
+  const ordem = h("select", null, [["nome", "Ordem alfabética"], ...info.ordens()].map(([k, rot]) => h("option", { value: k, disabled: k === "bens" && ano < TSE_COMPLETO, selected: params.get("ord") === k }, rot)));
   const status = h("p", { class: "lista-status", role: "status" });
   const nota = h("p", { class: "quiz-meta" }, "Do maior para o menor. Não é nota nem avaliação: votos dependem do tamanho do lugar, e bens são o que a pessoa informou.");
   const area = h("div");
@@ -271,7 +290,13 @@ export async function listaDeEleitos(cargo, params) {
       carregar().then(() => { status.tabIndex = -1; status.focus({ preventScroll: true }); });
     } }, o.textContent))));
   }
-  eleicao.addEventListener("input", () => { ano = Number(eleicao.value); carregar(); });
+  eleicao.addEventListener("input", () => {
+    ano = Number(eleicao.value);
+    const deBens = ordem.querySelector('[value="bens"]');
+    deBens.disabled = ano < TSE_COMPLETO;
+    if (deBens.disabled && ordem.value === "bens") ordem.value = "nome";
+    carregar();
+  });
   uf.addEventListener("input", () => { if (info.porEstado) { cidade.value = ""; carregar(); } else mostrar(); });
   nome.addEventListener("input", () => (info.porEstado && alcance() !== carregado ? carregar() : mostrar()));
   for (const el of [cidade, partido, ordem]) el.addEventListener("input", mostrar);
@@ -296,7 +321,7 @@ export async function listaDeEleitos(cargo, params) {
           comCidade && campo("Cidade", cidade), comCidade && cidades,
           campo("Partido", partido), campo("Ordenar por", ordem)))),
     h("div", { class: "lista-linha" }, status), nota, area,
-    h("p", { class: "pergunta-fonte" }, `Fonte: TSE. ${AVISO}`));
+    h("p", { class: "pergunta-fonte" }, `Fonte: TSE. ${AVISO} ${SOBRE_FOTOS}`));
 }
 
 // ---------- Página do estado ----------

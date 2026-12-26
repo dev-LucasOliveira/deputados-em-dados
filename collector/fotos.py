@@ -1,13 +1,16 @@
-"""Fotos oficiais de candidatura (TSE) de presidentes, governadores, deputados estaduais, prefeitos e vereadores.
+"""Fotos de candidatura (TSE) de presidentes, governadores, deputados estaduais, prefeitos e vereadores.
 
 Aqui ficam guardadas as de todos, menos prefeitos de eleições passadas e vereadores, só das capitais: são 58 mil
 vereadores por eleição, e o site ficaria pesado demais. As outras o site busca na hora (posicoes.py e api/foto.mjs).
 
 Roda depois do eleitos.py. Os pacotes de fotos têm até 2 GB por estado: aqui só são baixados os pedaços
 com as fotos de quem venceu. Grava web/data/eleitos/fotos/{ano}/{número}.webp (até 2008, {uf}-{número}) e a coluna `foto` nas listas.
+Quem não tem foto no TSE (ele só publica de 2006 em diante) ganha uma de outra fonte, sempre dita na tela: a coluna
+`foto_de` aponta a foto oficial da mesma pessoa em outra eleição, na Câmara ou no Senado; sem nenhuma, vale a do
+Wikimedia Commons (coluna `wiki`), guardada em commons/ com autor e licença em commons.json.
 Precisa do Pillow, para reduzir o arquivo. Sem lista nova, sai sem baixar nada. Foto que faltar não para nada: a tela mostra as iniciais.
 """
-import io, json, re, sys, urllib.request, zipfile
+import html, io, json, re, sys, time, urllib.parse, urllib.request, zipfile
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
@@ -18,6 +21,7 @@ from tse import norm
 
 URL = "https://cdn.tse.jus.br/estatistica/sead/eleicoes/eleicoes{0}/fotos/foto_cand{0}_{1}_div.zip"
 CARGOS = ("presidente", "governador", "estadual", "prefeito", "vereador")
+FOTOS_DESDE = 2006  # antes, o TSE não publica fotos
 PEQUENAS = ("prefeito", "vereador")  # nas listas a foto deles é pequena: arquivo menor
 
 
@@ -112,6 +116,65 @@ def do_senado():
         list(ex.map(baixar, ids))
 
 
+def de_outra_fonte(ano, ligadas, com_foto, senado):
+    """A foto oficial da mesma pessoa em outro lugar: [ano, uf, número] no TSE, ou ["camara" ou "senado", número]."""
+    no_tse = [x for x in ligadas or [] if isinstance(x[0], int) and str(chave(x[0], x[2], x[3])) in com_foto[x[0]]]
+    if no_tse:
+        perto = min(no_tse, key=lambda x: abs(x[0] - ano))
+        return [perto[0], perto[2], perto[3]]
+    for x in ligadas or []:
+        if x[0] == "senador" and str(x[1]) in senado:
+            return ["senado", x[1]]
+    return next((["camara", x[1]] for x in ligadas or [] if x[0] == "deputado"), None)
+
+
+def do_commons(arquivos):
+    """Baixa as fotos {código: arquivo} e guarda {código: [autor, licença, página]}: a licença pede o crédito."""
+    pasta, creditos = OUT / "commons", OUT / "commons.json"
+    feitos = json.loads(creditos.read_text()) if creditos.exists() else {}
+    faltam = [(q, a) for q, a in arquivos.items() if q not in feitos or not (pasta / f"{q}.webp").exists()]
+    pasta.mkdir(parents=True, exist_ok=True)
+
+    def abrir(url):
+        for tentativa in range(5):
+            try:
+                with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "dados-politicos/1.0 (dados abertos)"}), timeout=60) as r:
+                    return r.read()
+            except Exception as e:
+                if tentativa == 4 or getattr(e, "code", 0) == 404:
+                    raise
+                time.sleep(15 * (tentativa + 1))
+
+    texto = lambda meta, c: re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", str(meta.get(c, {}).get("value", ""))))).strip()
+    for i in range(0, len(faltam), 40):
+        lote = faltam[i:i + 40]
+        try:
+            r = json.loads(abrir("https://commons.wikimedia.org/w/api.php?" + urllib.parse.urlencode({
+                "action": "query", "format": "json", "formatversion": 2, "prop": "imageinfo", "iiprop": "url|extmetadata", "iiurlwidth": 500,
+                "iiextmetadatafilter": "Artist|LicenseShortName", "titles": "|".join(f"File:{a}" for _, a in lote)})))["query"]
+        except Exception as e:
+            print(f"Commons: {type(e).__name__}: {e}", flush=True)
+            continue
+        de = {x["to"]: x["from"] for x in r.get("normalized", [])}
+        infos = {de.get(p["title"], p["title"]): p["imageinfo"][0] for p in r["pages"] if p.get("imageinfo")}
+        for q, a in lote:
+            info = infos.get(f"File:{a}")
+            licenca = info and texto(info["extmetadata"], "LicenseShortName")
+            if not licenca:  # sem licença declarada, não usamos
+                continue
+            try:
+                foto = Image.open(io.BytesIO(abrir(info["thumburl"]))).convert("RGB")
+                foto.thumbnail((400, 560))
+                foto.save(pasta / f"{q}.webp", "WEBP", quality=82)
+                feitos[q] = [texto(info["extmetadata"], "Artist")[:120] or "autor não informado", licenca, info["descriptionurl"]]
+            except Exception as e:
+                print(f"foto do Commons {q}: {type(e).__name__}", flush=True)
+            time.sleep(0.2)
+    gravar(creditos, feitos)
+    print(f"Commons: {len(feitos)} fotos, de {len(arquivos)} pedidas", flush=True)
+    return set(feitos)
+
+
 def main():
     do_senado()
     so = set(sys.argv[1:])  # `fotos.py governador presidente` limita os cargos
@@ -132,14 +195,27 @@ def main():
         listas.append((arq, ano, dado, col))
         for x in dado["linhas"]:
             uf = x[col["uf"]]
-            if str(chave(ano, uf, x[col["id"]])) not in com_foto[ano] and (cargo not in PEQUENAS or cargo == "prefeito" and ano == ultima or norm(x[col["municipio"]]) == CAPITAIS.get(uf)):
+            if ano >= FOTOS_DESDE and str(chave(ano, uf, x[col["id"]])) not in com_foto[ano] and (cargo not in PEQUENAS or cargo == "prefeito" and ano == ultima or norm(x[col["municipio"]]) == CAPITAIS.get(uf)):
                 pedidos[ano, uf][x[col["id"]]] = (240, 336) if cargo in PEQUENAS else (322, 450)
     with ThreadPoolExecutor(12) as ex:
         for ano, feitas in ex.map(do_estado, pedidos.items()):
             com_foto[ano] |= feitas
+    senado = {f.stem for f in (OUT.parent / "senado" / "fotos").glob("*.webp")}
+    sem_oficial = set()
     for arq, ano, dado, col in listas:
-        dado["campos"].append("foto")
-        dado["linhas"] = [x + [1 if str(chave(ano, x[col["uf"]], x[col["id"]])) in com_foto[ano] else 0] for x in dado["linhas"]]
+        dado["campos"] += ["foto", "foto_de"]
+        for x in dado["linhas"]:
+            tem = str(chave(ano, x[col["uf"]], x[col["id"]])) in com_foto[ano]
+            outra = None if tem else de_outra_fonte(ano, x[col["tambem"]], com_foto, senado)
+            x += [int(tem), outra]
+            if not tem and not outra and x[col["wiki"]]:
+                sem_oficial.add(x[col["wiki"]])
+    arquivos = json.loads((OUT / "wikidata.json").read_text()) if listas else {}
+    livres = do_commons({q: arquivos[q] for q in sorted(sem_oficial) if q in arquivos}) if sem_oficial else set()
+    for arq, ano, dado, col in listas:
+        for x in dado["linhas"]:  # só fica o código de quem usa a foto de lá
+            if x[col["wiki"]] not in livres or x[-2] or x[-1]:
+                x[col["wiki"]] = None
         gravar(arq, dado)
 
 
