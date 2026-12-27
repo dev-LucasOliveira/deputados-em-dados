@@ -193,3 +193,6 @@ export function isDeliberativo(ev) {
 }
 
 export const isPlenario = (ev) => (ev.orgaos || []).some((o) => o.sigla === "PLEN" || o.sigla === "CN");
+
+/** [sim, não] de uma votação da Câmara: campo próprio nas antigas, no texto das outras; undefined se não houver. */
+export const placarDe = (v) => v.placar || v.descricao.match(/sim: (\d+); n[ãa]o: (\d+)/i)?.slice(1).map(Number);

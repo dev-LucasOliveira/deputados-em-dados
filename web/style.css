@@ -3528,3 +3528,18 @@ a.pt-chip { display: inline-flex; align-items: center; }
 .foto-credito { margin: 0.75rem 0 0; font-size: 0.8125rem; color: var(--ink-soft); }
 .foto-credito .link { display: inline; min-block-size: 0; padding: 0; font-size: inherit; }
 .presidente-vice { margin: 0.4rem 0 0; }
+
+/* ---------- Outros cargos no início ---------- */
+.cargos-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr)); gap: 0.75rem; margin: 0; padding: 0; list-style: none; }
+.cargos-grade a { display: flex; flex-direction: column; gap: 0.15rem; block-size: 100%; padding: 1.1rem 1.25rem; background: var(--bg-suave); border-radius: var(--raio-g); color: inherit; text-decoration: none; }
+.cargos-grade a:hover { background: var(--trilho); }
+.cargos-grade span { font-weight: 600; }
+.cargos-grade strong { font-size: 1.6rem; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; }
+.cargos-grade small { font-size: 0.8125rem; color: var(--ink-soft); }
+
+/* ---------- Histórico de votações ---------- */
+.pt-chip[aria-current="page"] { background: var(--cor); color: var(--bg); }
+.pt-troca { margin-block: 0.25rem 1rem; }
+.pt:not(.pt-pagina).pt-historico { max-inline-size: 56rem; margin-inline: auto; }
+.pt-historico .pt-acoes { margin-block-end: 1.5rem; }
+.pt-historico .lista-status { margin-block: 1rem 0.25rem; }

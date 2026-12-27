@@ -29,6 +29,8 @@ jobs:
       - name: Buscar as fotos oficiais
         continue-on-error: true
         run: pip install --quiet pillow && python3 collector/fotos.py && python3 collector/posicoes.py
+      - name: Contar pessoas e votações da base inteira
+        run: python3 collector/totais.py
       - name: Enviar o resultado
         run: |
           git config user.name  "github-actions[bot]"

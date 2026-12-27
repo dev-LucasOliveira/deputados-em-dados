@@ -7,10 +7,10 @@ import { paginaProposta } from "./proposta.js";
 import { NOME_UF } from "./formato.js";
 import { ir, marcarNoEndereco, noEndereco, real, telaAgora, trocarEndereco } from "./rotas.js";
 import { arquivoDe, caminho, enderecoDe, legislaturas, mandatoAcabou, outrosMandatos, periodoDe, compararMandatos } from "./legislatura.js";
-import { CARGOS, cargoPadrao, cargoPorRota, cargoPorRotaAntiga, fmtBRL, fmtDec, fmtInt, fmtPct, fmtPct0, getJSON, juntarLista, METRICAS_CAMARA, textoCoautor, textoLeis, VOTO_CAMARA } from "./cargos.js";
+import { CARGOS, cargoPadrao, cargoPorRota, cargoPorRotaAntiga, fmtBRL, fmtDec, fmtInt, fmtPct, fmtPct0, getJSON, juntarLista, lerTotais, METRICAS_CAMARA, textoCoautor, textoLeis, VOTO_CAMARA } from "./cargos.js";
 import { paginaSenador } from "./senado.js";
 import { blocoLigacoes, paginaEleito } from "./eleitos.js";
-import { cargosComDados, eleicaoDoMandato, eleicoesDe, iniciais, lerLigacoes } from "./eleitos-dados.js";
+import { cargosComDados, eleicaoDoMandato, eleicoesDe, iniciais, lerEleitos, lerLigacoes } from "./eleitos-dados.js";
 import "./estado.js";
 import { barraNaRota, paginaComparar } from "./comparar.js";
 import { ligarMovimento, trocarPagina } from "./movimento.js";
@@ -743,7 +743,6 @@ async function paginaHome() {
   const cargosBusca = Object.keys(CARGOS).filter((c) => politicos.some((p) => p.cargo === c)).sort((a, b) => Number(Boolean(CARGOS[b].tse)) - Number(Boolean(CARGOS[a].tse)));
   const outrosCargos = await cargosComDados(Object.keys(CARGOS).filter((c) => CARGOS[c].tse));
   const nomesCargos = juntarLista(cargos.map((c) => CARGOS[c].varios));
-  const nomesCasas = juntarLista(cargos.map((c) => `${CARGOS[c].casa === "Câmara" ? "da" : "do"} ${CARGOS[c].casa}`));
 
   // --- 1. HERO ---
   const inputBusca = h("input", {
@@ -830,7 +829,7 @@ async function paginaHome() {
     if (!formBusca.contains(e.target)) dropdown.hidden = true;
   });
 
-  const { atual, anteriores, arquivada } = await legislaturas();
+  const { atual, arquivada } = await legislaturas();
   const encerrado = arquivada || mandatoAcabou(atual);
 
   const [depB, , , depA] = destaquesNoCargo(4);
@@ -843,7 +842,7 @@ async function paginaHome() {
       "div",
       {},
       h("h1", { class: "titulo-xl" }, "O que os seus políticos fizeram?"),
-      h("p", { class: "lead-copy" }, `Veja como ${cargos.length > 1 ? nomesCargos : `os ${nomesCargos}`} ${juntarLista(["votaram", !semHistorico() && "se apareceram para trabalhar", "o que propuseram", meta.cobertura?.gastos !== "nao_publicado" && "quanto gastaram"].filter(Boolean))}. Tudo vem de registros oficiais, sem opinião.`)
+      h("p", { class: "lead-copy" }, `Veja como ${cargos.length > 1 ? nomesCargos : `os ${nomesCargos}`} ${juntarLista(["votaram", !semHistorico() && "se apareceram para trabalhar", "o que propuseram", meta.cobertura?.gastos !== "nao_publicado" && "quanto gastaram"].filter(Boolean))}.${outrosCargos.length ? " Veja também quem venceu as eleições, de presidente a vereador." : ""} Tudo vem de registros oficiais, sem opinião.`)
     ),
     h(
       "div",
@@ -862,20 +861,20 @@ async function paginaHome() {
   );
   const secPainel = votacao && painelVotacao(votacao, new Map(indice.map((d) => [Number(d.id), d])));
 
-  const metasCargos = (await Promise.all(cargos.map((c) => CARGOS[c].lerMeta?.().catch(() => null)))).filter(Boolean);
-  const totalVotacoes = metasCargos.reduce((s, m) => s + (m.votacoes || 0), 0);
+  const base = await lerTotais();
 
   // --- 2. FAIXA DE NÚMEROS ---
-  const secStats = h(
+  // Tamanho da base inteira, igual em qualquer mandato. Sem o arquivo, a faixa não aparece.
+  const secStats = base && h(
     "section",
-    { class: "container", "aria-label": "Resumo da base de dados" },
+    { class: "container", "aria-label": "Tamanho da base de dados" },
     h(
       "div",
       { class: "stats-strip" },
       ...[
-        [fmtInt(noCargo.length), `${nomesCargos} ${semHistorico() ? "que passaram pelo cargo" : encerrado ? "no fim do mandato" : "no cargo"}`],
-        [fmtInt(totalVotacoes), `votações ${nomesCasas} desde ${anoInicio()}`],
-        ...(anteriores.length ? [[fmtInt(anteriores.length + 1), `mandatos ${nomesCasas}, de ${periodoDe(Math.min(...anteriores)).slice(0, 4)} até hoje`]] : []),
+        [fmtInt(base.pessoas), "políticos que passaram pelo cargo, de presidente a vereador"],
+        [fmtInt(base.votacoes.deputado + base.votacoes.senador), `votações da Câmara e do Senado desde ${base.votacoes_desde}`],
+        [fmtInt(base.eleicoes), `eleições desde ${base.eleicoes_desde}`],
         ["100%", "dados de fontes oficiais"],
       ].map(([val, rot]) => h("div", { class: "stat-cell" }, h("strong", {}, val), h("span", {}, rot)))
     )
@@ -1029,10 +1028,20 @@ async function paginaHome() {
 
   // Ordem da vitrine: cargo padrão primeiro, depois os demais com dados.
   const ordemVitrine = [...cargos].sort((a, b) => Number(Boolean(CARGOS[b].padrao)) - Number(Boolean(CARGOS[a].padrao)));
-  const totaisOutros = await Promise.all(outrosCargos.map(async (c) => [c, (await eleicoesDe(c)).length]));
-  const linksOutrosCargos = totaisOutros.length > 0 && h("div", { class: "vitrine-topo" },
-    h("div", {}, h("h3", { class: "titulo-md" }, "Outros cargos"), h("p", { class: "quiz-meta" }, "Quem venceu cada eleição, com votos, partido e bens declarados à Justiça Eleitoral.")),
-    h("div", { class: "pt-filtros" }, totaisOutros.map(([c]) => h("a", { class: "pt-chip", href: `#/politicos?cargo=${c}` }, CARGOS[c].titulo))));
+  const eleitosPorCargo = (await lerEleitos())?.cargos || {};
+  const totaisOutros = await Promise.all(outrosCargos.map(async (c) => {
+    const anos = await eleicoesDe(c);
+    return [c, anos, anos.reduce((soma, a) => soma + eleitosPorCargo[c][a], 0)];
+  }));
+  const linksOutrosCargos = totaisOutros.length > 0 && [
+    h("div", { class: "vitrine-topo" },
+      h("div", {}, h("h3", { class: "titulo-md" }, "Quem venceu as eleições para os outros cargos"), h("p", { class: "quiz-meta" }, "Votos, partido e bens declarados à Justiça Eleitoral. Quem venceu mais de uma vez conta em cada eleição."))),
+    h("ul", { class: "cargos-grade" }, totaisOutros.map(([c, anos, total]) => h("li", {},
+      h("a", { href: `#/politicos?cargo=${c}` },
+        h("span", {}, CARGOS[c].titulo),
+        h("strong", {}, fmtInt(total)),
+        h("small", {}, `em ${fmtInt(anos.length)} ${anos.length === 1 ? "eleição" : "eleições"}, de ${anos.at(-1)} a ${anos[0]}`))))),
+  ];
   const secExplorar = h(
     "section",
     { class: "container section-pad" },
@@ -1111,8 +1120,8 @@ async function paginaHome() {
         h(
           "div",
           {},
-          h("h2", { class: "titulo-md" }, "Compare dois deputados federais"),
-          h("p", { style: "color:var(--ink-soft); font-size:0.95rem; margin:0.5rem 0 1.25rem;" }, `Exemplo: ${depA.nome} (${depA.siglaPartido}-${depA.siglaUf}), em preto, e ${depB.nome} (${depB.siglaPartido}-${depB.siglaUf}), em cinza. O traço marca o comum entre os deputados federais.`),
+          h("h2", { class: "titulo-md" }, "Compare dois políticos do mesmo cargo"),
+          h("p", { style: "color:var(--ink-soft); font-size:0.95rem; margin:0.5rem 0 1.25rem;" }, `De presidente a vereador, em qualquer período. Exemplo: ${depA.nome} (${depA.siglaPartido}-${depA.siglaUf}), em preto, e ${depB.nome} (${depB.siglaPartido}-${depB.siglaUf}), em cinza. O traço marca o comum entre os deputados federais.`),
           h(
             "div",
             { class: "mini-bars" },
@@ -3292,6 +3301,7 @@ async function paginaMetodologia() {
   const presenca = await getJSON("data/presenca.json").catch(() => null);
   const relatorias = await getJSON("data/relatorias.json").catch(() => null);
   const senado = await getJSON("data/senado/meta.json").catch(() => null);
+  const base = await lerTotais();
   let n = 0;
   const titulo = (texto) => h("h2", {}, `${++n}. ${texto}`);
   return h(
@@ -3304,7 +3314,7 @@ async function paginaMetodologia() {
       h(
         "p",
         {},
-        `Tudo aqui é coletado automaticamente de fontes oficiais: ${atual ? "a Câmara dos Deputados (votos, presença, propostas e gastos), o Senado Federal (senadores), o Portal da Transparência (emendas) e o Tribunal Superior Eleitoral (eleição e bens)" : "a Câmara dos Deputados, o Senado Federal e o Tribunal Superior Eleitoral (eleições)"}. Os números cobrem o mandato ${periodo()}, que começou em fevereiro de ${anoInicio()}. A Câmara chama esse período de quatro anos de ${legislatura()}ª Legislatura.`
+        `Tudo aqui é coletado automaticamente de fontes oficiais: ${atual ? "a Câmara dos Deputados (votos, presença, propostas e gastos), o Senado Federal (senadores), o Portal da Transparência (emendas) e o Tribunal Superior Eleitoral (eleição e bens)" : "a Câmara dos Deputados, o Senado Federal e o Tribunal Superior Eleitoral (eleições)"}. ${base ? `A base tem ${fmtInt(base.pessoas)} políticos, de presidente a vereador, ${fmtInt(base.votacoes.deputado + base.votacoes.senador)} votações da Câmara e do Senado desde ${base.votacoes_desde} e ${fmtInt(base.eleicoes)} eleições desde ${base.eleicoes_desde}. ` : ""}Os números desta página cobrem o mandato ${periodo()}, que começou em fevereiro de ${anoInicio()}. A Câmara chama esse período de quatro anos de ${legislatura()}ª Legislatura.`
       ),
       titulo("Por que não damos nota"),
       h(
@@ -3385,6 +3395,7 @@ async function paginaMetodologia() {
       titulo("Presidente, governadores, deputados estaduais, prefeitos e vereadores"),
       h("p", {}, "Destes cargos o site mostra a eleição e os bens declarados, dos arquivos abertos do Tribunal Superior Eleitoral. Cada lista tem quem venceu a eleição, e não quem está no cargo hoje: o TSE não informa quem saiu depois. Votos, gastos e projetos dessas pessoas ficam em sites separados de cada estado e cidade, e ainda não entram."),
       h("p", {}, "A mesma pessoa em cargos diferentes é ligada pelo cadastro da Justiça Eleitoral, nunca só pelo nome."),
+      base && h("p", {}, `Os ${fmtInt(base.pessoas)} políticos da base são contados uma vez cada, mesmo com vários cargos e mandatos. Entram os deputados federais e senadores que passaram pelo cargo desde ${base.votacoes_desde}, inclusive suplentes, e quem venceu as eleições para os outros cargos cujo mandato já começou. Alguém que venceu e não assumiu pode estar na conta, porque o TSE não informa. Quando a fonte não permite ligar dois registros, a mesma pessoa pode contar mais de uma vez.`),
       titulo("Dados antigos: o que encontramos e o que falta"),
       h("ul", {},
         h("li", {}, h("strong", {}, "Votações da Câmara antes de 2003: "), "os dados abertos quase não têm. Buscamos no serviço antigo de votações, também da Câmara (camara.leg.br/SitCamaraWS), que guarda o voto de cada deputado desde 1991. Ele quase nunca diz se a proposta passou nem o que o governo pediu: mostramos o placar e deixamos o resto sem resposta. Podem existir votações que a Câmara não publicou."),

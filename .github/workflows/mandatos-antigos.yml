@@ -72,6 +72,7 @@ jobs:
             mv "$pasta" "web/data/$n"
           done
           cd collector && python3 -c "import build; build.listar_guardados()"
+          python3 totais.py
       - name: Commitar
         run: |
           git config user.name  "github-actions[bot]"

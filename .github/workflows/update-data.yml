@@ -70,6 +70,10 @@ jobs:
         timeout-minutes: 60
         run: python3 collector/eleitos.py && pip install --quiet pillow && python3 collector/fotos.py && python3 collector/posicoes.py
 
+      - name: Contar pessoas e votações da base inteira
+        continue-on-error: true
+        run: python3 collector/totais.py
+
       - name: Anotar o que falhou
         env:
           RESULTADOS: |
