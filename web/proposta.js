@@ -4,7 +4,7 @@ import {
   botaoEnviar,
   aviso, carregarDeputados, diaLegivel, get, h, linhaMeuVoto, linhaPasso, linkFora, linkOficial, listaVotos, placar, seletorDeputado,
 } from "./pautas.js";
-import { citacao, classificar, norm, tituloSimples } from "./pautas-regras.js";
+import { chaveMateria, citacao, classificar, norm, placarDe, tituloSimples } from "./pautas-regras.js";
 import { getJSON } from "./cargos.js";
 import { icone } from "./icones.js";
 import { andamento, marcos, TIPOS_EXPLICADOS } from "./proposta-regras.js";
@@ -61,6 +61,25 @@ function porPartido(votos) {
   );
 }
 
+/** Votações da proposta nos arquivos do site, no mandato em tela: a API da Câmara quase não tem as antigas. */
+async function doArquivo(prop) {
+  const [vots, materias] = await Promise.all(["data/votacoes.json", "data/materias.json"].map((u) => getJSON(u).catch(() => null)));
+  if (!vots || !materias) return null;
+  const codigo = chaveMateria({ sigla: prop.siglaTipo, numero: prop.numero, ano: prop.ano });
+  const itens = vots.filter((v) => {
+    const m = materias[v.id.split("-")[0]];
+    return m && (m[3] === prop.id || chaveMateria({ sigla: m[0], numero: m[1], ano: m[2] }) === codigo);
+  });
+  if (!itens.length) return null;
+  return [
+    h("ol", { class: "pt-passos" }, ...itens.sort((a, b) => a.data.localeCompare(b.data)).map((v) => {
+      const nums = placarDe(v);
+      return linhaPasso(dataCurta(v.data), `${classificar(v.descricao, v.aprovacao).frase}${nums ? `: ${nums[0]} Sim e ${nums[1]} Não` : ""}`);
+    })),
+    h("p", { class: "pt-nota" }, "O voto de cada deputado está no perfil dele, na aba “Como votou”."),
+  ];
+}
+
 /** Votações do Plenário sobre esta proposta, com o placar da mais importante que teve voto registrado. */
 async function votacoes(prop) {
   const mesma = (c) =>
@@ -87,7 +106,7 @@ async function votacoes(prop) {
     .filter((v) => v.siglaOrgao === "PLEN" && mesma(citacao(v.descricao)))
     .map((v) => ({ ...v, info: classificar(v.descricao, v.aprovacao) }));
 
-  if (!todas.length) return h("p", { class: "pt-nota" }, "Ainda não houve votação desta proposta no Plenário.");
+  if (!todas.length) return (await doArquivo(prop)) || h("p", { class: "pt-nota" }, "Não encontramos votação desta proposta no Plenário.");
 
   const candidatas = [...todas]
     .sort((a, b) => b.info.peso - a.info.peso || b.dataHoraRegistro.localeCompare(a.dataHoraRegistro))
@@ -122,6 +141,8 @@ async function votacoes(prop) {
   );
 
   if (!principal) {
+    const guardadas = await doArquivo(prop);
+    if (guardadas) return guardadas;
     return [
       h(
         "p",

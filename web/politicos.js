@@ -6,7 +6,7 @@ import { ir, telaAgora, trocarEndereco } from "./rotas.js";
 import { h } from "./pautas.js";
 import { CARGOS, juntarLista } from "./cargos.js";
 import { cargosDoEstado, chipsDeCargo, listaDeEleitos } from "./eleitos.js";
-import { anoDaEleicao, cargosComDados, ehTse, eleicaoDoMandato, eleicaoEmTela, eleicoesDe } from "./eleitos-dados.js";
+import { anoDaEleicao, cargosComDados, siglaLegivel, ehTse, eleicaoDoMandato, eleicaoEmTela, eleicoesDe } from "./eleitos-dados.js";
 import { botaoComparar } from "./comparar.js";
 import { escolhaDeMandato, legislaturas, mandatoAcabou, periodoPorExtenso } from "./legislatura.js";
 import { icone } from "./icones.js";
@@ -17,7 +17,7 @@ export { CARGOS };
 export const partidoDe = (p) => {
   const sigla = p.siglaPartido ?? p.partido;
   if (!sigla || sigla === "Sem registro") return "Partido não informado";
-  return sigla === "S/Partido" || sigla === "S.PART." ? "Sem partido" : sigla;
+  return sigla === "S/Partido" || sigla === "S.PART." ? "Sem partido" : siglaLegivel(sigla);
 };
 const SEM_DATAS = "Antes de 2003, a Câmara não publica quando cada deputado entrou e saiu. A lista tem todos os que passaram pelo cargo no período, também os suplentes.";
 export const ufDe = (p) => p.siglaUf ?? p.uf;
@@ -160,7 +160,7 @@ export async function paginaPoliticos(params) {
   const nome = h("input", { type: "search", placeholder: "Nome da pessoa", value: params.get("q") || "" });
   const uf = h("select", null, h("option", { value: "" }, "Todos os estados"), opcoesDeEstado(params.get("uf")));
   const partido = h("select", null, h("option", { value: "" }, "Todos os partidos"),
-    [...new Set(todos.map(partidoDe))].sort((a, b) => a.localeCompare(b, "pt-BR")).map((p) => h("option", { value: p, selected: params.get("partido") === p }, p)));
+    [...new Set(todos.map(partidoDe))].sort((a, b) => a.localeCompare(b, "pt-BR")).map((p) => h("option", { value: p, selected: partidoDe({ partido: params.get("partido") }) === p }, p)));
   const ordem = h("select");
   const campoOrdem = h("label", { class: "filter-field" }, h("span", null, "Ordenar por"), ordem);
   const soCargo = h("input", { type: "checkbox", checked: params.get("todos") !== "1" });
@@ -223,7 +223,8 @@ export async function paginaPoliticos(params) {
     // Prefeitos e estaduais ficam em listas próprias: a busca pelo nome aponta para lá.
     const outras = q.length > 2 && !cargo ? eleitos.filter((x) => x === "prefeito" || x === "estadual") : [];
     emOutros.hidden = !outras.length;
-    emOutros.replaceChildren("Procurar esse nome também entre os ", ...outras.flatMap((x, i) => [i ? " e os " : "", h("a", { class: "link", href: `#/politicos?${new URLSearchParams({ cargo: x, q: nome.value.trim() })}` }, CARGOS[x].varios)]), ".");
+    emOutros.replaceChildren("Procurar esse nome também entre os ", ...outras.flatMap((x, i) => [i ? " e os " : "", h("a", { class: "link", href: `#/politicos?${new URLSearchParams({ cargo: x, q: nome.value.trim() })}` }, CARGOS[x].varios)]), ".",
+      ...(eleitos.includes("vereador") ? [" Para ", h("a", { class: "link", href: `#/politicos?${new URLSearchParams({ cargo: "vereador", q: nome.value.trim() })}` }, "vereadores"), ", escolha antes o estado."] : []));
     // O endereço guarda os filtros: "voltar" e link copiado caem na mesma lista.
     const novos = new URLSearchParams(Object.entries({ cargo, q: nome.value.trim(), uf: uf.value, partido: partido.value, ord: ord === "nome" ? "" : ord, todos: soCargo.checked || semDatas() ? "" : "1" }).filter(([, v]) => v));
     if (/^#\/(politicos|deputados|senadores)/.test(telaAgora())) trocarEndereco(`#/politicos${novos.size ? `?${novos}` : ""}`);

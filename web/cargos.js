@@ -16,6 +16,10 @@ const nomeLegivel = (nome) =>
     ? nome
     : nome.toLowerCase().replace(/(^|[\s.'’-])(\p{L})/gu, (_, antes, letra) => antes + letra.toUpperCase()).replace(/ (D[aeo]s?|E) /g, (p) => p.toLowerCase());
 
+/** Tamanho da base inteira (collector/totais.py), igual em qualquer mandato; null sem o arquivo. */
+let totais;
+export const lerTotais = () => (totais ??= fetch("data/totais.json").then((r) => (r.ok ? r.json() : null)).catch(() => null));
+
 /** Lê do mandato em tela ou, com `n`, de um mandato específico. */
 export function getJSON(url, n) {
   const chave = n ? `${n} ${url}` : url;
@@ -54,7 +58,7 @@ export const VOTO_CAMARA = { S: "Sim", N: "Não", A: "Abstenção", O: "Obstruç
 export const VOTO_SENADO = { S: "Sim", N: "Não", A: "Abstenção", P: "Presente, não votou", M: "Em atividade do Senado", L: "De licença", F: "Faltou", X: "Presidia a sessão" };
 
 const contou = (v) => ["S", "N", "A", "O"].includes(v);
-const DECIDE_NO_SENADO = /^votação (nominal )?(d[aoe]s? )?(projetos?|propostas?|substitutivo|medida|plp?|pec|mpv|pdl|pls|plc|prs)\b/i;
+export const DECIDE_NO_SENADO = /^votação (nominal )?(d[aoe]s? )?(projetos?|propostas?|substitutivo|medida|plp?|pec|mpv|pdl|pls|plc|prs)\b/i;
 
 // ---------- Métricas da Câmara ----------
 export const METRICAS_CAMARA = [

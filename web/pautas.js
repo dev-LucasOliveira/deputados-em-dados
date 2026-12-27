@@ -3,7 +3,7 @@ import {
   norm, proximoPasso, statusPauta, tituloSimples,
 } from "./pautas-regras.js";
 import { caminho, enderecoDe, legislaturas } from "./legislatura.js";
-import { real } from "./rotas.js";
+import { noEndereco, real } from "./rotas.js";
 import { icone } from "./icones.js";
 
 const CAMARA_API = "https://dadosabertos.camara.leg.br/api/v2";
@@ -792,15 +792,12 @@ export function secaoDecididos() {
 // ---------- Página ----------
 export async function paginaPautas() {
   const { atual, arquivada } = await legislaturas();
-  if (arquivada) {
-    return h(
-      "section",
-      { class: "container section-pad pt" },
-      h("h1", { class: "titulo-lg" }, "O que a Câmara está decidindo"),
-      h("p", { class: "pt-resumo" }, "A agenda e as decisões de agora são do mandato atual."),
-      h("a", { class: "btn-dark btn-sm", href: enderecoDe(atual, atual, "#/pautas") }, "Ver as pautas atuais")
-    );
-  }
+  const historico = arquivada || noEndereco("ver") === "historico";
+  const troca = h("nav", { class: "pt-filtros pt-troca", "aria-label": "Pautas" },
+    h("a", { class: "pt-chip", href: arquivada ? enderecoDe(atual, atual, "#/pautas") : "#/pautas", "aria-current": historico ? null : "page" }, "Agora na Câmara"),
+    h("a", { class: "pt-chip", href: "#/pautas?ver=historico", "aria-current": historico ? "page" : null }, "Já votadas"));
+  // Importa só aqui: acervo.js usa cargos.js, que usa este arquivo.
+  if (historico) return (await import("./acervo.js")).paginaAcervo(troca);
   const resumo = h("p", { class: "pt-resumo" }, "Consultando a agenda da Câmara…");
   const proximas = h("div", null, h("p", { class: "pt-carregando" }, "Carregando…"));
   const comissoes = h("div", { class: "pt-lista" });
@@ -887,7 +884,7 @@ export async function paginaPautas() {
   return h(
     "section",
     { class: "container section-pad pt pt-pagina" },
-    h("header", null, h("h1", { class: "titulo-lg" }, "O que a Câmara está decidindo"), resumo),
+    h("header", null, h("h1", { class: "titulo-lg" }, "O que a Câmara está decidindo"), resumo, troca),
     h("aside", { class: "pt-lado", "aria-label": "Seu deputado" }, seletorDeputado(decididos.redesenhar)),
     h("div", { class: "pt-principal" }, blocoProximas, h("h2", null, "Acabou de ser decidido"), decididos.el, blocoComissoes, rodape)
   );
