@@ -12,7 +12,8 @@ import { blocosDoGoverno, lerGovernos } from "./governo.js";
 import { blocoGastoFederal, blocoResultados, lerResultados } from "./resultados.js";
 import { ir, telaAgora, trocarEndereco } from "./rotas.js";
 import { botaoComparar } from "./comparar.js";
-import { DE_UF, gradeDe, numerosDe, opcoesDeEstado, partidoDe, ufDe } from "./politicos.js";
+import { DE_UF, gradeDe, numerosDe, opcoesDeEstado, partidoDe, rolarAteMarcado, ufDe } from "./politicos.js";
+import { campoBusca, filtrar } from "./busca.js";
 import {
   barrasDeBens, blocoPergunta, fmtInt, fmtPct, imgDeputado, NOME_UF, nomeDeCidade, norm, origemDaCampanha, parteDosVotos, resultadoDaEleicao, SEM_DADO_OFICIAL,
 } from "./app.js";
@@ -227,12 +228,8 @@ export const chipsDeCargo = (cargos, marcado, aoTocar) => [["", "Todos"], ...car
   h("button", { type: "button", class: "pt-chip", "data-cargo": valor, "aria-pressed": String(valor === marcado), onclick: () => aoTocar(valor) }, rotulo));
 
 function navDeCargos(cargos, cargo) {
-  const nav = h("div", { class: "pt-filtros", role: "group", "aria-label": "Cargo" },
-    chipsDeCargo(cargos, cargo, (c) => { ir(c ? `#/politicos?cargo=${c}` : "#/politicos"); }));
-  // No celular os cargos rolam de lado: o marcado tem de aparecer.
-  const marcado = nav.querySelector('[aria-pressed="true"]');
-  new ResizeObserver((_, obs) => { if (nav.isConnected && nav.clientWidth) { nav.scrollLeft = marcado.offsetLeft - nav.offsetLeft - 16; obs.disconnect(); } }).observe(nav);
-  return nav;
+  return rolarAteMarcado(h("div", { class: "pt-filtros", role: "group", "aria-label": "Cargo" },
+    chipsDeCargo(cargos, cargo, (c) => { ir(c ? `#/politicos?cargo=${c}` : "#/politicos"); })));
 }
 
 /** Uma pessoa por estado: a grade inteira cabe na vista, sem busca nem filtros. */
@@ -265,8 +262,14 @@ export async function listaDeEleitos(cargo, params) {
   }
 
   const nome = h("input", { type: "search", placeholder: "Nome da pessoa", value: params.get("q") || "" });
-  const cidade = h("input", { type: "search", placeholder: "Todas as cidades", list: "dl-cidades", autocomplete: "off", value: params.get("cidade") || "" });
-  const cidades = h("datalist", { id: "dl-cidades" });
+  let nomesDeCidades = [];
+  const buscaCidade = campoBusca({
+    rotulo: "Cidade", placeholder: "Todas as cidades", vazio: "Nenhuma cidade com esse nome no estado.",
+    procurar: (termos) => filtrar(nomesDeCidades.map((c) => ({ rotulo: c, valor: c, texto: norm(c) })), termos, 6),
+    aoEscolher: (c) => { cidade = c || ""; mostrar(); },
+  });
+  let cidade = params.get("cidade") || "";
+  buscaCidade.mostrarEscolhido(cidade);
   const uf = h("select", null, h("option", { value: "" }, info.porEstado ? "Escolha o estado" : "Todos os estados"), opcoesDeEstado(params.get("uf")));
   const partido = h("select");
   const eleicao = h("select", null, anos.map((a) => h("option", { value: a, selected: a === ano }, String(a))));
@@ -295,23 +298,25 @@ export async function listaDeEleitos(cargo, params) {
     const escolhido = partido.value || params.get("partido") || "";
     partido.replaceChildren(h("option", { value: "" }, "Todos os partidos"),
       ...[...new Set(pessoas.map(partidoDe))].sort((a, b) => a.localeCompare(b, "pt-BR")).map((s) => h("option", { value: s, selected: s === escolhido }, s)));
-    cidades.replaceChildren(...[...new Set(pessoas.map((x) => x.municipio).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR")).map((c) => h("option", { value: c })));
+    nomesDeCidades = [...new Set(pessoas.map((x) => x.municipio).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
     mostrar();
   }
 
   function mostrar() {
-    const [q, c, k] = [norm(nome.value.trim()), norm(cidade.value.trim()), ordem.value];
+    const [q, c, k] = [norm(nome.value.trim()), norm(cidade), ordem.value];
     const inteira = c && pessoas.some((x) => norm(x.municipio) === c); // "Lagoa" não traz "Lagoa Santa"
     let lista = pessoas.filter((x) => (!q || norm(x.nome).includes(q)) && (!c || (inteira ? norm(x.municipio) === c : norm(x.municipio).includes(c)))
       && (!partido.value || partidoDe(x) === partido.value) && (info.porEstado || !uf.value || ufDe(x) === uf.value));
     if (k !== "nome") lista = lista.slice().sort((a, b) => (a.m[k] == null) - (b.m[k] == null) || b.m[k] - a.m[k]);
     nota.hidden = k === "nome";
     const falta = info.porEstado && !carregado;
+    if (info.porEstado) campoEstado.hidden = falta; // os 27 botões já fazem esse papel
+    buscaCidade.caixa.hidden = !uf.value;
     status.textContent = falta ? `Escolha o estado para ver os ${info.varios}${cargo === "vereador" ? "" : ", ou busque pelo nome"}.`
       : lista.length ? `${fmtInt(lista.length)} ${lista.length === 1 ? `${info.um} que venceu` : `${info.varios} que venceram`} a eleição de ${ano}`
       : "Ninguém encontrado. Confira o nome ou retire algum filtro.";
     area.replaceChildren(...(falta ? [estadosParaEscolher()] : gradeDe(lista, ano, { nivel: "h2", compacta: cargo !== "estadual" || ano < 2018 }, 48)));
-    const novos = new URLSearchParams(Object.entries({ cargo, ano: ano === emTela ? "" : ano, q: nome.value.trim(), uf: uf.value, cidade: cidade.value.trim(), partido: partido.value, ord: k === "nome" ? "" : k }).filter(([, v]) => v));
+    const novos = new URLSearchParams(Object.entries({ cargo, ano: ano === emTela ? "" : ano, q: nome.value.trim(), uf: uf.value, cidade, partido: partido.value, ord: k === "nome" ? "" : k }).filter(([, v]) => v));
     if (telaAgora().startsWith("#/politicos")) trocarEndereco(`#/politicos?${novos}`);
   }
   // Sem estado escolhido, a tela já oferece os 27 em vez de ficar vazia.
@@ -328,13 +333,14 @@ export async function listaDeEleitos(cargo, params) {
     if (deBens.disabled && ordem.value === "bens") ordem.value = "nome";
     carregar();
   });
-  uf.addEventListener("input", () => { if (info.porEstado) { cidade.value = ""; carregar(); } else mostrar(); });
+  uf.addEventListener("input", () => { if (info.porEstado) { cidade = ""; buscaCidade.mostrarEscolhido(""); carregar(); } else mostrar(); });
   nome.addEventListener("input", () => (info.porEstado && alcance() !== carregado ? carregar() : mostrar()));
-  for (const el of [cidade, partido, ordem]) el.addEventListener("input", mostrar);
-  await carregar();
-
+  for (const el of [partido, ordem]) el.addEventListener("input", mostrar);
   const campo = (rot, el) => h("label", { class: "filter-field" }, h("span", null, rot), el);
   const comCidade = cargo === "prefeito" || cargo === "vereador";
+  const campoEstado = campo("Estado", uf);
+  await carregar();
+
   return h("div", { class: "container pagina-lista" },
     h("div", { class: "pagina-topo" },
     h("h1", { class: "titulo-lg" }, info.titulo),
@@ -343,13 +349,12 @@ export async function listaDeEleitos(cargo, params) {
       navDeCargos(cargos, cargo),
       h("label", { class: "mandato-escolha" }, h("span", null, "Eleição"), eleicao))),
     h("div", { class: "filter-bar" },
-      info.porEstado && campo("Estado", uf),
-      campo("Buscar nome", nome),
-      h("details", { class: "filter-mais", open: matchMedia("(min-width: 640px)").matches || ["cidade", "partido", "ord"].some((k) => params.get(k)) },
+      campo("Buscar nome", nome), // primeiro: os campos de baixo aparecem e somem enquanto a pessoa digita
+      info.porEstado && campoEstado, comCidade && buscaCidade.caixa,
+      h("details", { class: "filter-mais", open: matchMedia("(min-width: 640px)").matches || ["partido", "ord"].some((k) => params.get(k)) },
         h("summary", null, "Filtrar e ordenar"),
         h("div", { class: "filter-mais-campos" },
-          !info.porEstado && campo("Estado", uf),
-          comCidade && campo("Cidade", cidade), comCidade && cidades,
+          !info.porEstado && campoEstado,
           campo("Partido", partido), campo("Ordenar por", ordem)))),
     h("div", { class: "lista-linha" }, status), nota, area,
     h("p", { class: "pergunta-fonte" }, `Fonte: TSE. ${AVISO} ${SOBRE_FOTOS}`));

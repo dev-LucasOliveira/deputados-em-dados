@@ -3,15 +3,16 @@
 // em sessionStorage porque trocar de período recarrega a página.
 // app.js, politicos.js e este arquivo se importam: nada daqui pode usar os outros antes de uma página abrir.
 import { h } from "./pautas.js";
+import { campoBusca, filtrar } from "./busca.js";
 import { CARGOS, cargoPadrao } from "./cargos.js";
-import { cargosComDados, ehTse, eleicaoEmTela, nomePeriodo, periodosDe } from "./eleitos-dados.js";
-import { enderecoDe, legislaturas } from "./legislatura.js";
+import { cargosComDados, ehTse, eleicaoEmTela, jaComecou, nomePeriodo, periodosDe } from "./eleitos-dados.js";
+import { enderecoDe, legislaturas, periodoPorExtenso } from "./legislatura.js";
 import { compararCasas, lerCasa } from "./casas.js";
 import { compararContas, lerContas } from "./contas.js";
 import { compararGovernos, lerGovernos } from "./governo.js";
 import { compararGastoFederal, compararResultados, lerResultados, tituloResultados } from "./resultados.js";
 import { trocarEndereco } from "./rotas.js";
-import { lerPessoas, linkDe, opcoesDeEstado, partidoDe, ufDe } from "./politicos.js";
+import { lerPessoas, linkDe, opcoesDeEstado, partidoDe, rolarAteMarcado, ufDe } from "./politicos.js";
 import { avisoLicencas, criarTabela, fmtData, fmtInt, fmtPct, imgDeputado, norm } from "./app.js";
 
 const enderecoComparar = (cargo, lados) =>
@@ -247,7 +248,6 @@ export async function paginaComparar(params) {
     }
   }
 
-  const rotulo = (p) => `${p.nome} (${[partidoDe(p), p.municipio || ufDe(p)].filter(Boolean).join("-")})`;
   // Sem o estado, os cargos que só abrem por estado ainda não têm lista.
   const pessoasDe = (l, n = l.n) => (CARGOS[cargo].porEstado && !l.uf ? [] : lerPessoas(cargo, n, l.uf));
   const saida = h("div", { "aria-live": "polite" });
@@ -256,9 +256,39 @@ export async function paginaComparar(params) {
     if (c === cargo) return;
     cargo = c;
     await prepararCargo();
-    lados = lados.map((l) => ({ id: null, uf: "", n: periodos.includes(l.n) ? l.n : emTela }));
+    lados = lados.map(() => ({ id: null, uf: "", n: emTela }));
+    await completarLados();
     montar();
   } }, info.titulo));
+
+  // ---------- Quem governou cada lugar ----------
+  const governa = () => CARGOS[cargo].executivo;
+  const mesmaPessoa = (p, q) => p.id === q.id || norm(p.nome) === norm(q.nome) || p.tambem.some((l) => l[0] === q.ano && l[1] === q.cargo && `${l[2]}-${l[3]}` === q.id);
+  /** Quem venceu cada eleição no país, no estado ou na cidade, da mais nova para a mais antiga. */
+  const vencedoresDe = async (uf, cidade) => (await Promise.all(periodos.map((n) => lerPessoas(cargo, n, uf)))).flat()
+    .filter((p) => (!uf || p.uf === uf) && (!cidade || norm(p.municipio) === norm(cidade)));
+  /** O mandato mais recente já começado, de preferência de alguém que não está do outro lado. */
+  function sugerido(vencedores, outro) {
+    const comecou = vencedores.filter((p) => jaComecou(cargo, p.ano));
+    return comecou.find((p) => !outro || !mesmaPessoa(p, outro)) || comecou[0] || vencedores[0];
+  }
+  const por = (lado, p) => Object.assign(lado, { id: p?.id ?? null, n: p?.ano ?? lado.n });
+  /** Falta alguém: em cargo de governo, entra quem governou o mesmo lugar em outro mandato. */
+  async function completarLados() {
+    if (!governa()) return;
+    const [cheio] = lados.filter((l) => l.id);
+    if (!cheio && cargo !== "presidente") return;
+    if (lados.every((l) => l.id)) return;
+    const deLa = cheio && (await pessoasDe(cheio)).find((p) => p.id === cheio.id);
+    if (cheio && !deLa) return;
+    const vencedores = await vencedoresDe(deLa?.uf, deLa?.municipio);
+    let outro = deLa;
+    for (const l of lados) {
+      if (l.id) continue;
+      const p = sugerido(vencedores, outro);
+      if (p) { por(l, p); l.uf = CARGOS[cargo].porEstado || cargo === "governador" ? p.uf : ""; outro = p; }
+    }
+  }
 
   let vez = 0; // descarta a comparação que termina de carregar depois de outra escolha
   async function mostrar() {
@@ -277,7 +307,7 @@ export async function paginaComparar(params) {
       return vazio(h("p", { class: "lead-copy" }, "Falta escolher a segunda pessoa."), h("div", { class: "perfil-acoes" },
         outros.map((n) => h("button", { type: "button", class: "btn-dark btn-sm", onclick: () => { lados = [l, { id: l.id, n }]; montar(); } }, `Comparar com ${nome} de ${nomePeriodo(cargo, n)}`)), lista));
     }
-    if (lados[0].id === lados[1].id && lados[0].n === lados[1].n) return vazio(h("p", { class: "lead-copy" }, "É a mesma pessoa no mesmo período. Troque o período ou a pessoa de um dos lados."));
+    if (lados[0].id === lados[1].id && lados[0].n === lados[1].n) return vazio(h("p", { class: "lead-copy" }, "É a mesma pessoa no mesmo período. Troque um dos lados."));
     vazio(h("p", { class: "lista-status" }, "Carregando a comparação…"));
     try {
       const info = CARGOS[cargo];
@@ -298,59 +328,120 @@ export async function paginaComparar(params) {
     }
   }
 
-  async function montar() {
-    for (const b of chips) b.setAttribute("aria-pressed", String(b.dataset.cargo === cargo));
+  /** Uma escolha por lugar: estado, cidade (só prefeito) e um campo com quem venceu cada eleição, "Nome (ano)". */
+  async function camposDeGoverno(lado, i) {
+    const doPais = cargo === "presidente";
+    const comCidade = CARGOS[cargo].porEstado;
+    const pessoa = h("select");
+    const nota = h("p", { class: "quiz-meta", role: "status" });
+    const daVez = lado.id && (await pessoasDe(lado)).find((p) => p.id === lado.id);
+    if (!daVez) lado.id = null;
+    let vencedores = [];
+    let minha = 0;
+    async function preencher(cidade, sugerir) {
+      const esta = ++minha;
+      const pronto = doPais || (lado.uf && (cidade || !comCidade));
+      pessoa.disabled = true;
+      pessoa.replaceChildren(h("option", { value: "" }, pronto ? "Carregando…" : comCidade ? "Escolha antes a cidade" : "Escolha antes o estado"));
+      if (sugerir) lado.id = null;
+      if (!pronto) return;
+      const lidos = await vencedoresDe(lado.uf, cidade);
+      if (esta !== minha) return;
+      vencedores = lidos;
+      if (sugerir) {
+        const outro = lados[1 - i];
+        por(lado, sugerido(vencedores, outro.id && (await pessoasDe(outro)).find((p) => p.id === outro.id)));
+      }
+      pessoa.replaceChildren(...vencedores.map((p) => h("option", { value: `${p.id}.${p.ano}`, selected: p.id === lado.id && p.ano === lado.n }, `${p.nome} (${p.ano})`)));
+      pessoa.disabled = !vencedores.length;
+      nota.textContent = vencedores.length ? "" : "Não encontramos quem venceu aqui.";
+    }
+    pessoa.addEventListener("input", () => {
+      por(lado, vencedores.find((p) => `${p.id}.${p.ano}` === pessoa.value));
+      mostrar();
+    });
+    if (daVez && !doPais) lado.uf = daVez.uf;
+    const estado = !doPais && h("select", null, h("option", { value: "" }, "Escolha o estado"), opcoesDeEstado(lado.uf).filter((o) => !comCidade || o.value !== "DF"));
+    const cidade = comCidade && campoBusca({
+      rotulo: "Cidade", placeholder: "Digite a cidade", vazio: "Nenhuma cidade com esse nome no estado.",
+      procurar: async (termos) => filtrar([...new Set((await lerPessoas(cargo, emTela, lado.uf)).map((p) => p.municipio))].sort((a, b) => a.localeCompare(b, "pt-BR"))
+        .map((c) => ({ rotulo: c, valor: c, texto: norm(c) })), termos),
+      aoEscolher: async (c) => { await preencher(c, true); mostrar(); },
+    });
+    if (cidade) {
+      cidade.input.disabled = !lado.uf;
+      cidade.mostrarEscolhido(daVez?.municipio || "");
+    }
+    if (estado) estado.addEventListener("input", async () => {
+      lado.uf = estado.value;
+      if (cidade) { cidade.input.disabled = !lado.uf; cidade.mostrarEscolhido(""); }
+      await preencher("", true);
+      mostrar();
+    });
+    await preencher(daVez?.municipio, false);
+    return [estado && h("label", { class: "filter-field" }, h("span", null, "Estado"), estado), cidade && cidade.caixa,
+      h("label", { class: "filter-field" }, h("span", null, `${CARGOS[cargo].um.replace(/^./, (c) => c.toUpperCase())} e ano da eleição`), pessoa), nota];
+  }
+
+  /** Um campo só para o nome: as sugestões já dizem o período. Vereadores são muitos: a busca fica em uma eleição. */
+  async function camposDeNome(lado) {
     const { porEstado } = CARGOS[cargo];
-    const comDados = ehTse(cargo) ? periodos : (await Promise.all(periodos.map(async (n) => (await lerPessoas(cargo, n)).length && n))).filter(Boolean);
-    for (const l of lados) if (!comDados.includes(l.n)) l.n = comDados[0];
-    const listas = await Promise.all(lados.map((l) => pessoasDe(l)));
-    area.replaceChildren(...lados.map((lado, i) => {
-      const opcoes = h("datalist", { id: `dl-pessoas-${i}` });
-      const pessoa = h("input", { type: "search", list: `dl-pessoas-${i}`, autocomplete: "off", placeholder: "Digite um nome" });
-      const nota = h("p", { class: "quiz-meta", role: "status" });
-      const periodo = h("select", null, comDados.map((n) => h("option", { value: n, selected: n === lado.n }, ehTse(cargo) ? String(n) : nomePeriodo(cargo, n))));
-      const estado = porEstado && h("select", null, h("option", { value: "" }, "Escolha o estado"), opcoesDeEstado(lado.uf));
-      function preencher() {
-        const lista = listas[i];
-        pessoa.disabled = porEstado && !lado.uf;
-        opcoes.replaceChildren(...lista.map((p) => h("option", { value: rotulo(p) })));
-        const atualLado = lista.find((p) => p.id === lado.id);
-        if (!atualLado) lado.id = null;
-        pessoa.value = atualLado ? rotulo(atualLado) : "";
+    const umaEleicao = cargo === "vereador";
+    const quando = (n) => (ehTse(cargo) ? String(n) : periodoPorExtenso(n));
+    const rotulo = (p, n) => `${p.nome} (${quando(n)})`;
+    const detalhe = (p) => [partidoDe(p), p.municipio || ufDe(p)].filter(Boolean).join(", ");
+    const nota = h("p", { class: "quiz-meta", role: "status" });
+    const opcoes = new Map(); // por estado e eleição: as pessoas prontas para a busca
+    const opcoesDe = async (n) => {
+      const chave = `${lado.uf} ${n}`;
+      if (!opcoes.has(chave)) {
+        opcoes.set(chave, (await lerPessoas(cargo, n, lado.uf)).map((p) => ({ rotulo: rotulo(p, n), detalhe: detalhe(p), valor: { id: p.id, n }, texto: norm(`${p.nome} ${detalhe(p)} ${quando(n)}`) })));
       }
-      async function trocarLista() {
-        const antes = listas[i].find((p) => p.id === lado.id);
-        lado.n = Number(periodo.value);
-        if (estado) lado.uf = estado.value;
-        listas[i] = await pessoasDe(lado);
-        preencher();
-        nota.textContent = !antes || lado.id ? "" : ehTse(cargo) ? "Escolha outra pessoa." : `${antes.nome} não estava no cargo de ${nomePeriodo(cargo, lado.n)}. Escolha outra pessoa.`;
-        mostrar();
-      }
-      periodo.addEventListener("input", trocarLista);
-      if (estado) estado.addEventListener("input", trocarLista);
-      pessoa.addEventListener("change", () => {
-        const t = norm(pessoa.value.trim());
-        const lista = listas[i];
-        const achou = t && (lista.find((p) => norm(rotulo(p)) === t) || lista.find((p) => norm(p.nome) === t) || lista.find((p) => norm(p.nome).includes(t)));
-        nota.textContent = t && !achou ? `Ninguém com esse nome ${ehTse(cargo) ? "na" : "de"} ${nomePeriodo(cargo, lado.n)}.` : "";
-        lado.id = achou ? achou.id : null;
-        if (achou) pessoa.value = rotulo(achou);
-        mostrar();
-      });
-      preencher();
-      return h("fieldset", { class: "comp-lado" }, h("legend", null, i ? "Segunda pessoa (barra cinza)" : "Primeira pessoa (barra preta)"),
-        h("label", { class: "filter-field" }, h("span", null, ehTse(cargo) ? "Eleição" : "Período"), periodo),
-        estado && h("label", { class: "filter-field" }, h("span", null, "Estado"), estado),
-        h("label", { class: "filter-field" }, h("span", null, "Nome"), pessoa), opcoes, nota);
-    }));
+      return opcoes.get(chave);
+    };
+    const busca = campoBusca({
+      rotulo: "Nome", placeholder: "Digite um nome",
+      procurar: async (termos) => {
+        const todas = (await Promise.all((umaEleicao ? [lado.n] : periodos).map(opcoesDe))).flat(); // o mandato mais novo vem antes
+        return filtrar(todas, termos);
+      },
+      aoEscolher: (v) => { nota.textContent = ""; Object.assign(lado, v || { id: null }); mostrar(); },
+    });
+    const daVez = lado.id && (await pessoasDe(lado)).find((p) => p.id === lado.id);
+    if (!daVez) lado.id = null;
+    else busca.mostrarEscolhido(rotulo(daVez, lado.n));
+    const estado = porEstado && h("select", null, h("option", { value: "" }, "Escolha o estado"), opcoesDeEstado(lado.uf).filter((o) => cargo === "estadual" || o.value !== "DF"));
+    const eleicao = umaEleicao && h("select", null, periodos.map((n) => h("option", { value: n, selected: n === lado.n }, String(n))));
+    busca.input.disabled = Boolean(porEstado && !lado.uf);
+    for (const el of [estado, eleicao]) if (el) el.addEventListener("input", () => {
+      const tinha = lado.id;
+      if (estado) lado.uf = estado.value;
+      if (eleicao) lado.n = Number(eleicao.value);
+      lado.id = null;
+      busca.input.disabled = !lado.uf;
+      busca.mostrarEscolhido("");
+      nota.textContent = tinha ? "Escolha outra pessoa." : "";
+      mostrar();
+    });
+    return [estado && h("label", { class: "filter-field" }, h("span", null, "Estado"), estado),
+      eleicao && h("label", { class: "filter-field" }, h("span", null, "Eleição"), eleicao), busca.caixa, nota];
+  }
+
+  let montagem = 0; // trocar de cargo depressa: vale o último
+  async function montar() {
+    const minha = ++montagem;
+    for (const b of chips) b.setAttribute("aria-pressed", String(b.dataset.cargo === cargo));
+    const campos = await Promise.all(lados.map(governa() ? camposDeGoverno : camposDeNome));
+    if (minha !== montagem) return;
+    area.replaceChildren(...campos.map((c, i) => h("fieldset", { class: "comp-lado" }, h("legend", null, i ? "Segunda pessoa (barra cinza)" : "Primeira pessoa (barra preta)"), c)));
     mostrar();
   }
+  await completarLados();
   await montar();
 
   return h("div", { class: "container section-pad" },
     h("h1", { class: "titulo-lg" }, "Compare dois políticos"),
-    h("p", { class: "lead-copy" }, "Escolha o cargo, o período e as pessoas. Dá para comparar gente de épocas diferentes, ou a mesma pessoa em dois mandatos. Quando a barra tem um traço, ele marca o comum entre quem tinha o mesmo cargo no mesmo período."),
-    h("div", { class: "pt-filtros", role: "group", "aria-label": "Cargo" }, chips),
+    h("p", { class: "lead-copy" }, "Escolha o cargo e as duas pessoas, do mesmo mandato ou de épocas diferentes. O traço na barra marca o comum entre quem tinha o mesmo cargo no mesmo período."),
+    rolarAteMarcado(h("div", { class: "pt-filtros em-linha", role: "group", "aria-label": "Cargo" }, chips)),
     area, saida);
 }

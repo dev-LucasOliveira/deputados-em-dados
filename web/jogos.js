@@ -175,17 +175,17 @@ export function perguntaDaMesa(mesa, mesas, { votos = false, repetida = () => fa
 }
 
 // ---------- Escolha de cargo e período ----------
-/** Dois grupos de botões. `aoMudar({ cargo, todosPeriodos })` roda quando a troca cabe nesta página. */
+/** Botões para o cargo e um campo para o período. `aoMudar({ cargo, todosPeriodos })` roda quando a troca cabe nesta página. */
 export async function escolhaDosJogos(escolha, aoMudar, enderecoAgora) {
   const { atual, anteriores, arquivada } = await legislaturas();
   const tela = arquivada || atual;
   const grupo = (id, titulo, opcoes, marcada, aoTocar) => {
     const botoes = opcoes.map(([valor, texto]) => h("button", { type: "button", class: "pt-chip", "aria-pressed": String(valor === marcada), onclick: () => {
       if (botoes.find((b) => b.getAttribute("aria-pressed") === "true") === botoes[opcoes.findIndex(([v]) => v === valor)]) return;
-      if (aoTocar(valor) === false) return; // vai abrir o outro mandato
+      aoTocar(valor);
       botoes.forEach((b, i) => b.setAttribute("aria-pressed", String(opcoes[i][0] === valor)));
     } }, texto));
-    return h("div", { class: "jogos-escolha-grupo", role: "group", "aria-labelledby": id }, h("span", { id, class: "jogos-escolha-nome" }, titulo), h("div", { class: "pt-filtros" }, botoes));
+    return h("div", { class: "jogos-escolha-grupo", role: "group", "aria-labelledby": id }, h("span", { id, class: "jogos-escolha-nome" }, titulo), h("div", { class: "pt-filtros em-linha" }, botoes));
   };
   const cargos = (await cargosComDados(Object.keys(CARGOS).filter((c) => !CARGOS[c].semJogos))).map((c) => [c, CARGOS[c].titulo]);
   const periodos = [atual, ...[...anteriores].reverse()].map((n) => [n, periodoPorExtenso(n)]);
@@ -194,12 +194,12 @@ export async function escolhaDosJogos(escolha, aoMudar, enderecoAgora) {
       escolha.cargo = cargo;
       aoMudar();
     }),
-    periodos.length > 1 && grupo("escolha-periodo", "Período", [["todos", "Todos"], ...periodos], escolha.todosPeriodos ? "todos" : tela, (valor) => {
+    periodos.length > 1 && h("label", { class: "mandato-escolha" }, h("span", null, "Período"), h("select", { oninput: (e) => {
+      const valor = e.target.value === "todos" ? "todos" : Number(e.target.value);
       escolha.todosPeriodos = valor === "todos";
       // Cada mandato tem os seus arquivos: outro período abre a página nele, como no resto do site.
       const n = valor === "todos" ? atual : valor;
       if (n === tela) return aoMudar();
       location.assign(enderecoDe(n, atual, enderecoAgora()));
-      return false;
-    }));
+    } }, [["todos", "Todos"], ...periodos].map(([valor, texto]) => h("option", { value: valor, selected: valor === (escolha.todosPeriodos ? "todos" : tela) }, texto)))));
 }

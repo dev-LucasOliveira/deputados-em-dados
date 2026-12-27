@@ -3553,3 +3553,33 @@ a.pt-chip { display: inline-flex; align-items: center; }
 .notice-banner > p + p { margin-block-start: 0.5rem; }
 .pergunta-larga .table-wrap { margin-block: 0.75rem; }
 .celula-nota, .celula-pais { font-size: 0.8125rem; color: var(--ink-soft); }
+
+/* ---------- Escolhas simples, pensadas primeiro para o celular ---------- */
+.busca { display: grid; gap: 0.3rem; min-inline-size: 0; flex: 1 1 185px; }
+.busca[hidden], .filter-field[hidden] { display: none; }
+.busca .quiz-meta { margin: 0; }
+.busca .quiz-meta:empty { display: none; }
+.busca-sugestoes { max-block-size: 19rem; overflow-y: auto; border: 1px solid var(--line-campo); border-radius: var(--raio); }
+.busca-sugestoes li:last-child button { border-block-end: 0; }
+.busca-sugestoes button { display: grid; gap: 0.1rem; color: inherit; }
+.busca-sugestoes button:hover { background: var(--bg-suave); }
+.busca-sugestoes strong { font-weight: 600; }
+.busca-sugestoes small { font-size: 0.8125rem; color: var(--ink-soft); }
+.comp-lado .filter-field { flex: none; }
+.comp-lado select { text-overflow: ellipsis; }
+.jogos-escolha .mandato-escolha { justify-self: start; }
+.jogos-escolha .mandato-escolha span { font-weight: 600; color: inherit; }
+@media (max-width: 767px) {
+  .pt-filtros.em-linha { flex-wrap: nowrap; margin-inline: -1rem; padding-inline: 1rem; overflow-x: auto; max-inline-size: 100vw; scrollbar-width: none; }
+  .pt-filtros.em-linha .pt-chip { flex: none; }
+  .jogos-escolha-grupo { min-inline-size: 0; }
+  .jogos-escolha .pt-filtros.em-linha { margin-inline: 0; padding-inline: 0; }
+  .comp-lado { gap: 0.6rem; padding: 0.75rem 0.9rem 0.9rem; }
+}
+@media (min-width: 640px) {
+  .filter-bar .busca { position: relative; flex-basis: 150px; }
+  .filter-bar .busca-sugestoes { position: absolute; inset-block-start: 100%; inset-inline: 0; z-index: 30; background: var(--bg); box-shadow: var(--sombra); }
+}
+@media (min-width: 1200px) {
+  .pagina-lista > .filter-bar > :is(.busca, .filter-field) { flex: 0 1 200px; }
+}

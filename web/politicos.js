@@ -132,6 +132,17 @@ export function gradeDe(pessoas, mandato, { destaque = false, compacta = false, 
 export const opcoesDeEstado = (atual) => UFS.map((u) => [u, NOME_UF[u]]).sort((a, b) => a[1].localeCompare(b[1], "pt-BR"))
   .map(([u, nome]) => h("option", { value: u, selected: atual === u }, nome));
 
+/** No celular os cargos rolam de lado: o marcado tem de aparecer. */
+export function rolarAteMarcado(nav) {
+  new ResizeObserver((_, obs) => {
+    if (!nav.isConnected || !nav.clientWidth) return;
+    const marcado = nav.querySelector('[aria-pressed="true"]');
+    if (marcado) nav.scrollLeft = marcado.offsetLeft - nav.offsetLeft - 16;
+    obs.disconnect();
+  }).observe(nav);
+  return nav;
+}
+
 // ---------- Lista ----------
 /** Mandato guardado cuja eleição o TSE não publica: a lista abre em outra, e a tela diz isso. */
 async function listaDoTse(cargo, params) {
@@ -238,7 +249,7 @@ export async function paginaPoliticos(params) {
       h("h1", { class: "titulo-lg" }, "Políticos"),
       h("p", { class: "lead-copy" }, cargos.length > 1 ? "Escolha o cargo e o período para ver quem estava lá." : "Neste mandato, temos os dados dos deputados federais."),
       h("div", { class: "lista-topo" },
-        chips.length > 2 && h("div", { class: "pt-filtros", role: "group", "aria-label": "Cargo" }, chips),
+        chips.length > 2 && rolarAteMarcado(h("div", { class: "pt-filtros", role: "group", "aria-label": "Cargo" }, chips)),
         mandato)),
     pedido && !cargo && h("p", { class: "notice-banner", role: "note" }, `Não temos dados de ${CARGOS[pedido]?.varios || "outros cargos"} para este mandato.`),
     h("div", { class: "filter-bar" },
