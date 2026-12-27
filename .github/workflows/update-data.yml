@@ -70,6 +70,13 @@ jobs:
         timeout-minutes: 60
         run: python3 collector/eleitos.py && pip install --quiet pillow && python3 collector/fotos.py && python3 collector/posicoes.py
 
+      - name: Buscar o que cada presidente fez no cargo
+        id: presidentes
+        # Refaz os dois últimos mandatos. Fonte fora do ar: vale o arquivo da semana anterior.
+        continue-on-error: true
+        timeout-minutes: 15
+        run: python3 collector/presidentes.py
+
       - name: Contar pessoas e votações da base inteira
         continue-on-error: true
         run: python3 collector/totais.py
@@ -83,6 +90,7 @@ jobs:
             Câmara, contato dos gabinetes=${{ steps.gabinete.outcome }}
             Senado=${{ steps.senado.outcome }}
             Justiça Eleitoral, outros cargos=${{ steps.eleitos.outcome }}
+            Presidentes, Congresso e Banco Central=${{ steps.presidentes.outcome }}
         run: python3 collector/estado.py
 
       - name: Commitar dados atualizados

@@ -6,6 +6,7 @@ import { h } from "./pautas.js";
 import { CARGOS } from "./cargos.js";
 import { cargosComDados, eleicaoDoMandato, eleicaoEmTela, eleicoesDe, jaComecou, lerCreditos, lerEleito, legivel, nBens, TSE_COMPLETO } from "./eleitos-dados.js";
 import { enderecoDe, legislaturas, periodoPorExtenso } from "./legislatura.js";
+import { blocosDoGoverno, lerGovernos } from "./governo.js";
 import { ir, telaAgora, trocarEndereco } from "./rotas.js";
 import { botaoComparar } from "./comparar.js";
 import { DE_UF, gradeDe, numerosDe, opcoesDeEstado, partidoDe, ufDe } from "./politicos.js";
@@ -150,13 +151,14 @@ async function perfilDoEleito(pedida) {
   const { ano, m } = x;
   const futura = eleicoes.find((e) => !jaComecou(cargo, e.ano));
   const pais = cargo === "presidente";
-  const [comum, ligacoes, vencedores, cargos, credito] = await Promise.all([
+  const [comum, ligacoes, vencedores, cargos, credito, governos] = await Promise.all([
     info.porEstado || cargo === "governador" ? info.lerComum(ano, x.uf) : {},
     blocoLigacoes([...new Map(eleicoes.flatMap((e) => e.tambem).map((l) => [l.join(), l])).values()]
       .filter((l) => !eleicoes.some((e) => l[0] === e.ano && l[1] === cargo && e.id === `${l[2]}-${l[3]}`))),
     info.executivo ? vencedoresDoLugar(x) : [],
     pais ? cargosComDados(Object.keys(CARGOS)) : [],
     creditoDaFoto(x),
+    pais ? lerGovernos() : {},
   ]);
   const grupo = cargo === "governador" ? `os governadores eleitos em ${ano}` : `os ${info.varios} eleitos ${x.uf === "DF" ? "no" : `no estado ${DE_UF[x.uf]}`} ${NOME_UF[x.uf]} em ${ano}`;
   const lista = `#/politicos?${new URLSearchParams({ cargo, ano, ...(info.porEstado ? { uf: x.uf } : {}) })}`;
@@ -193,10 +195,12 @@ async function perfilDoEleito(pedida) {
           pais && h("p", { class: "presidente-faz" }, info.explica),
           h("p", { class: "foto-credito" }, credito))),
       numerosDe(x, "numeros-topo", { sufixo: ` em ${ano}`, comum }),
+      pais && governos[ano] && h("div", { class: "perfil-acoes" },
+        h("a", { class: "btn-dark btn-sm", href: `#/comparar?cargo=${cargo}&a=${x.id}.${ano}` }, "Comparar com outro presidente")),
       !pais && h("div", { class: "perfil-acoes" },
         h("a", { class: "btn-dark btn-sm", href: `#/comparar?cargo=${cargo}&a=${x.id}.${ano}` }, "Comparar com outro"),
         h("a", { class: "btn-outline btn-sm", href: lista }, `Ver todos os ${info.varios}`))),
-    h("div", { class: "perguntas soltas" }, chegada, bens, ligacoes, !pais && faz),
+    h("div", { class: "perguntas soltas" }, pais && blocosDoGoverno(eleicoes, governos), chegada, bens, ligacoes, !pais && faz),
     vencedores.length > 1 && h("section", { class: "vencedores", "aria-labelledby": "vencedores" },
       h("h2", { class: "titulo-md", id: "vencedores" }, pais ? "Quem venceu cada eleição para presidente" : `Quem venceu cada eleição para ${info.um}${x.municipio ? `, ${lugarDe(x)}` : ` ${DE_UF[x.uf]} ${NOME_UF[x.uf]}`}`),
       h("ol", { class: "vencedores-lista" }, vencedores.map((v) => {
