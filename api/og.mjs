@@ -118,19 +118,28 @@ const CARTOES = {
     ]);
   },
   async comparar(i, origem) {
-    const w = 350;
-    const [a, b] = await Promise.all(i.lados.map((l) => fotoCheia(l.foto, origem, w, 630, [l.nome, l.linha, !i.mesmo && l.quando], l.nome.length > 18 ? 34 : 42)));
-    const linhas = i.lados[0].numeros.map(([rot, v], k) => {
-      const [rot2, v2] = i.lados[1].numeros[k];
+    const w = i.aviso ? 300 : 350; // com os números do mandato, o centro precisa de mais espaço
+    const meio = 1200 - 2 * w - 64;
+    const [a, b] = await Promise.all(i.lados.map((l) => fotoCheia(l.foto, origem, w, 630, [l.nome, l.linha, !i.mesmo && l.quando.replace(i.aviso ? "Mandato de " : "", "")], l.nome.length > 18 ? 34 : 42)));
+    const linhas = i.lados[0].numeros.map(([rot, v, nota], k) => {
+      const [rot2, v2, nota2] = i.lados[1].numeros[k];
       const longo = Math.max(curto(v).length, curto(v2).length);
       const valor = (x) => texto(longo > 12 ? 29 : longo > 7 ? 34 : 54, curto(x), { fontWeight: 700 });
-      return coluna({ width: 436, borderTop: `3px solid ${DOURADO}`, paddingTop: 12 }, [
+      if (i.aviso) {
+        const aperta = nota && nota2 && (v + v2 + nota + nota2).length > 26;
+        const lado = (x, n) => caixa({ alignItems: "baseline", gap: 10 }, [texto(aperta ? 40 : 48, x, { fontWeight: 700, lineHeight: 1.2 }), n && texto(aperta ? 23 : 26, n, { color: APOIO })].filter(Boolean));
+        return coluna({ width: meio, borderTop: `3px solid ${DOURADO}`, paddingTop: 8 }, [
+          texto(25, rot, { justifyContent: "center" }), caixa({ justifyContent: "space-between" }, [lado(v, nota), lado(v2, nota2)]),
+        ]);
+      }
+      return coluna({ width: meio, borderTop: `3px solid ${DOURADO}`, paddingTop: 12 }, [
         caixa({ justifyContent: "space-between" }, [valor(v), valor(v2)]),
         texto(25, rot.length >= rot2.length ? rot : rot2, { color: APOIO, justifyContent: "center", textAlign: "center" }),
       ]);
     });
-    return caixa({ width: 1200, height: 630 }, [a, coluna({ width: 1200 - 2 * w, height: 630, boxSizing: "border-box", padding: "42px 32px", justifyContent: "space-between", alignItems: "center" }, [
-      texto(28, i.topo, { color: APOIO, textAlign: "center", justifyContent: "center" }), coluna({ gap: 26 }, linhas.length ? linhas : [texto(54, "Lado a lado", { fontWeight: 700 })]), marca(),
+    return caixa({ width: 1200, height: 630 }, [a, coluna({ width: 1200 - 2 * w, height: 630, boxSizing: "border-box", padding: i.aviso ? "24px 32px" : "42px 32px", justifyContent: "space-between", alignItems: "center" }, [
+      texto(28, i.topo, { color: APOIO, textAlign: "center", justifyContent: "center" }), coluna({ gap: i.aviso ? 14 : 26 }, linhas.length ? linhas : [texto(54, "Lado a lado", { fontWeight: 700 })]),
+      i.aviso && texto(21, i.aviso, { color: APOIO, textAlign: "center", justifyContent: "center" }), marca(),
     ]), b]);
   },
   texto(i) {

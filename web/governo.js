@@ -28,20 +28,22 @@ const ATOS = [
 const emAndamento = (g) => g.ate < g.fim;
 const anosDe = (g) => `${g.inicio.slice(0, 4)} a ${emAndamento(g) ? "hoje" : g.fim.slice(0, 4)}`;
 
-/** Avisos do que muda a leitura dos números, só os que valem para os mandatos em tela. `quem` = [[nome, eleição, governo]]. */
+/** Avisos do que muda a leitura dos números, só os que valem para os mandatos em tela: `gerais`, do mandato todo, e `atos`, de leis e vetos. `quem` = [[nome, eleição, governo]]. */
 function ressalvas(quem) {
+  const gerais = [];
   const t = [];
   for (const [nome, ano, g] of quem) {
-    if (ano === 2014) t.push(`${nome} foi afastada em 12 de maio de 2016 e ficou ${fmtInt(g.dias)} dias no cargo neste mandato. O que o governo Temer fez depois não entra.`);
+    if (ano === 2014) gerais.push(`${nome} foi afastada em 12 de maio de 2016 e ficou ${fmtInt(g.dias)} dias no cargo neste mandato. O que o governo Temer fez depois não entra.`);
     if (emAndamento(g)) {
       const espera = [g.mps.analise && `${fmtInt(g.mps.analise)} medidas provisórias`, g.vetos.feitos > g.vetos.decididos && `${fmtInt(g.vetos.feitos - g.vetos.decididos)} vetos`].filter(Boolean);
-      t.push(`O mandato da eleição de ${ano} ainda não terminou: os números vão até ${fmtData(g.ate)}.${espera.length ? ` Sem decisão do Congresso: ${espera.join(" e ")}, que ficam fora das porcentagens.` : ""}`);
+      gerais.push(`O mandato da eleição de ${ano} ainda não terminou: os números vão, no máximo, até ${fmtData(g.ate)}.`);
+      if (espera.length) t.push(`Do mandato da eleição de ${ano}, ainda sem decisão do Congresso: ${espera.join(" e ")}, que ficam fora das porcentagens.`);
     }
   }
   if (quem.some(([, , g]) => !g.mps)) t.push("Medidas provisórias e vetos só aparecem da eleição de 2002 em diante. Até 2001 a mesma medida era editada de novo todo mês, o que infla a conta, e os vetos dos anos 1990 quase não estão nos dados do Senado.");
   if (quem.some(([, , g]) => g.vetos && g.vetos.decididos == null)) t.push("Até 2013 o Congresso passava anos sem votar os vetos. Por isso a parte derrubada só aparece da eleição de 2014 em diante.");
   if (quem.length > 1) t.push("Projetos levam anos para virar lei: os mandatos mais antigos tiveram mais tempo.");
-  return t;
+  return { gerais, atos: t };
 }
 
 const oQueSignifica = () => h("details", { class: "notice-banner" }, h("summary", null, "O que é cada coisa?"),
@@ -96,9 +98,10 @@ export function compararGovernos(lados, rotulos, governos) {
     return [!total && porAno ? `${rot}, por ano no cargo` : rot, total ? fmtPct : porAno ? fmtDec : fmtInt, Boolean(total), valores, [null, null], nota];
   }).filter(([, , , valores]) => valores.some((v) => v != null));
   const curto = Math.min(...dias) < 365 && "Um dos mandatos tem menos de um ano: os totais ainda não se comparam.";
+  const { gerais, atos } = ressalvas(quem);
   return {
-    avisos: [...avisos, ...ressalvas(quem), curto].filter(Boolean), linhas,
-    antes: oQueSignifica(), fonte: h("p", { class: "quiz-meta" }, FONTE_ATOS),
+    titulo: "Relação com o Congresso", avisos: [...avisos, ...gerais, curto].filter(Boolean), linhas,
+    antes: [atos.map((t) => h("p", { class: "quiz-meta" }, t)), oQueSignifica()], fonte: h("p", { class: "quiz-meta" }, FONTE_ATOS),
     economia: economia(quem.map(([, , , rot]) => rot), quem.map(([, , g]) => g)),
   };
 }
@@ -108,6 +111,7 @@ export function compararGovernos(lados, rotulos, governos) {
 export function blocosDoGoverno(eleicoes, governos) {
   const quem = eleicoes.map((e) => [e.nome, e.ano, governos[e.ano]]).filter(([, , g]) => g).sort((a, b) => a[1] - b[1]);
   if (!quem.length) return [];
+  const { gerais, atos } = ressalvas(quem);
   const gs = quem.map(([, , g]) => g);
   const colunas = gs.map(anosDe);
   const valor = (g, quantos, total) => {
@@ -120,7 +124,7 @@ export function blocosDoGoverno(eleicoes, governos) {
     h("section", { class: "pergunta pergunta-larga" }, h("h2", null, "O que fez no governo?"),
       criarTabela({ legenda: "Leis e vetos em cada mandato", colunas: [{ rot: "Medida" }, ...colunas.map((rot) => ({ rot }))],
         linhas: ATOS.map(([rot, quantos, total]) => [rot, ...gs.map((g) => valor(g, quantos, total))]) }),
-      ressalvas(quem).map((t) => h("p", null, t)), oQueSignifica(),
+      [...gerais, ...atos].map((t) => h("p", null, t)), oQueSignifica(),
       h("p", { class: "pergunta-fonte" }, FONTE_ATOS)),
     h("section", { class: "pergunta pergunta-larga" }, h("h2", null, "Como foi a economia no período?"), economia(colunas, gs)),
   ];
