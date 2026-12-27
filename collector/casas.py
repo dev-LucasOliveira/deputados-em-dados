@@ -27,7 +27,7 @@ class Falha(Exception):
 
 
 def ler(url, pausa=1.0):
-    pedido = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "Mozilla/5.0 quadro-politico/1.0"})
+    pedido = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "coletor/1.0"})
     for tentativa in range(5):
         time.sleep(pausa + 5 * tentativa)
         try:

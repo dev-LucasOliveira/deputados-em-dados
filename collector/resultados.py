@@ -4,7 +4,7 @@ estados.json e {UF}.json: {"campos": [...], "anos": [...], "lugares": {código d
 meta.json: {"anos", "campos", "brasil", "uniao"}: o país inteiro, para comparação e para os presidentes, e o gasto
 federal por área, em milhões de reais a preços do último ano.
 Fontes: Ministério da Saúde (TabNet: nascidos, mortes de bebês, homicídios e população), Inep (Ideb),
-IBGE (água, esgoto e desemprego, só por estado), Inpe (desmatamento na Amazônia, só por estado) e Tesouro (gasto federal).
+IBGE (água, esgoto e desemprego, só por estado), Ministério do Trabalho, pelo Ipea (empregos com carteira, só por cidade), Inpe (desmatamento na Amazônia, só por estado) e Tesouro (gasto federal).
 Fonte que falha não apaga nada: o que já estava gravado continua. O código das cidades vem de web/data/contas/.
 """
 import html, io, json, re, sys, time, urllib.error, urllib.parse, urllib.request, zipfile
@@ -20,7 +20,7 @@ ANOS = list(range(2002, HOJE.year + 1))
 # Quatro anos antes do primeiro mandato que o site mostra: prefeitos de 2012, governadores de 2010 e presidentes.
 DESDE = {"meta": 2002, "estados": 2007}
 DESDE_CIDADES = 2009
-DA_CIDADE = ["populacao", "nascidos", "bebes", "homicidios", "ideb"]
+DA_CIDADE = ["populacao", "nascidos", "bebes", "homicidios", "ideb", "empregos"]
 DO_ESTADO = ["populacao", "nascidos", "bebes", "homicidios", "ideb_medio", "ideb_finais", "agua", "esgoto", "desemprego", "desmatamento"]
 UFS = {"11": "RO", "12": "AC", "13": "AM", "14": "RR", "15": "PA", "16": "AP", "17": "TO", "21": "MA", "22": "PI", "23": "CE", "24": "RN",
        "25": "PB", "26": "PE", "27": "AL", "28": "SE", "29": "BA", "31": "MG", "32": "ES", "33": "RJ", "35": "SP", "41": "PR", "42": "SC",
@@ -30,7 +30,7 @@ UFS = {"11": "RO", "12": "AC", "13": "AM", "14": "RR", "15": "PA", "16": "AP", "
 def abrir(url, corpo=None, prazo=90):
     for tentativa in range(4):
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, corpo, {"User-Agent": "quadro-politico/1.0"}), timeout=prazo) as r:
+            with urllib.request.urlopen(urllib.request.Request(url, corpo, {"User-Agent": "coletor/1.0"}), timeout=prazo) as r:
                 return r.read()
         except OSError as e:
             if tentativa == 3 or getattr(e, "code", None) == 404:
@@ -240,6 +240,34 @@ def desmatamento():
     return {"desmatamento": saida}
 
 
+# ---------- Ministério do Trabalho ----------
+CAGED = "https://www.ipeadata.gov.br/api/odata4/ValoresSerie(SERCODIGO='{}')"
+EMPREGOS_DESDE = 2021  # a série começa em 2020, ano em que a soma das cidades fica longe do total do país
+
+
+def empregos():
+    """Admissões menos demissões com carteira em cada ano completo, por cidade (6 dígitos) e BR."""
+    if atual("empregos", HOJE.year - 1):
+        return {}  # são 130 MB: só baixa enquanto falta o último ano completo, e aí refaz todos
+    saida, meses = {}, {}
+    for serie, sinal in (("ADMISNC", 1), ("DESLIGNC", -1)):
+        for x in json.loads(abrir(CAGED.format(serie), prazo=300))["value"]:
+            ano, nivel = int(x["VALDATA"][:4]), x["NIVNOME"]
+            if ano < EMPREGOS_DESDE or nivel not in ("Brasil", "Municípios") or x["VALVALOR"] is None:
+                continue
+            if nivel == "Brasil":
+                meses.setdefault(ano, set()).add((serie, x["VALDATA"][5:7]))
+            lugar = saida.setdefault("BR" if nivel == "Brasil" else x["TERCODIGO"][:6], {})
+            lugar[ano] = lugar.get(ano, 0) + sinal * int(x["VALVALOR"])
+    completos = sorted(a for a, m in meses.items() if len(m) == 24)
+    for ano in completos:
+        cidades = sum(s.get(ano, 0) for l, s in saida.items() if l != "BR")
+        if abs(cidades - saida["BR"][ano]) > 0.05 * abs(saida["BR"][ano]) + 20000:
+            raise ValueError(f"empregos {ano}: a soma das cidades não bate com o total do país")
+    # Cidade sem registro no ano não contratou nem demitiu ninguém.
+    return {"empregos": {l: {a: s.get(a, 0) for a in completos} for l, s in saida.items()}} if completos else {}
+
+
 # ---------- Tesouro ----------
 AREAS_FEDERAIS = {"09": "previdencia", "10": "saude", "12": "educacao", "08": "assistencia", "11": "trabalho", "05": "defesa",
                   "26": "transporte", "06": "seguranca", "19": "ciencia", "18": "ambiente"}
@@ -281,7 +309,7 @@ def atual(campo, ano):
 
 
 def main():
-    fontes = {c: (lambda c=c: {c: saude(c)}) for c in SAUDE} | {f.__name__: f for f in (ideb, agua, esgoto, desemprego, desmatamento, uniao)}
+    fontes = {c: (lambda c=c: {c: saude(c)}) for c in SAUDE} | {f.__name__: f for f in (ideb, agua, esgoto, desemprego, desmatamento, empregos, uniao)}
     novos, falhas = {}, []
 
     def um(nome):

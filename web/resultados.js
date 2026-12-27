@@ -55,12 +55,21 @@ function ponta(campo, { recuo = 0, primeiro = 1 } = {}) {
   };
 }
 
+/** Vagas abertas menos fechadas nos anos completos do mandato. Sem "antes": a série atual começa em 2020. */
+function vagas(v, eleicao) {
+  const anos = [1, 2, 3, 4].map((k) => eleicao + k).filter((a) => v("empregos", a) != null && v("populacao", a));
+  if (!anos.length) return null;
+  const somar = (campo) => anos.reduce((s, a) => s + v(campo, a), 0);
+  return { depois: (1000 * somar("empregos")) / somar("populacao"), quando: faixa(anos[0], anos.at(-1)) };
+}
+
 const uma = (n) => n.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const pct = (n) => `${uma(n)}%`;
 const km2 = (n) => `${fmtInt(n)} km²`;
 // [rótulo, conta, formato]
 const BEBES = ["Mortes de bebês com menos de 1 ano, a cada mil nascidos", taxa("bebes", "nascidos", 1000), uma];
 const HOMICIDIOS = ["Homicídios por ano, a cada 100 mil moradores", taxa("homicidios", "populacao", 100000), uma];
+const EMPREGOS = ["Vagas com carteira assinada por ano, a cada mil moradores", vagas, (n) => (uma(Math.abs(n)) === "0,0" ? "ficou igual" : `${uma(Math.abs(n))} ${n > 0 ? "a mais" : "a menos"}`)];
 const MEDIO = ["Nota do ensino médio nas escolas estaduais (Ideb, de 0 a 10)", ponta("ideb_medio", { recuo: 1 }), uma];
 const FINAIS = ["Nota do 6º ao 9º ano nas escolas estaduais (Ideb, de 0 a 10)", ponta("ideb_finais", { recuo: 1 }), uma];
 const AGUA = ["Moradores com água da rede", ponta("agua"), pct];
@@ -68,14 +77,14 @@ const ESGOTO = ["Moradores com esgoto na rede ou em fossa ligada a ela", ponta("
 // O ano do Inpe termina em julho: o primeiro do mandato ainda tem meses de quem saiu.
 const DESMATAMENTO = ["Desmatamento na Amazônia em um ano", ponta("desmatamento", { primeiro: 2 }), km2];
 const MEDIDAS = {
-  prefeito: [["Nota do 1º ao 5º ano nas escolas municipais (Ideb, de 0 a 10)", ponta("ideb", { recuo: 1 }), uma], BEBES, HOMICIDIOS],
+  prefeito: [["Nota do 1º ao 5º ano nas escolas municipais (Ideb, de 0 a 10)", ponta("ideb", { recuo: 1 }), uma], EMPREGOS, BEBES, HOMICIDIOS],
   governador: [HOMICIDIOS, MEDIO, FINAIS, BEBES, AGUA, ESGOTO, ["Desemprego", ponta("desemprego"), pct], DESMATAMENTO],
   presidente: [HOMICIDIOS, BEBES, MEDIO, AGUA, ESGOTO, DESMATAMENTO], // desemprego já está na economia (governo.js)
 };
 
 // ---------- Tela ----------
 const SEM = "sem dado";
-const deAte = (x, fmt) => `de ${fmt(x.antes)} para ${fmt(x.depois)}`;
+const deAte = (x, fmt) => x.antes == null ? fmt(x.depois) : `de ${fmt(x.antes)} para ${fmt(x.depois)}`;
 /** `quem` = [{rotulo, e: {cargo, uf, municipio, ano}, v, pais}]. null sem nenhum número. */
 function tabela(cargo, quem) {
   const contas = quem.map(({ e, v }) => (v && jaComecou(cargo, e.ano) ? MEDIDAS[cargo].map(([, conta]) => conta(v, e.ano)) : []));
@@ -106,6 +115,7 @@ function comoLer(cargo, { usadas, pequeno }) {
     (usa(BEBES) || usa(HOMICIDIOS)) && h("li", null, h("strong", null, "Mortes de bebês e homicídios: "), "comparamos os quatro anos antes da posse com os anos do mandato já publicados. Cada caso conta no lugar em que a pessoa morava.",
       usa(HOMICIDIOS) && " Mortes em ação da polícia não entram, e mortes violentas sem causa esclarecida também ficam de fora."),
     pequeno && h("li", null, h("strong", null, "Cidade pequena: "), "com poucos nascimentos ou poucos moradores, um ou dois casos mudam a conta inteira. Por isso ela não aparece."),
+    usa(EMPREGOS) && h("li", null, h("strong", null, "Vagas com carteira: "), "contratações menos demissões, só nos anos completos do mandato. Não há comparação com antes da posse, porque a forma de contar mudou em 2020. Trabalho sem carteira, por conta própria e a maioria dos servidores públicos não entram. Em cidade pequena, uma empresa que abre ou fecha muda muito o número."),
     ideb && h("li", null, h("strong", null, "Ideb: "), "nota do Ministério da Educação que junta as provas de português e matemática com a aprovação dos alunos. Sai a cada dois anos. A de 2021 foi afetada pela pandemia, quando muitas escolas aprovaram todos os alunos."),
     usa(DESMATAMENTO) && h("li", null, h("strong", null, "Desmatamento: "), "área de floresta derrubada na Amazônia, medida por satélite de agosto de um ano a julho do outro. O ano mostrado é o do mês de julho. O número mais novo ainda pode ser ajustado."),
     (usa(AGUA) || usa(ESGOTO)) && h("li", null, h("strong", null, "Água e esgoto: "), "vêm de uma pesquisa por amostra do IBGE: diferenças de um ou dois pontos podem não ser mudança de verdade.")));
@@ -118,7 +128,7 @@ const DEPENDE = {
 const fonte = (usadas) => {
   const usa = (...ms) => ms.some((m) => usadas.includes(m));
   return `Fontes: ${[usa(BEBES, HOMICIDIOS) && "Ministério da Saúde (mortes, nascimentos e população)", usadas.some(([rot]) => rot.includes("Ideb")) && "Inep (Ideb)",
-    (usa(AGUA, ESGOTO) || usadas.some(([rot]) => rot === "Desemprego")) && "IBGE (água, esgoto e desemprego)", usa(DESMATAMENTO) && "Inpe (desmatamento)"].filter(Boolean).join(", ")}.`;
+    (usa(AGUA, ESGOTO) || usadas.some(([rot]) => rot === "Desemprego")) && "IBGE (água, esgoto e desemprego)", usa(EMPREGOS) && "Ministério do Trabalho, pelo Ipea (vagas com carteira)", usa(DESMATAMENTO) && "Inpe (desmatamento)"].filter(Boolean).join(", ")}.`;
 };
 
 const miolo = (cargo, t, classe) => [h("p", classe ? { class: classe } : null, DEPENDE[cargo]), t.no, comoLer(cargo, t)];

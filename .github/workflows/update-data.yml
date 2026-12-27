@@ -113,7 +113,7 @@ jobs:
             Justiça Eleitoral, outros cargos=${{ steps.eleitos.outcome }}
             Justiça Eleitoral, dinheiro das campanhas=${{ steps.campanha.outcome }}
             Presidentes, Congresso e Banco Central=${{ steps.presidentes.outcome }}
-            Saúde, Inep, IBGE, Inpe e Tesouro, resultados=${{ steps.resultados.outcome }}
+            Saúde, Inep, IBGE, Inpe, Trabalho e Tesouro, resultados=${{ steps.resultados.outcome }}
             Assembleia de Minas e Câmara de São Paulo=${{ steps.casas.outcome }}
         run: python3 collector/estado.py
 
