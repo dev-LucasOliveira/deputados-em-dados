@@ -2,9 +2,10 @@
 // Usado no comparador e no perfil de governador e prefeito, como governo.js faz com presidente.
 // app.js importa quem importa este arquivo: nada daqui roda antes de uma página abrir.
 import { h } from "./pautas.js";
-import { criarTabela, norm } from "./app.js";
+import { criarTabela } from "./app.js";
 import { fmtBRL, fmtPct } from "./formato.js";
 import { jaComecou } from "./eleitos-dados.js";
+import { codigoDaCidade } from "./resultados-conta.js";
 
 const guardados = new Map();
 function ler(arquivo) {
@@ -31,9 +32,7 @@ const DO_CARGO = {
 };
 const PRIMEIRO = { governador: 2015, prefeito: 2017 }; // primeiro ano que o coletor busca
 
-/** Código da cidade no IBGE, pelo nome que ela tem no TSE. */
-export const codigoDaCidade = (p, contas) => contas?.nomes?.[Object.keys(contas.nomes).find((n) => norm(n) === norm(p.municipio))];
-const lugarDe = (p, contas) => contas.lugares[p.cargo === "governador" ? p.uf : codigoDaCidade(p, contas)] || {};
+const lugarDe = (p, contas) => contas.lugares[p.cargo === "governador" ? p.uf : codigoDaCidade(p, contas.nomes)] || {};
 
 /** Médias por ano e por morador, a preços do último ano, dos anos do mandato que têm contas; `anos` vazio sem nenhum. */
 function resumir(lugar, eleicao, contas) {

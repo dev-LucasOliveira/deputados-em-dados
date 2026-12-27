@@ -183,7 +183,7 @@ function confronto(cargo, lados, votacoes, atual, governos, contas, resultados, 
   const linhas = todas.filter(completa);
   const faltam = daEleicao ? [] : todas.filter((l) => !completa(l)).map(([rot]) => rot);
   const governo = governos ? compararGovernos(lados, rotulos, governos) : compararCasas(cargo, lados, casas) || compararContas(cargo, lados, rotulos, contas);
-  // Tabelas em separado, sem barras: o que não depende só de quem governa, e o gasto federal.
+  // Vêm primeiro, em tabelas sem barras: o que não depende só de quem governa, e o gasto federal.
   const separadas = [
     ["A economia no período", governo?.economia],
     [tituloResultados(cargo), compararResultados(cargo, lados, rotulos, resultados, contas)],
@@ -209,8 +209,8 @@ function confronto(cargo, lados, votacoes, atual, governos, contas, resultados, 
 
   return h("div", null, h("div", { class: "comp-headers" }, cartoes), avisos,
     governo?.avisos.length > 0 && h("div", { class: "notice-banner", role: "note" }, governo.avisos.map((t) => h("p", null, t))),
-    comBarras && h("section", { class: "comp-grupo" }, h("h2", { class: "titulo-md" }, governo.titulo || "No governo"), governo.antes, governo.linhas.map(barra), governo.fonte),
     separadas.map(([titulo, conteudo]) => h("section", { class: "comp-grupo" }, h("h2", { class: "titulo-md" }, titulo), conteudo)),
+    comBarras && h("section", { class: "comp-grupo" }, h("h2", { class: "titulo-md" }, governo.titulo), governo.antes, governo.linhas.map(barra), governo.fonte),
     comTitulos && h("h2", { class: "titulo-md comp-grupo" }, "Na eleição"),
     daEleicao && h("div", { class: "notice-banner", role: "note" }, comTitulos ? "Dados do TSE. " : "A comparação é só da eleição, com dados do TSE. ", "O número de votos depende de quantos eleitores há em cada lugar, e os bens são os que a própria pessoa informou, sem corrigir a inflação."),
     outroPeriodo && !daEleicao && h("div", { class: "notice-banner", role: "note" }, h("strong", null, "São períodos diferentes. "),
@@ -345,7 +345,7 @@ export async function paginaComparar(params) {
       pessoa.replaceChildren(h("option", { value: "" }, pronto ? "Carregando…" : comCidade ? "Escolha antes a cidade" : "Escolha antes o estado"));
       if (sugerir) lado.id = null;
       if (!pronto) return;
-      const lidos = await vencedoresDe(lado.uf, cidade);
+      const lidos = await vencedoresDe(doPais ? "" : lado.uf, cidade);
       if (esta !== minha) return;
       vencedores = lidos;
       if (sugerir) {

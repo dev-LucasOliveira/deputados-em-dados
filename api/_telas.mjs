@@ -4,6 +4,7 @@ import { DE_UF, fmtBRL, fmtInt, fmtPct, fmtPct0, NOME_UF } from "../web/formato.
 import { conhecidosPrimeiro } from "../web/conhecidos.js";
 import { classificar, norm } from "../web/pautas-regras.js";
 import { anoDaEleicao, jaComecou, legivel, marcarTrocas, MUNICIPAIS, pessoaDe, siglaLegivel, TSE_COMPLETO } from "../web/eleitos-regras.js";
+import { doLugar, MEDIDAS } from "../web/resultados-conta.js";
 import { carregarProposta } from "./_proposta.mjs";
 
 export const SITE = "Quadro Político";
@@ -106,6 +107,23 @@ function numerosDe(p) {
   if (p.tse) return cheios([["votos", m.votos, fmtInt], ["dos votos válidos", m.pct, fmtPct], ["em bens declarados", m.bens, fmtBRL, !m.bens]]);
   return cheios([["das votações com voto registrado", p.votou, fmtPct0], ["projetos que assinou", p.projetos, fmtInt], ["leis como 1º autor", m.leis_principal, fmtInt]]);
 }
+const pct1 = (v) => `${v.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+/** Como foi o mandato de quem governa: [rótulo, valor, "era ..."]. Vazio se o mandato não começou ou falta o arquivo. */
+async function numerosDoMandato(d, p) {
+  if (!MEDIDAS[p.cargo] || !jaComecou(p.cargo, p.ano)) return [];
+  try {
+    if (p.cargo === "presidente") {
+      const e = (await d.json("presidentes.json")).mandatos[p.ano]?.economia;
+      const trajeto = (rot, x) => x && [rot, pct1(x[1][0]), `era ${pct1(x[0][0])}`];
+      return [e?.inflacao && ["Inflação, média por ano", pct1(e.inflacao.ano)], e?.pib && ["Crescimento da economia (PIB), por ano", pct1(e.pib.ano)],
+        trajeto("Desemprego", e?.desemprego), trajeto("Dívida pública, em relação ao PIB", e?.divida)].filter(Boolean);
+    }
+    const [dado, contas] = await Promise.all(p.cargo === "governador" ? [d.json("resultados/estados.json")] : [d.json(`resultados/${p.uf}.json`), d.json(`contas/${p.uf}.json`)]);
+    const v = doLugar(p, { dado }, contas);
+    return MEDIDAS[p.cargo].filter(([, , , curto]) => curto).map(([, conta, fmt, curto]) => [curto, fmt, conta(v, p.ano)])
+      .filter(([, , x]) => x?.quando).map(([rot, fmt, x]) => [rot, fmt(x.depois), x.antes != null && `era ${fmt(x.antes)}`]);
+  } catch { return []; }
+}
 const situacao = (p) => (p.tse ? "" : !p.noCargo ? (p.n ? "Saiu antes do fim do mandato" : "Fora do cargo hoje") : p.suplente ? "Suplente em exercício" : "");
 
 // Cada aba do perfil tem prévia própria.
@@ -197,16 +215,23 @@ async function telaComparar(d, q) {
     return id ? d.pessoa(cargo, id, n).catch(() => null) : null;
   }));
   if (!dois[0] || !dois[1]) return { titulo: "Compare dois políticos", texto: "Escolha duas pessoas do mesmo cargo e veja votos, projetos, gastos e bens lado a lado.", imagem: { tipo: "texto", topo: "Comparar", desenho: "duelo", titulo: "Compare dois políticos do mesmo cargo" } };
-  const lados = await Promise.all(dois.map(async (p) => ({ foto: p, nome: p.nome, linha: siglas(p), quando: p.tse ? `Eleição de ${p.ano}` : await d.periodo(p.n, p.cargo), numeros: numerosDe(p) })));
+  // De quem governa, o mandato; com menos de dois números em comum, a eleição.
+  const mandatos = await Promise.all(dois.map((p) => numerosDoMandato(d, p)));
+  const governo = mandatos[0].filter(([rot]) => mandatos[1].some(([r]) => r === rot)).length > 1;
+  const governos = governo && cargo === "presidente" ? (await d.json("presidentes.json")).mandatos : {};
+  const fim = (p) => Math.min(p.ano + 4, Number(governos[p.ano]?.fim.slice(0, 4)) || Infinity); // Dilma saiu em 2016
+  const lados = await Promise.all(dois.map(async (p, i) => ({ foto: p, nome: p.nome, linha: siglas(p), quando: governo ? `Mandato de ${p.ano + 1} a ${fim(p)}` : p.tse ? `Eleição de ${p.ano}` : await d.periodo(p.n, p.cargo), numeros: governo ? mandatos[i] : numerosDe(p) })));
   // Só o que os dois têm, na mesma ordem.
   const chave = (rot) => rot.replace(/^(voto|projeto|lei)s\b/, "$1"); // "1 projeto" e "5 projetos" são o mesmo número
   const comuns = lados[0].numeros.map(([rot]) => chave(rot)).filter((c) => lados[1].numeros.some(([r]) => chave(r) === c));
   for (const l of lados) l.numeros = comuns.map((c) => l.numeros.find(([rot]) => chave(rot) === c));
+  const abertos = [...new Set(dois.map((p) => p.ano))].filter((ano) => governo && !jaComecou(cargo, ano + 4));
+  const aviso = governo && `Estes números não dependem só de quem governa.${abertos.length ? ` O mandato iniciado em ${abertos[0] + 1} ainda não acabou.` : ""}`;
   const mesmo = lados[0].quando === lados[1].quando;
   return {
     titulo: `${dois[0].nome} e ${dois[1].nome}, lado a lado`,
-    texto: `${CARGOS[cargo].varios}. ${mesmo ? `${lados[0].quando}. ` : ""}Compare os números oficiais dos dois.`,
-    imagem: { tipo: "comparar", topo: `${CARGOS[cargo].varios}${mesmo ? `. ${lados[0].quando}` : ""}`, lados, mesmo },
+    texto: `${CARGOS[cargo].varios}. ${mesmo ? `${lados[0].quando}. ` : ""}${governo ? "Compare economia, saúde, segurança e escola em cada mandato, com dados oficiais." : "Compare os números oficiais dos dois."}`,
+    imagem: { tipo: "comparar", topo: `${CARGOS[cargo].varios}${mesmo ? `. ${lados[0].quando}` : ""}`, lados, mesmo, aviso },
   };
 }
 
