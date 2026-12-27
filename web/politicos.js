@@ -160,7 +160,7 @@ export async function paginaPoliticos(params) {
   const nome = h("input", { type: "search", placeholder: "Nome da pessoa", value: params.get("q") || "" });
   const uf = h("select", null, h("option", { value: "" }, "Todos os estados"), opcoesDeEstado(params.get("uf")));
   const partido = h("select", null, h("option", { value: "" }, "Todos os partidos"),
-    [...new Set(todos.map(partidoDe))].sort((a, b) => a.localeCompare(b, "pt-BR")).map((p) => h("option", { value: p, selected: partidoDe({ partido: params.get("partido") }) === p }, p)));
+    [...new Set(todos.map(partidoDe))].sort((a, b) => a.localeCompare(b, "pt-BR")).map((p) => h("option", { value: p, selected: params.has("partido") && partidoDe({ partido: params.get("partido") }) === p }, p)));
   const ordem = h("select");
   const campoOrdem = h("label", { class: "filter-field" }, h("span", null, "Ordenar por"), ordem);
   const soCargo = h("input", { type: "checkbox", checked: params.get("todos") !== "1" });

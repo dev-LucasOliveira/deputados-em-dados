@@ -31,11 +31,9 @@ const DO_CARGO = {
 };
 const PRIMEIRO = { governador: 2015, prefeito: 2017 }; // primeiro ano que o coletor busca
 
-function lugarDe(p, contas) {
-  if (p.cargo === "governador") return contas.lugares[p.uf] || {};
-  const nome = Object.keys(contas.nomes).find((n) => norm(n) === norm(p.municipio));
-  return contas.lugares[contas.nomes[nome]] || {};
-}
+/** Código da cidade no IBGE, pelo nome que ela tem no TSE. */
+export const codigoDaCidade = (p, contas) => contas?.nomes?.[Object.keys(contas.nomes).find((n) => norm(n) === norm(p.municipio))];
+const lugarDe = (p, contas) => contas.lugares[p.cargo === "governador" ? p.uf : codigoDaCidade(p, contas)] || {};
 
 /** Médias por ano e por morador, a preços do último ano, dos anos do mandato que têm contas; `anos` vazio sem nenhum. */
 function resumir(lugar, eleicao, contas) {

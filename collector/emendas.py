@@ -1,6 +1,7 @@
-"""Gera web/data/emendas.json: para onde foi o dinheiro das emendas individuais de cada deputado.
+"""Gera web/data/emendas.json e web/data/senado/emendas.json: para onde foi o dinheiro das emendas
+individuais de cada deputado e de cada senador.
 
-Rodar depois do build.py. Fonte: Portal da Transparência (arquivo de emendas por favorecido).
+Rodar depois do build.py. Os senadores são os do último senadores.json gravado. Fonte: Portal da Transparência (arquivo de emendas por favorecido).
 """
 import csv, io, json, sys, zipfile
 from collections import Counter, defaultdict
@@ -119,12 +120,27 @@ def main():
     if autores and len(nomes) < len(deps) / 2:
         sys.exit(f"só {len(nomes)} deputados cruzados: o formato do arquivo mudou?")
 
+    gravar(OUT / "emendas.json", "deputados", nomes, autores, ate, len(deps))
+
+    arquivo = OUT / "senado" / "senadores.json"
+    if not arquivo.exists():
+        return
+    senadores = json.loads(arquivo.read_text())
+    # Autor que já é de um deputado fica com ele: nunca o mesmo dinheiro para duas pessoas.
+    tomados = {n for usados in nomes.values() for n in usados}
+    dos_senadores = {s["id"]: [n] for s in senadores if (n := norm(s["nome"])) in autores and n not in tomados}
+    if autores and len(dos_senadores) < len(senadores) / 2:
+        sys.exit(f"só {len(dos_senadores)} senadores cruzados: o formato do arquivo mudou?")
+    gravar(OUT / "senado" / "emendas.json", "senadores", dos_senadores, autores, ate, len(senadores))
+
+
+def gravar(arquivo, cargo, nomes, autores, ate, total):
     saida = {}
-    for dep_id, usados in nomes.items():
+    for pessoa_id, usados in nomes.items():
         a = somar([autores[n] for n in usados])
         if a["total"] <= 0:
             continue
-        saida[str(dep_id)] = {
+        saida[str(pessoa_id)] = {
             "total": round(a["total"]),
             "herdado": round(a["herdado"]),
             "especial": round(a["especial"]),
@@ -133,12 +149,11 @@ def main():
             "cidades": [[c, uf, round(v)] for (c, uf), v in a["cidades"].most_common(5)],
             "areas": areas(a),
         }
-
     anos = sorted({ano for usados in nomes.values() for n in usados for ano in autores[n]["anos"]})
-    (OUT / "emendas.json").write_text(json.dumps(
-        {"anos": anos, "ate": f"{ate[4:]}/{ate[:4]}", "gerado_em": HOJE.isoformat(), "deputados": saida},
+    arquivo.write_text(json.dumps(
+        {"anos": anos, "ate": f"{ate[4:]}/{ate[:4]}", "gerado_em": HOJE.isoformat(), cargo: saida},
         ensure_ascii=False, separators=(",", ":")))
-    print(f"emendas.json: {len(saida)} de {len(deps)} deputados, {anos}, até {ate}")
+    print(f"{arquivo.relative_to(OUT)}: {len(saida)} de {total} {cargo}, {anos}, até {ate}")
 
 
 if __name__ == "__main__":

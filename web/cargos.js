@@ -113,7 +113,7 @@ export const CARGOS = {
     esfera: "federal",
     poder: "legislativo",
     lugar: "uf",
-    recursos: ["votos", "gastos", "projetos", "relatorias", "contato"],
+    recursos: ["votos", "gastos", "projetos", "relatorias", "emendas", "contato"],
     temAfinidade: false,
     temConhecidos: false,
     explica: "Cada estado tem três, com mandato de oito anos. Votam as leis do país e aprovam nomes para cargos como o de ministro do Supremo. Se um deles sai ou tira licença longa, o suplente assume.",
@@ -130,7 +130,9 @@ export const CARGOS = {
         return [];
       }
     },
-    lerPerfil: (id, n) => getJSON(`data/senado/senadores/${id}.json`, n),
+    // `emendas` = o arquivo todo, para o comparador; null no mandato que não tem.
+    lerPerfil: (id, n) => Promise.all([getJSON(`data/senado/senadores/${id}.json`, n), getJSON("data/senado/emendas.json", n).catch(() => null)])
+      .then(([d, emendas]) => ({ ...d, emendas: emendas?.anos[0] > 2023 + 4 * (n - 57) ? emendas : null })),
     lerComum: (n) => getJSON("data/senado/meta.json", n).then((m) => m.comum),
     lerMeta: (n) => getJSON("data/senado/meta.json", n).catch(() => null),
     async lerVotacoes(n) {
@@ -158,11 +160,16 @@ export const CARGOS = {
     },
     medidasComparar(lados, periodosDiferentes, comumDe) {
       const diasDe = (p) => p.dias ?? p.m.dias;
-      return MEDIDAS_SENADO.map((m) => {
+      const total = (l) => (p) => l.d.emendas?.senadores[p.id]?.total;
+      const anos = lados.find((l) => l.d.emendas)?.d.emendas.anos;
+      const emendas = anos && ["Emendas pagas, dinheiro que escolheu onde aplicar", fmtBRL, false, lados.map((l) => total(l)(l.p)),
+        lados.map((l) => comumDe(l.lista, total(l))), `De ${anos[0]} a ${anos[anos.length - 1]}`];
+      const medidas = MEDIDAS_SENADO.map((m) => {
         if (!(periodosDiferentes && m.total)) return [m.rot, m.fmt, m.pct, lados.map((l) => l.d.m[m.k]), lados.map((l) => l.comum[m.k])];
         const porAno = (p) => (diasDe(p) && p.m[m.k] != null ? (p.m[m.k] * 365) / diasDe(p) : null);
         return [`${m.rot}, por ano`, fmtDec, false, lados.map((l) => porAno(l.p)), lados.map((l) => comumDe(l.lista, porAno))];
       });
+      return emendas ? [...medidas, emendas] : medidas;
     },
     medidasJogos(desde) {
       return [

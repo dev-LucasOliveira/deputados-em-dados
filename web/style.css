@@ -3230,7 +3230,8 @@ a.pt-linha:hover { background: var(--bg-suave); }
   color: var(--ink-soft);
 }
 
-.celula-nota {
+.celula-nota,
+.celula-pais {
   display: block;
   margin-block-start: 0.2rem;
   font-size: 0.8125rem;
@@ -3551,4 +3552,4 @@ a.pt-chip { display: inline-flex; align-items: center; }
 .notice-banner > p { margin: 0; }
 .notice-banner > p + p { margin-block-start: 0.5rem; }
 .pergunta-larga .table-wrap { margin-block: 0.75rem; }
-.celula-nota { font-size: 0.8125rem; color: var(--ink-soft); }
+.celula-nota, .celula-pais { font-size: 0.8125rem; color: var(--ink-soft); }
