@@ -1,0 +1,127 @@
+// O que cada presidente eleito fez no cargo e a economia do período, dos dados de collector/presidentes.py.
+// Usado no comparador e no perfil. app.js importa quem importa este arquivo: nada daqui roda antes de uma página abrir.
+import { h } from "./pautas.js";
+import { criarTabela, fmtData } from "./app.js";
+import { fmtDec, fmtInt, fmtPct } from "./formato.js";
+import { jaComecou } from "./eleitos-dados.js";
+
+let guardado;
+/** { ano da eleição: {inicio, ate, dias, mps, projetos, vetos, economia} }; vazio se o arquivo não abrir. */
+export function lerGovernos() {
+  guardado ||= fetch("data/presidentes.json").then((r) => (r.ok ? r.json() : null)).then((x) => x?.mandatos || {}).catch(() => ({}));
+  return guardado;
+}
+
+const parte = (x, total) => (x == null || !total ? null : (100 * x) / total);
+const MPS_VOTADAS = (g) => g.mps && g.mps.editadas - g.mps.analise;
+
+// [rótulo, quantidade, total de que ela é parte]
+const ATOS = [
+  ["Medidas provisórias que editou", (g) => g.mps?.editadas],
+  ["Medidas provisórias que o Congresso aprovou", (g) => g.mps?.aprovadas, MPS_VOTADAS],
+  ["Projetos que enviou à Câmara", (g) => g.projetos.enviados],
+  ["Projetos enviados que viraram lei", (g) => g.projetos.leis, (g) => g.projetos.enviados],
+  ["Projetos do Congresso que vetou", (g) => g.vetos?.feitos],
+  ["Vetos que o Congresso derrubou", (g) => g.vetos?.derrubados, (g) => g.vetos?.decididos],
+];
+
+const emAndamento = (g) => g.ate < g.fim;
+const anosDe = (g) => `${g.inicio.slice(0, 4)} a ${emAndamento(g) ? "hoje" : g.fim.slice(0, 4)}`;
+
+/** Avisos do que muda a leitura dos números, só os que valem para os mandatos em tela. `quem` = [[nome, eleição, governo]]. */
+function ressalvas(quem) {
+  const t = [];
+  for (const [nome, ano, g] of quem) {
+    if (ano === 2014) t.push(`${nome} foi afastada em 12 de maio de 2016 e ficou ${fmtInt(g.dias)} dias no cargo neste mandato. O que o governo Temer fez depois não entra.`);
+    if (emAndamento(g)) {
+      const espera = [g.mps.analise && `${fmtInt(g.mps.analise)} medidas provisórias`, g.vetos.feitos > g.vetos.decididos && `${fmtInt(g.vetos.feitos - g.vetos.decididos)} vetos`].filter(Boolean);
+      t.push(`O mandato da eleição de ${ano} ainda não terminou: os números vão até ${fmtData(g.ate)}.${espera.length ? ` Sem decisão do Congresso: ${espera.join(" e ")}, que ficam fora das porcentagens.` : ""}`);
+    }
+  }
+  if (quem.some(([, , g]) => !g.mps)) t.push("Medidas provisórias e vetos só aparecem da eleição de 2002 em diante. Até 2001 a mesma medida era editada de novo todo mês, o que infla a conta, e os vetos dos anos 1990 quase não estão nos dados do Senado.");
+  if (quem.some(([, , g]) => g.vetos && g.vetos.decididos == null)) t.push("Até 2013 o Congresso passava anos sem votar os vetos. Por isso a parte derrubada só aparece da eleição de 2014 em diante.");
+  if (quem.length > 1) t.push("Projetos levam anos para virar lei: os mandatos mais antigos tiveram mais tempo.");
+  return t;
+}
+
+const oQueSignifica = () => h("details", { class: "notice-banner" }, h("summary", null, "O que é cada coisa?"),
+  h("ul", null,
+    h("li", null, h("strong", null, "Medida provisória: "), "vale como lei assim que o presidente assina. Se o Congresso não aprovar em cerca de quatro meses, perde a validade. Às vezes o conteúdo vira lei por outro projeto, e isso não aparece aqui."),
+    h("li", null, h("strong", null, "Projeto: "), "proposta de lei ou de mudança na Constituição que o governo manda para a Câmara votar. Os projetos do orçamento não entram na conta."),
+    h("li", null, h("strong", null, "Veto: "), "quando o presidente recusa, inteiro ou em parte, um projeto que o Congresso aprovou. O Congresso pode derrubar o veto. Contamos como derrubado também o que caiu só em parte.")));
+
+const FONTE_ATOS = "Fontes: Senado Federal (medidas provisórias e vetos) e Câmara dos Deputados (projetos). Fazer mais ou menos não é nota: depende do Congresso e do momento do país.";
+
+// ---------- Economia ----------
+const MESES = ["jan.", "fev.", "mar.", "abr.", "maio", "jun.", "jul.", "ago.", "set.", "out.", "nov.", "dez."];
+const mes = (t) => `${MESES[Number(t.slice(5)) - 1]} de ${t.slice(0, 4)}`;
+const SEM = "sem dado";
+const pct1 = (v) => `${v.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+const celula = (valor, quando) => h("span", null, h("strong", null, valor), " ", h("span", { class: "celula-nota" }, `(${quando})`));
+const trajeto = (x) => (x ? celula(`de ${pct1(x[0][0])} para ${pct1(x[1][0])}`, `${mes(x[0][1])} a ${mes(x[1][1])}`) : SEM);
+const ECONOMIA = [
+  ["Inflação, média por ano", (e) => (e?.inflacao ? celula(pct1(e.inflacao.ano), `até ${mes(e.inflacao.ate)}`) : SEM)],
+  ["Crescimento da economia (PIB), média por ano", (e) => (e?.pib ? celula(pct1(e.pib.ano), e.pib.anos[0] === e.pib.anos[1] ? `só ${e.pib.anos[0]}` : `${e.pib.anos[0]} a ${e.pib.anos[1]}`) : SEM)],
+  ["Desemprego", (e) => trajeto(e?.desemprego)],
+  ["Dívida pública, em relação ao PIB", (e) => trajeto(e?.divida)],
+];
+/** Fora das barras de propósito: não é obra só do presidente. */
+function economia(colunas, governos) {
+  return [
+    h("p", { class: "quiz-meta" }, "Estes números não dependem só do presidente. Pandemia, crises, preços de fora, Congresso, Banco Central e o governo anterior também pesam."),
+    criarTabela({ legenda: "A economia durante o mandato",
+      colunas: [{ rot: "Medida" }, ...colunas.map((rot) => ({ rot }))],
+      linhas: ECONOMIA.map(([rot, ver]) => [rot, ...governos.map((g) => ver(g.economia))]) }),
+    h("p", { class: "quiz-meta" }, "Fontes: IBGE e Banco Central. Desemprego e dívida: do mês antes da posse ao último mês publicado no cargo. O desemprego nesta medida existe desde 2012, e a dívida, desde o fim de 2006."),
+  ];
+}
+
+// ---------- Comparador ----------
+/** null quando nenhum dos dois mandatos começou. `linhas` no formato das barras de comparar.js, com a conta em `nota`. */
+export function compararGovernos(lados, rotulos, governos) {
+  const gs = lados.map((l) => governos[l.n]);
+  const quem = lados.map((l, i) => [l.p.nome, l.n, gs[i], rotulos[i]]).filter(([, , g]) => g);
+  const avisos = lados.map((l, i) => !gs[i] && !jaComecou("presidente", l.n) && `${rotulos[i]}: o mandato começa em janeiro de ${l.n + 1}, então só há dados da eleição.`).filter(Boolean);
+  if (!quem.length) return { avisos, linhas: [], economia: null };
+  // Mandatos de duração diferente: por ano no cargo. Com menos de um ano, a média ainda não diz nada.
+  const dias = quem.map(([, , g]) => g.dias);
+  const porAno = Math.max(...dias) > 1.1 * Math.min(...dias) && Math.min(...dias) >= 365;
+  const linhas = ATOS.map(([rot, quantos, total]) => {
+    const valores = gs.map((g) => {
+      if (!g) return null;
+      const v = quantos(g) ?? null;
+      return total ? parte(v, total(g)) : v != null && porAno ? (v * 365.25) / g.dias : v;
+    });
+    const nota = total && gs.map((g, i) => (valores[i] == null ? "sem dado" : `${fmtInt(quantos(g))} de ${fmtInt(total(g))}`)).join(" e ");
+    return [!total && porAno ? `${rot}, por ano no cargo` : rot, total ? fmtPct : porAno ? fmtDec : fmtInt, Boolean(total), valores, [null, null], nota];
+  }).filter(([, , , valores]) => valores.some((v) => v != null));
+  const curto = Math.min(...dias) < 365 && "Um dos mandatos tem menos de um ano: os totais ainda não se comparam.";
+  return {
+    avisos: [...avisos, ...ressalvas(quem), curto].filter(Boolean), linhas,
+    antes: oQueSignifica(), fonte: h("p", { class: "quiz-meta" }, FONTE_ATOS),
+    economia: economia(quem.map(([, , , rot]) => rot), quem.map(([, , g]) => g)),
+  };
+}
+
+// ---------- Perfil ----------
+/** Um bloco para os atos e outro para a economia, com uma coluna por mandato da pessoa. */
+export function blocosDoGoverno(eleicoes, governos) {
+  const quem = eleicoes.map((e) => [e.nome, e.ano, governos[e.ano]]).filter(([, , g]) => g).sort((a, b) => a[1] - b[1]);
+  if (!quem.length) return [];
+  const gs = quem.map(([, , g]) => g);
+  const colunas = gs.map(anosDe);
+  const valor = (g, quantos, total) => {
+    const v = quantos(g);
+    const de = total?.(g);
+    if (v == null || (total && !de)) return SEM;
+    return total ? celula(fmtPct(parte(v, de)), `${fmtInt(v)} de ${fmtInt(de)}`) : h("strong", null, fmtInt(v));
+  };
+  return [
+    h("section", { class: "pergunta pergunta-larga" }, h("h2", null, "O que fez no governo?"),
+      criarTabela({ legenda: "Leis e vetos em cada mandato", colunas: [{ rot: "Medida" }, ...colunas.map((rot) => ({ rot }))],
+        linhas: ATOS.map(([rot, quantos, total]) => [rot, ...gs.map((g) => valor(g, quantos, total))]) }),
+      ressalvas(quem).map((t) => h("p", null, t)), oQueSignifica(),
+      h("p", { class: "pergunta-fonte" }, FONTE_ATOS)),
+    h("section", { class: "pergunta pergunta-larga" }, h("h2", null, "Como foi a economia no período?"), economia(colunas, gs)),
+  ];
+}

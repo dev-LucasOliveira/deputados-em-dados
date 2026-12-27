@@ -4,8 +4,10 @@
 // app.js, politicos.js e este arquivo se importam: nada daqui pode usar os outros antes de uma página abrir.
 import { h } from "./pautas.js";
 import { CARGOS } from "./cargos.js";
-import { cargosComDados, eleicaoDoMandato, eleicaoEmTela, eleicoesDe, jaComecou, lerCreditos, lerEleito, legivel, nBens, TSE_COMPLETO } from "./eleitos-dados.js";
+import { cargosComDados, eleicaoDoMandato, eleicaoEmTela, eleicoesDe, jaComecou, lerCampanha, lerCreditos, lerEleito, legivel, nBens, TSE_COMPLETO } from "./eleitos-dados.js";
 import { enderecoDe, legislaturas, periodoPorExtenso } from "./legislatura.js";
+import { blocoContas, lerContas } from "./contas.js";
+import { blocosDoGoverno, lerGovernos } from "./governo.js";
 import { ir, telaAgora, trocarEndereco } from "./rotas.js";
 import { botaoComparar } from "./comparar.js";
 import { DE_UF, gradeDe, numerosDe, opcoesDeEstado, partidoDe, ufDe } from "./politicos.js";
@@ -125,6 +127,7 @@ function linhaDeEleicao(x, _, todas) {
       pct != null && p(pct === 100 ? "Todos os votos válidos foram para esta candidatura." : `${fmtPct(pct)} dos votos válidos${turno && `, ${turno}`}.`),
       votos == null && p("Não encontramos os votos na fonte oficial."),
       p(`Pelo partido ${partidoDe(x)}${x.vice ? `, com ${x.vice[0]} (${x.vice[1]}) de vice` : ""}.`),
+      x.receitas && p(origemDaCampanha(x.receitas, x.ano)),
       x.fonteVice && p("O TSE lista dois vices nesta chapa, porque houve troca. O nome de quem ficou vem da ", fora(x.fonteVice.href, x.fonteVice.fonte), "."),
       x.mesmaChapa && p("O TSE lista dois nomes nesta chapa, com os mesmos votos, porque houve troca de candidato. Ele não diz qual dos dois ficou. O outro nome é ", h("a", { class: "link", href: x.mesmaChapa.href }, x.mesmaChapa.nome), "."),
       CARGOS[x.cargo].executivo && !x.vice && p("Não encontramos com segurança quem foi o vice.")));
@@ -150,13 +153,16 @@ async function perfilDoEleito(pedida) {
   const { ano, m } = x;
   const futura = eleicoes.find((e) => !jaComecou(cargo, e.ano));
   const pais = cargo === "presidente";
-  const [comum, ligacoes, vencedores, cargos, credito] = await Promise.all([
-    info.porEstado || cargo === "governador" ? info.lerComum(ano, x.uf) : {},
+  const [comum, ligacoes, vencedores, cargos, credito, governos, contas] = await Promise.all([
+    info.porEstado || cargo === "governador" ? info.lerComum(ano, x.uf, false) : {},
     blocoLigacoes([...new Map(eleicoes.flatMap((e) => e.tambem).map((l) => [l.join(), l])).values()]
       .filter((l) => !eleicoes.some((e) => l[0] === e.ano && l[1] === cargo && e.id === `${l[2]}-${l[3]}`))),
     info.executivo ? vencedoresDoLugar(x) : [],
     pais ? cargosComDados(Object.keys(CARGOS)) : [],
     creditoDaFoto(x),
+    pais ? lerGovernos() : {},
+    lerContas(cargo, x.uf),
+    Promise.all(eleicoes.map(lerCampanha)),
   ]);
   const grupo = cargo === "governador" ? `os governadores eleitos em ${ano}` : `os ${info.varios} eleitos ${x.uf === "DF" ? "no" : `no estado ${DE_UF[x.uf]}`} ${NOME_UF[x.uf]} em ${ano}`;
   const lista = `#/politicos?${new URLSearchParams({ cargo, ano, ...(info.porEstado ? { uf: x.uf } : {}) })}`;
@@ -193,10 +199,12 @@ async function perfilDoEleito(pedida) {
           pais && h("p", { class: "presidente-faz" }, info.explica),
           h("p", { class: "foto-credito" }, credito))),
       numerosDe(x, "numeros-topo", { sufixo: ` em ${ano}`, comum }),
+      pais && governos[ano] && h("div", { class: "perfil-acoes" },
+        h("a", { class: "btn-dark btn-sm", href: `#/comparar?cargo=${cargo}&a=${x.id}.${ano}` }, "Comparar com outro presidente")),
       !pais && h("div", { class: "perfil-acoes" },
         h("a", { class: "btn-dark btn-sm", href: `#/comparar?cargo=${cargo}&a=${x.id}.${ano}` }, "Comparar com outro"),
         h("a", { class: "btn-outline btn-sm", href: lista }, `Ver todos os ${info.varios}`))),
-    h("div", { class: "perguntas soltas" }, chegada, bens, ligacoes, !pais && faz),
+    h("div", { class: "perguntas soltas" }, pais && blocosDoGoverno(eleicoes, governos), blocoContas(eleicoes, contas), chegada, bens, ligacoes, !pais && faz),
     vencedores.length > 1 && h("section", { class: "vencedores", "aria-labelledby": "vencedores" },
       h("h2", { class: "titulo-md", id: "vencedores" }, pais ? "Quem venceu cada eleição para presidente" : `Quem venceu cada eleição para ${info.um}${x.municipio ? `, ${lugarDe(x)}` : ` ${DE_UF[x.uf]} ${NOME_UF[x.uf]}`}`),
       h("ol", { class: "vencedores-lista" }, vencedores.map((v) => {

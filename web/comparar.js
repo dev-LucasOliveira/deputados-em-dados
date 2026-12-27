@@ -6,6 +6,8 @@ import { h } from "./pautas.js";
 import { CARGOS, cargoPadrao } from "./cargos.js";
 import { cargosComDados, ehTse, eleicaoEmTela, nomePeriodo, periodosDe } from "./eleitos-dados.js";
 import { enderecoDe, legislaturas } from "./legislatura.js";
+import { compararContas, lerContas } from "./contas.js";
+import { compararGovernos, lerGovernos } from "./governo.js";
 import { trocarEndereco } from "./rotas.js";
 import { lerPessoas, linkDe, opcoesDeEstado, partidoDe, ufDe } from "./politicos.js";
 import { avisoLicencas, criarTabela, fmtData, fmtInt, fmtPct, imgDeputado, norm } from "./app.js";
@@ -151,7 +153,7 @@ function votosEmComum(cargo, lados, { vots, materias }, endereco) {
 }
 
 // ---------- Resultado ----------
-function confronto(cargo, lados, votacoes, atual) {
+function confronto(cargo, lados, votacoes, atual, governos, contas) {
   const info = CARGOS[cargo];
   const daEleicao = ehTse(cargo);
   const outroPeriodo = lados[0].n !== lados[1].n;
@@ -177,27 +179,33 @@ function confronto(cargo, lados, votacoes, atual) {
   const todas = medidas(cargo, lados, outroPeriodo);
   const linhas = todas.filter(completa);
   const faltam = daEleicao ? [] : todas.filter((l) => !completa(l)).map(([rot]) => rot);
-  const barras = linhas.map(([rot, fmt, pct, valores, comuns]) => {
+  const governo = governos ? compararGovernos(lados, rotulos, governos) : compararContas(cargo, lados, rotulos, contas);
+  const comTitulos = governo?.linhas.length > 0;
+  const barra = ([rot, fmt, pct, valores, comuns, nota]) => {
     const max = pct ? Math.max(100, ...valores.map((v) => v || 0)) : Math.max(...valores.map((v) => v || 0), ...comuns.map((v) => v || 0), 1) * 1.12;
     const parte = (v) => (100 * v) / max;
-    const oComum = comuns.every((v) => v == null) ? "" : outroGrupo ? lados.map((l, i) => `${fmt(comuns[i])} (${grupoDe(l)})`).join(", ") : fmt(comuns[0]);
+    const oComum = comuns.every((v) => v == null) ? "" : outroGrupo ? lados.map((l, i) => comuns[i] != null && `${fmt(comuns[i])} (${grupoDe(l)})`).filter(Boolean).join(", ") : fmt(comuns[0]);
     return h("div", { class: "comp-row" },
-      h("div", { class: "comp-row-head" }, h("h2", null, rot), oComum && h("span", null, `O comum: ${oComum}`)),
+      h("div", { class: "comp-row-head" }, h(comTitulos ? "h3" : "h2", null, rot), nota && h("span", null, nota), oComum && h("span", null, `O comum: ${oComum}`)),
       valores.map((v, i) => h("div", { class: "comp-bar-line" },
         h("span", { class: "comp-bar-name" }, rotulos[i]),
-        h("span", { class: "comp-bar-val" }, fmt(v)),
+        h("span", { class: "comp-bar-val" }, v == null ? "sem dado" : fmt(v)),
         h("div", { class: "track-line" },
-          h("div", { class: i ? "track-fill-b" : "track-fill-a", style: `inline-size:${v == null ? 0 : Math.max(1, parte(v)).toFixed(1)}%` }),
+          h("div", { class: i ? "track-fill-b" : "track-fill-a", style: `inline-size:${v == null || v < 0 ? 0 : Math.max(1, parte(v)).toFixed(1)}%` }),
           comuns[i] != null && h("div", { class: "track-median", style: `inset-inline-start:${Math.min(99.5, parte(comuns[i])).toFixed(1)}%` })))));
-  });
+  };
 
   const tem = (re) => linhas.some(([rot]) => re.test(rot));
 
   return h("div", null, h("div", { class: "comp-headers" }, cartoes), avisos,
-    daEleicao && h("div", { class: "notice-banner", role: "note" }, "A comparação é só da eleição, com dados do TSE. O número de votos depende de quantos eleitores há em cada lugar, e os bens são os que a própria pessoa informou, sem corrigir a inflação."),
+    governo?.avisos.length > 0 && h("div", { class: "notice-banner", role: "note" }, governo.avisos.map((t) => h("p", null, t))),
+    comTitulos && h("section", { class: "comp-grupo" }, h("h2", { class: "titulo-md" }, governo.titulo || "No governo"), governo.antes, governo.linhas.map(barra), governo.fonte),
+    governo?.economia && h("section", { class: "comp-grupo" }, h("h2", { class: "titulo-md" }, "A economia no período"), governo.economia),
+    comTitulos && h("h2", { class: "titulo-md comp-grupo" }, "Na eleição"),
+    daEleicao && h("div", { class: "notice-banner", role: "note" }, comTitulos ? "Dados do TSE. " : info.semAtos ? `A comparação é só da eleição, com dados do TSE. Não existe uma fonte única no país com o que cada ${info.um} faz no cargo. ` : "A comparação é só da eleição, com dados do TSE. ", "O número de votos depende de quantos eleitores há em cada lugar, e os bens são os que a própria pessoa informou, sem corrigir a inflação."),
     outroPeriodo && !daEleicao && h("div", { class: "notice-banner", role: "note" }, h("strong", null, "São períodos diferentes. "),
       `Por isso não há votações em comum${tem(/por ano/i) ? ", e os projetos aparecem por ano no cargo" : ""}. O governo de cada período pode ser outro. ${tem(/cota|gast/i) ? "Os gastos estão em valores da época, sem corrigir a inflação. " : ""}Uma lei leva anos para sair: o período mais antigo teve mais tempo.`),
-    resumo, barras, faltam.length > 0 && h("p", { class: "quiz-meta" }, `Sem dados suficientes na fonte oficial${outroPeriodo ? ", em pelo menos um dos períodos" : ""}: ${faltam.join("; ")}.`), tabela);
+    resumo, linhas.map(barra), faltam.length > 0 && h("p", { class: "quiz-meta" }, `Sem dados suficientes na fonte oficial${outroPeriodo ? ", em pelo menos um dos períodos" : ""}: ${faltam.join("; ")}.`), tabela);
 }
 
 // ---------- Página ----------
@@ -264,14 +272,16 @@ export async function paginaComparar(params) {
     vazio(h("p", { class: "lista-status" }, "Carregando a comparação…"));
     try {
       const info = CARGOS[cargo];
-      const [completos, votacoes] = await Promise.all([
+      const [completos, votacoes, governos, contas] = await Promise.all([
         Promise.all(lados.map(async (l) => {
           const [lista, d, comum] = await Promise.all([pessoasDe(l), info.lerPerfil(l.id, l.n), info.lerComum(l.n, l.uf)]);
           return { n: l.n, lista, d, comum, p: lista.find((p) => p.id === l.id) };
         })),
         lados[0].n === lados[1].n && info.lerVotacoes ? info.lerVotacoes(lados[0].n) : null,
+        cargo === "presidente" ? lerGovernos() : null,
+        Promise.all(lados.map((l) => lerContas(cargo, String(l.id).split("-")[0]))),
       ]);
-      if (minha === vez) saida.replaceChildren(confronto(cargo, completos, votacoes, atual));
+      if (minha === vez) saida.replaceChildren(confronto(cargo, completos, votacoes, atual, governos, contas));
     } catch (e) {
       if (minha === vez) vazio(h("p", { class: "notice-banner" }, `Não foi possível carregar a comparação: ${e.message}`));
     }
@@ -329,7 +339,7 @@ export async function paginaComparar(params) {
 
   return h("div", { class: "container section-pad" },
     h("h1", { class: "titulo-lg" }, "Compare dois políticos"),
-    h("p", { class: "lead-copy" }, "Escolha o cargo, o período e as pessoas. Dá para comparar gente de épocas diferentes, ou a mesma pessoa em dois mandatos. O traço em cada barra marca o comum entre quem tinha o mesmo cargo no mesmo período."),
+    h("p", { class: "lead-copy" }, "Escolha o cargo, o período e as pessoas. Dá para comparar gente de épocas diferentes, ou a mesma pessoa em dois mandatos. Quando a barra tem um traço, ele marca o comum entre quem tinha o mesmo cargo no mesmo período."),
     h("div", { class: "pt-filtros", role: "group", "aria-label": "Cargo" }, chips),
     area, saida);
 }

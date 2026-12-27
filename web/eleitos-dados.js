@@ -61,6 +61,22 @@ export async function lerEleito(ano, cargo, uf, sq) {
   return (await pessoasDo(CARGOS_TSE[cargo].porEstado ? `${cargo}-${uf}` : cargo, cargo, ano)).find((p) => p.id === `${uf}-${sq}` || p.outrosIds?.includes(`${uf}-${sq}`)) || null;
 }
 
+// ---------- Dinheiro da campanha (collector/campanha.py) ----------
+/** Põe em cada pessoa quanto a campanha recebeu e de onde. Só na comparação e no perfil: as listas não precisam. */
+async function comCampanha(cargo, ano, uf, pessoas) {
+  const dado = await ler(`../campanha/${ano}/${cargo}${cargo === "estadual" || MUNICIPAIS.includes(cargo) ? `-${uf}` : ""}`);
+  for (const p of dado ? pessoas : []) {
+    const valores = dado.contas[p.id.split("-")[1]];
+    if (!valores) continue; // sem contas na fonte: fica sem dado, não zero
+    p.receitas = Object.fromEntries(dado.origens.map((o, i) => [o, valores[i]]));
+    p.m.campanha = valores.reduce((s, v) => s + v, 0);
+    p.m.partido = p.m.campanha ? (100 * p.receitas.partido) / p.m.campanha : null;
+    p.m.porVoto = p.m.votos ? p.m.campanha / p.m.votos : null;
+  }
+  return pessoas;
+}
+export const lerCampanha = (p) => comCampanha(p.cargo, p.ano, p.uf, [p]);
+
 // ---------- Cadastro ----------
 const meio = (valores) => {
   const v = valores.filter((x) => x != null).sort((a, b) => a - b);
@@ -75,6 +91,11 @@ function cargoTse(cargo, info) {
     ["votos", "Votos que recebeu", fmtDeVotos],
     ...(executivo ? [["pct", "Parte dos votos válidos", (v) => fmtPct(v), true]] : []),
     ["bens", "Bens que declarou", (v) => nBens(v)],
+  ];
+  const daCampanha = [
+    ["campanha", "Dinheiro que a campanha recebeu", fmtBRL],
+    ["porVoto", "Dinheiro da campanha para cada voto", fmtCentavos],
+    ["partido", "Parte do dinheiro que veio do partido", (v) => fmtPct(v), true],
   ];
   return {
     tse: true, rota: "eleito", esfera: executivo ? "executivo" : "legislativo", lugar: porEstado ? "municipio" : "uf",
@@ -92,13 +113,15 @@ function cargoTse(cargo, info) {
     },
     async lerPerfil(id, n) {
       const [uf, sq] = id.split("-");
-      return lerEleito(anoDaEleicao(cargo, n), cargo, uf, sq);
+      const p = await lerEleito(anoDaEleicao(cargo, n), cargo, uf, sq);
+      return p && (await lerCampanha(p))[0];
     },
-    async lerComum(n, uf) {
+    async lerComum(n, uf, comDinheiro = true) {
       const lista = await this.lerLista(n, uf);
-      return Object.fromEntries(medidas.map(([k]) => [k, lista.length > 2 ? meio(lista.map((p) => p.m[k])) : null]));
+      if (lista.length && comDinheiro) await comCampanha(cargo, lista[0].ano, uf, lista);
+      return Object.fromEntries([...medidas, ...daCampanha].map(([k]) => [k, lista.length > 2 ? meio(lista.map((p) => p.m[k])) : null]));
     },
-    medidasComparar: (lados) => medidas.map(([k, rot, fmt, pct]) => [rot, fmt, pct, lados.map((l) => l.d.m[k]), lados.map((l) => l.comum[k])]),
+    medidasComparar: (lados) => [...medidas, ...daCampanha].map(([k, rot, fmt, pct]) => [rot, fmt, pct, lados.map((l) => l.d.m[k]), lados.map((l) => l.comum[k])]),
     medidasJogos: (ano) => [
       { k: "votos", rot: "Votos", quem: "recebeu mais votos", dif: porEstado ? 200 : 20000, txt: (p) => nVotos(p.m.votos),
         tema: { id: `votos-${cargo}`, rot: "Votos", titulo: "Quantos votos cada um recebeu?", sub: `Votos na eleição de ${ano}. Estados e cidades maiores têm mais eleitores.` } },
@@ -109,6 +132,7 @@ function cargoTse(cargo, info) {
     ].filter(Boolean),
   };
 }
+const fmtCentavos = (v) => (v == null ? "—" : v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }));
 function fmtDeVotos(v) {
   return fmtInt(v);
 }
@@ -123,7 +147,7 @@ export const CARGOS_TSE = {
     explica: "Quem governa o estado, por quatro anos: polícia, ensino médio, hospitais estaduais e estradas.",
   }),
   estadual: cargoTse("estadual", {
-    um: "deputado estadual", varios: "deputados estaduais", titulo: "Deputados estaduais", casa: "Assembleia", porEstado: true,
+    um: "deputado estadual", varios: "deputados estaduais", titulo: "Deputados estaduais", casa: "Assembleia", porEstado: true, semAtos: true,
     explica: "Votam as leis do estado e fiscalizam o governador, por quatro anos. No Distrito Federal são os deputados distritais.",
   }),
   prefeito: cargoTse("prefeito", {
@@ -131,7 +155,7 @@ export const CARGOS_TSE = {
     explica: "Quem governa a cidade, por quatro anos: creches, postos de saúde, ônibus, lixo e ruas.",
   }),
   vereador: cargoTse("vereador", {
-    um: "vereador", varios: "vereadores", titulo: "Vereadores", casa: "Câmara Municipal", porEstado: true,
+    um: "vereador", varios: "vereadores", titulo: "Vereadores", casa: "Câmara Municipal", porEstado: true, semAtos: true,
     explica: "Votam as leis da cidade e fiscalizam o prefeito, por quatro anos.",
   }),
 };

@@ -70,6 +70,20 @@ jobs:
         timeout-minutes: 60
         run: python3 collector/eleitos.py && pip install --quiet pillow && python3 collector/fotos.py && python3 collector/posicoes.py
 
+      - name: Buscar o dinheiro das campanhas dos eleitos
+        id: campanha
+        # Refaz só a eleição mais nova, porque as contas são corrigidas ao longo do ano seguinte.
+        continue-on-error: true
+        timeout-minutes: 20
+        run: python3 collector/campanha.py
+
+      - name: Buscar o que cada presidente fez no cargo
+        id: presidentes
+        # Refaz os dois últimos mandatos. Fonte fora do ar: vale o arquivo da semana anterior.
+        continue-on-error: true
+        timeout-minutes: 15
+        run: python3 collector/presidentes.py
+
       - name: Contar pessoas e votações da base inteira
         continue-on-error: true
         run: python3 collector/totais.py
@@ -83,6 +97,8 @@ jobs:
             Câmara, contato dos gabinetes=${{ steps.gabinete.outcome }}
             Senado=${{ steps.senado.outcome }}
             Justiça Eleitoral, outros cargos=${{ steps.eleitos.outcome }}
+            Justiça Eleitoral, dinheiro das campanhas=${{ steps.campanha.outcome }}
+            Presidentes, Congresso e Banco Central=${{ steps.presidentes.outcome }}
         run: python3 collector/estado.py
 
       - name: Commitar dados atualizados
@@ -95,7 +111,9 @@ jobs:
           else
             DATA=$(date -u +"%Y-%m-%d")
             git commit -m "dados: atualização automática ${DATA}"
-            git push
+            # As contas dos estados e cidades (contas.yml) podem ter entrado enquanto esta rodada trabalhava.
+            for i in 1 2 3; do git pull --rebase -X theirs && git push && exit 0; sleep 5; done
+            exit 1
           fi
 
       # Os dados que chegaram já foram enviados. Este passo deixa a rodada vermelha, e o GitHub avisa por e-mail.

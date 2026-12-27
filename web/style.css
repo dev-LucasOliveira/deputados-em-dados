@@ -3543,3 +3543,12 @@ a.pt-chip { display: inline-flex; align-items: center; }
 .pt:not(.pt-pagina).pt-historico { max-inline-size: 56rem; margin-inline: auto; }
 .pt-historico .pt-acoes { margin-block-end: 1.5rem; }
 .pt-historico .lista-status { margin-block: 1rem 0.25rem; }
+
+/* ---------- Comparador de presidentes: governo, economia e eleição ---------- */
+.comp-grupo { margin-block-start: 2.25rem; }
+.comp-grupo > .titulo-md, .comp-grupo.titulo-md { margin-block-end: 0.85rem; }
+.comp-row-head h3 { font-size: 0.95rem; font-weight: 600; margin: 0; }
+.notice-banner > p { margin: 0; }
+.notice-banner > p + p { margin-block-start: 0.5rem; }
+.pergunta-larga .table-wrap { margin-block: 0.75rem; }
+.celula-nota { font-size: 0.8125rem; color: var(--ink-soft); }
