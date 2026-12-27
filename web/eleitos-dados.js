@@ -147,7 +147,7 @@ export const CARGOS_TSE = {
     explica: "Quem governa o estado, por quatro anos: polícia, ensino médio, hospitais estaduais e estradas.",
   }),
   estadual: cargoTse("estadual", {
-    um: "deputado estadual", varios: "deputados estaduais", titulo: "Deputados estaduais", casa: "Assembleia", porEstado: true, semAtos: true,
+    um: "deputado estadual", varios: "deputados estaduais", titulo: "Deputados estaduais", casa: "Assembleia", porEstado: true,
     explica: "Votam as leis do estado e fiscalizam o governador, por quatro anos. No Distrito Federal são os deputados distritais.",
   }),
   prefeito: cargoTse("prefeito", {
@@ -155,7 +155,7 @@ export const CARGOS_TSE = {
     explica: "Quem governa a cidade, por quatro anos: creches, postos de saúde, ônibus, lixo e ruas.",
   }),
   vereador: cargoTse("vereador", {
-    um: "vereador", varios: "vereadores", titulo: "Vereadores", casa: "Câmara Municipal", porEstado: true, semAtos: true,
+    um: "vereador", varios: "vereadores", titulo: "Vereadores", casa: "Câmara Municipal", porEstado: true,
     explica: "Votam as leis da cidade e fiscalizam o prefeito, por quatro anos.",
   }),
 };

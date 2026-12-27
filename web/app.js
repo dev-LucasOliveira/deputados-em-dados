@@ -1370,7 +1370,7 @@ export function regua(valor, comum, [esq, dir]) {
 }
 
 // Emenda só vale na legislatura que a apresentou: arquivo de outra não aparece.
-function blocoEmendas(e, emendas, d) {
+export function blocoEmendas(e, emendas, d, cargo = "deputado") {
   if (!e || emendas.anos[0] <= anoInicio()) return null;
   const parte = (v) => Math.round((100 * v) / e.total);
   const [primeiro, ultimo] = [emendas.anos[0], emendas.anos[emendas.anos.length - 1]];
@@ -1379,7 +1379,7 @@ function blocoEmendas(e, emendas, d) {
     { class: "pergunta pergunta-larga", id: "emendas" },
     h("h2", {}, "Para onde mandou dinheiro?"),
     h("p", { class: "pergunta-resposta" }, `${milhar(e.total)} em emendas pagas${primeiro === ultimo ? ` em ${primeiro}` : `, de ${primeiro} a ${ultimo}`}.`),
-    h("p", {}, "Emenda é a parte do orçamento federal que cada deputado escolhe onde aplicar."),
+    h("p", {}, `Emenda é a parte do orçamento federal que cada ${cargo} escolhe onde aplicar.`),
     e.herdado > 0 && h("p", {}, `${e.herdado >= e.total ? "Todo esse valor é" : `Desse total, ${milhar(e.herdado)} são`} de emendas que eram de um ex-parlamentar e passaram para o nome de quem assumiu.`),
     e.areas?.length > 0 && h("h3", {}, "Para que áreas foi"),
     e.areas?.length > 0 && barrasDePct([...e.areas, ...(parte(e.especial) >= 1 ? [["Emenda Pix, sem área definida", parte(e.especial)]] : [])].sort((a, b) => b[1] - a[1])),
@@ -1389,7 +1389,7 @@ function blocoEmendas(e, emendas, d) {
     parte(e.especial) >= 1 && h("p", {}, `${parte(e.especial)}% foi por “emenda Pix”: cai direto no caixa da prefeitura ou do estado, sem obra ou serviço definido na emenda.`),
     parte(e.sem_destino) >= 1 && h("p", {}, `De ${parte(e.sem_destino)}% não dá para saber o destino: a base só registra o repasse pelo Banco do Brasil.`),
     h("p", { class: "pergunta-fonte" }, `Fonte: Portal da Transparência, pagamentos até ${emendas.ate}. Só emendas individuais; as de comissão e de bancada não são de uma pessoa só.`),
-    botaoEnviar(`#/deputado/${d.id}?aba=emendas`, `Emendas de ${d.nome}`, "Enviar estas emendas")
+    botaoEnviar(`#/${cargo}/${d.id}?aba=emendas`, `Emendas de ${d.nome}`, "Enviar estas emendas")
   );
 }
 
@@ -3314,7 +3314,7 @@ async function paginaMetodologia() {
       h(
         "p",
         {},
-        `Tudo aqui é coletado automaticamente de fontes oficiais: ${atual ? "a Câmara dos Deputados (votos, presença, propostas e gastos), o Senado Federal (senadores), o Portal da Transparência (emendas), o Tesouro Nacional (contas de estados e prefeituras) e o Tribunal Superior Eleitoral (eleição, campanha e bens)" : "a Câmara dos Deputados, o Senado Federal e o Tribunal Superior Eleitoral (eleições)"}. ${base ? `A base tem ${fmtInt(base.pessoas)} políticos, de presidente a vereador, ${fmtInt(base.votacoes.deputado + base.votacoes.senador)} votações da Câmara e do Senado desde ${base.votacoes_desde} e ${fmtInt(base.eleicoes)} eleições desde ${base.eleicoes_desde}. ` : ""}Os números desta página cobrem o mandato ${periodo()}, que começou em fevereiro de ${anoInicio()}. A Câmara chama esse período de quatro anos de ${legislatura()}ª Legislatura.`
+        `Tudo aqui é coletado automaticamente de fontes oficiais: ${atual ? "a Câmara dos Deputados (votos, presença, propostas e gastos), o Senado Federal (senadores), o Portal da Transparência (emendas), o Tesouro Nacional (contas do governo federal, de estados e de prefeituras), o Ministério da Saúde, o Inep, o IBGE, o Inpe e o Ministério do Trabalho (o que mudou em cada lugar), a Assembleia de Minas Gerais e a Câmara Municipal de São Paulo (projetos e leis) e o Tribunal Superior Eleitoral (eleição, campanha e bens)" : "a Câmara dos Deputados, o Senado Federal e o Tribunal Superior Eleitoral (eleições)"}. ${base ? `A base tem ${fmtInt(base.pessoas)} políticos, de presidente a vereador, ${fmtInt(base.votacoes.deputado + base.votacoes.senador)} votações da Câmara e do Senado desde ${base.votacoes_desde} e ${fmtInt(base.eleicoes)} eleições desde ${base.eleicoes_desde}. ` : ""}Os números desta página cobrem o mandato ${periodo()}, que começou em fevereiro de ${anoInicio()}. A Câmara chama esse período de quatro anos de ${legislatura()}ª Legislatura.`
       ),
       titulo("Por que não damos nota"),
       h(
@@ -3367,7 +3367,7 @@ async function paginaMetodologia() {
         h(
           "p",
           {},
-          "O destino das emendas vem do Portal da Transparência do governo federal (portaldatransparencia.gov.br). Somamos o que já foi pago das emendas individuais dos orçamentos deste mandato, a partir do segundo ano: o primeiro foi emendado pelos deputados do mandato anterior. A cidade é a de quem recebeu o dinheiro, que nem sempre é onde ele foi usado. Quando um deputado assume emendas de um ex-parlamentar, elas entram no total dele, e o perfil mostra quanto é. A área (saúde, educação e outras) é a que o governo registra para cada emenda; a “emenda Pix” não tem área definida."
+          "O destino das emendas vem do Portal da Transparência do governo federal (portaldatransparencia.gov.br). Somamos o que já foi pago das emendas individuais dos orçamentos deste mandato, a partir do segundo ano: o primeiro foi emendado por quem estava no Congresso antes. Vale para deputados e senadores. A cidade é a de quem recebeu o dinheiro, que nem sempre é onde ele foi usado. Quando um deputado ou senador assume emendas de um ex-parlamentar, elas entram no total dele, e o perfil mostra quanto é. A área (saúde, educação e outras) é a que o governo registra para cada emenda; a “emenda Pix” não tem área definida."
         ),
         titulo("Telefone, e-mail e redes dos gabinetes"),
         h("p", {}, "Vêm do cadastro da Câmara e do Senado e aparecem só para quem está no cargo. As redes são as que o próprio gabinete informou."),
@@ -3393,7 +3393,7 @@ async function paginaMetodologia() {
         ),
       ] : []),
       titulo("Presidente, governadores, deputados estaduais, prefeitos e vereadores"),
-      h("p", {}, "Destes cargos o site mostra a eleição, os bens declarados e, da eleição de 2018 em diante, de onde veio o dinheiro da campanha, dos arquivos abertos do Tribunal Superior Eleitoral. Dos presidentes, mostra também o que fizeram no cargo. Dos governadores e prefeitos, as contas do governo em cada mandato. Cada lista tem quem venceu a eleição, e não quem está no cargo hoje: o TSE não informa quem saiu depois. O que os deputados estaduais e vereadores votaram, gastaram e propuseram fica em sites separados de cada estado e cidade, e ainda não entra."),
+      h("p", {}, "Destes cargos o site mostra a eleição, os bens declarados e, da eleição de 2018 em diante, de onde veio o dinheiro da campanha, dos arquivos abertos do Tribunal Superior Eleitoral. Dos presidentes, mostra também o que fizeram no cargo. Dos governadores e prefeitos, as contas do governo e o que mudou no lugar em cada mandato. Cada lista tem quem venceu a eleição, e não quem está no cargo hoje: o TSE não informa quem saiu depois. O que os deputados estaduais e vereadores fazem fica em sites separados de cada estado e cidade: por enquanto entram os projetos e as leis dos deputados de Minas Gerais e dos vereadores da cidade de São Paulo."),
       h("p", {}, "O que cada presidente fez vem do Senado (medidas provisórias e vetos) e da Câmara (projetos do Poder Executivo)."),
       h("ul", {},
         h("li", {}, "Cada ato conta para quem estava no cargo quando ele foi assinado. O que chegou ao Congresso no começo de um mandato, com mensagem do ano anterior, é de quem saiu."),
@@ -3408,6 +3408,15 @@ async function paginaMetodologia() {
         h("li", {}, "As contas são do governo inteiro. Se quem venceu a eleição saiu antes do fim, os anos de quem ficou no lugar também entram."),
         h("li", {}, "Quando a soma das áreas não bate com o total declarado, o ano fica de fora e a tela avisa."),
         h("li", {}, "O Tesouro responde um lugar e um ano por vez. Por isso as cidades entram aos poucos, das maiores para as menores, e a tela avisa quando ainda falta algum ano.")),
+      h("p", {}, "O que mudou em cada lugar compara o antes e o depois da posse. Não é nota de quem governou: outros governos, a pandemia e o que já vinha de antes também pesam."),
+      h("ul", {},
+        h("li", {}, "Mortes de bebês, homicídios, nascimentos e população vêm do Ministério da Saúde. Somamos os quatro anos antes da posse e os do mandato, porque um ano só oscila demais. Cada caso conta no lugar em que a pessoa morava."),
+        h("li", {}, "O Ideb, do Inep, junta as notas das provas com a aprovação dos alunos e sai a cada dois anos."),
+        h("li", {}, "Água, esgoto e desemprego vêm do IBGE, só para os estados e o país. Desmatamento na Amazônia vem do Inpe, medido de agosto a julho."),
+        h("li", {}, "Vagas com carteira por cidade vêm do Ministério do Trabalho, pelo Ipea: contratações menos demissões por mil moradores, só em anos completos, desde 2021."),
+        h("li", {}, "O gasto do governo federal por área vem do Tesouro Nacional, desde 2015, corrigido pela inflação. Só entram anos inteiros no cargo."),
+        h("li", {}, "Vacinação ficou de fora porque o Ministério da Saúde mudou o jeito de contar em 2023, e água e esgoto por cidade porque a pesquisa foi trocada no mesmo ano: o antes e o depois não se comparam.")),
+      h("p", {}, "Projetos e leis dos deputados de Minas Gerais (desde a eleição de 2014) e dos vereadores de São Paulo (desde a de 2016) vêm das próprias casas. Ligamos pelo nome e, quando ele não basta, o perfil avisa. Contam os projetos apresentados no mandato, com todos os autores, e só se comparam pessoas da mesma casa. Separamos as leis que dão nome a lugares, criam datas ou reconhecem entidades por palavras do resumo oficial: pode haver engano."),
       h("p", {}, "A mesma pessoa em cargos diferentes é ligada pelo cadastro da Justiça Eleitoral, nunca só pelo nome."),
       base && h("p", {}, `Os ${fmtInt(base.pessoas)} políticos da base são contados uma vez cada, mesmo com vários cargos e mandatos. Entram os deputados federais e senadores que passaram pelo cargo desde ${base.votacoes_desde}, inclusive suplentes, e quem venceu as eleições para os outros cargos cujo mandato já começou. Alguém que venceu e não assumiu pode estar na conta, porque o TSE não informa. Quando a fonte não permite ligar dois registros, a mesma pessoa pode contar mais de uma vez.`),
       titulo("Dados antigos: o que encontramos e o que falta"),

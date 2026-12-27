@@ -84,6 +84,20 @@ jobs:
         timeout-minutes: 15
         run: python3 collector/presidentes.py
 
+      - name: Buscar o que mudou nos estados, nas cidades e no país
+        id: resultados
+        # Fonte fora do ar: vale o que já estava gravado para ela.
+        continue-on-error: true
+        timeout-minutes: 20
+        run: python3 collector/resultados.py
+
+      - name: Buscar projetos e leis das casas que publicam por autor
+        id: casas
+        # Um pedido por segundo. Refaz os dois últimos mandatos.
+        continue-on-error: true
+        timeout-minutes: 20
+        run: python3 collector/casas.py
+
       - name: Contar pessoas e votações da base inteira
         continue-on-error: true
         run: python3 collector/totais.py
@@ -99,6 +113,8 @@ jobs:
             Justiça Eleitoral, outros cargos=${{ steps.eleitos.outcome }}
             Justiça Eleitoral, dinheiro das campanhas=${{ steps.campanha.outcome }}
             Presidentes, Congresso e Banco Central=${{ steps.presidentes.outcome }}
+            Saúde, Inep, IBGE, Inpe, Trabalho e Tesouro, resultados=${{ steps.resultados.outcome }}
+            Assembleia de Minas e Câmara de São Paulo=${{ steps.casas.outcome }}
         run: python3 collector/estado.py
 
       - name: Commitar dados atualizados

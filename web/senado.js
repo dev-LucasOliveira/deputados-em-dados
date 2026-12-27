@@ -9,7 +9,7 @@ import { lerLigacoes } from "./eleitos-dados.js";
 import { avisoSituacao, numerosDe, partidoDe, voltarAoEstado } from "./politicos.js";
 import { tituloSimples } from "./pautas-regras.js";
 import {
-  barras, blocoContato, blocoPergunta, criarTabela, dadoNaoPublicado, de100, faixa, fmtBRL, fmtData, fmtInt, fmtPct0, getJSON, imgDeputado,
+  barras, blocoContato, blocoEmendas, blocoPergunta, criarTabela, dadoNaoPublicado, de100, faixa, fmtBRL, fmtData, fmtInt, fmtPct0, getJSON, imgDeputado,
   ladoDoGoverno, marcarAba, norm, regua, SEM_DADO_OFICIAL, teclasDeAbas,
 } from "./app.js";
 
@@ -57,7 +57,7 @@ function blocoSuplentes(s, comPerfil, encerrado) {
 
 const fonte = () => h("p", { class: "pergunta-fonte" }, "Fonte: Senado Federal, dados abertos.");
 
-function perguntas(s, meta, verGastos, encerrado, comPerfil, { eleicoes, ligacoes }) {
+function perguntas(s, meta, verGastos, encerrado, comPerfil, { eleicoes, ligacoes, emendas }) {
   const { m } = s;
   const { comum } = meta;
   const p = (...t) => h("p", null, ...t);
@@ -109,7 +109,7 @@ function perguntas(s, meta, verGastos, encerrado, comPerfil, { eleicoes, ligacoe
       total > 0 && h("button", { type: "button", class: "btn-outline btn-sm", onclick: verGastos }, "Ver em que gastou"), fonte());
 
   const contato = !encerrado && s.no_cargo && blocoContato({ telefone: s.telefone, email: s.email, fonte: "Fonte: Senado Federal." });
-  return h("div", { class: "perguntas" }, aparece, lado, trabalho, gasto, eleicoes, ligacoes, blocoSuplentes(s, comPerfil, encerrado), contato);
+  return h("div", { class: "perguntas" }, aparece, lado, trabalho, gasto, emendas && blocoEmendas(emendas.senadores[s.id], emendas, s, "senador"), eleicoes, ligacoes, blocoSuplentes(s, comPerfil, encerrado), contato);
 }
 
 /** Lista com busca, contagem e "Mostrar mais". `linha` devolve um elemento por item. */
@@ -222,10 +222,11 @@ export async function paginaSenador(id) {
     getJSON(`data/senado/senadores/${id}.json`), getJSON("data/senado/votacoes.json"), getJSON("data/senado/meta.json"), legislaturas(),
   ]);
   const s = comFoto(bruto);
-  const [doTse, ligacoes, credito] = await Promise.all([
+  const [doTse, ligacoes, credito, emendas] = await Promise.all([
     fetch("data/senado/tse.json").then((r) => (r.ok ? r.json() : null)).catch(() => null), // o mesmo arquivo serve a todos os mandatos
     lerLigacoes().then((l) => blocoLigacoes(l[`senador/${id}`])),
     fetch("data/senado/fotos.json").then((r) => (r.ok ? r.json() : null)).then((trocas) => trocas && creditoDoSenador(trocas[id])).catch(() => null),
+    getJSON("data/senado/emendas.json").catch(() => null),
   ]);
   const eleicoes = doTse && blocoEleicoesSenador(doTse.senadores[id], Number(s.mandato[0].slice(0, 4)) - 1);
   const outros = await outrosMandatos(id, CARGOS.senador.rota, CARGOS.senador.pasta);
@@ -237,7 +238,7 @@ export async function paginaSenador(id) {
   const barra = h("div", { class: "tabs-bar", role: "tablist", "aria-label": "Informações do senador" });
   const guardadas = {};
   const secoes = {
-    resumo: () => perguntas(s, meta, () => ativar("gastos"), encerrado, comPerfil, { eleicoes, ligacoes }),
+    resumo: () => perguntas(s, meta, () => ativar("gastos"), encerrado, comPerfil, { eleicoes, ligacoes, emendas }),
     votos: () => abaVotos(s, votacoes),
     propostas: () => abaPropostas(s),
     gastos: () => abaGastos(s, meta),
@@ -254,7 +255,8 @@ export async function paginaSenador(id) {
     barra.append(h("button", { type: "button", role: "tab", id: `aba-${k}`, "aria-controls": "painel-perfil", class: "tab-btn", "data-k": k, onclick: () => { ativar(k); marcarNoEndereco("aba", k === "resumo" ? "" : k); } }, nome));
   }
   teclasDeAbas(barra);
-  ativar(secoes[noEndereco("aba")] ? noEndereco("aba") : abaAberta.get(id) || "resumo");
+  const pedida = noEndereco("aba") === "emendas" ? "resumo" : noEndereco("aba"); // as emendas ficam na visão geral
+  ativar(secoes[pedida] ? pedida : abaAberta.get(id) || "resumo");
 
   const noCargo = s.no_cargo && !encerrado;
   const anos = s.mandato.map((d) => d.slice(0, 4)).join(" a ");
