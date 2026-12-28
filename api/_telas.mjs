@@ -58,7 +58,7 @@ function leitor(origem, leg) {
     return lista.map((d) => ({
       id: d.id, cargo, n, nome: d.nome === d.nome.toUpperCase() ? legivel(d.nome) : d.nome, partido: siglaLegivel((d.siglaPartido || "").replace(/\*+$/, "")), uf: d.siglaUf, m: d.m,
       votou: d.m.participacao_votos, governo: d.m.alinhamento_governo, projetos: d.m.projetos_peso,
-      noCargo: !fim || d.m.fim === fim, suplente: d.entrou === "suplente", fotos: [d.urlFoto],
+      noCargo: d.no_cargo ?? (!fim || d.m.fim === fim), suplente: d.entrou === "suplente", fotos: [d.urlFoto],
     }));
   }
 
@@ -279,6 +279,7 @@ async function telaProposta(d, pedido) {
 const FIXAS = {
   pautas: ["O que a Câmara está decidindo", "Acompanhe as votações recentes e a próxima pauta, explicadas em linguagem simples.", "Pautas"],
   afinidade: ["Quem vota mais parecido com você?", "Responda como votaria em propostas reais e veja os deputados que votam mais parecido.", "Teste de afinidade", "votos"],
+  rankings: ["O que os números mostram", "Quem está nas pontas em presença, projetos e gastos, cada cargo comparado só com ele mesmo.", "Rankings", "lupa"],
   metodologia: ["De onde vêm os números", "As fontes oficiais, como cada conta é feita e o que ainda falta.", "Sobre os dados", "lupa"],
 };
 /** O início, com o rosto de quem está no cargo; sem os dados, só o texto. */

@@ -4,6 +4,8 @@ import { h } from "./pautas.js";
 import { criarTabela, fmtData } from "./app.js";
 import { fmtDec, fmtInt, fmtPct } from "./formato.js";
 import { jaComecou } from "./eleitos-dados.js";
+import { bloco, detalhes, nota } from "./perfil.js";
+import { barraComum, folhas, medidas, numeroGrande } from "./visual.js";
 
 let guardado;
 /** { ano da eleição: {inicio, ate, dias, mps, projetos, vetos, economia} }; vazio se o arquivo não abrir. */
@@ -46,11 +48,12 @@ function ressalvas(quem) {
   return { gerais, atos: t };
 }
 
-const oQueSignifica = () => h("details", { class: "notice-banner" }, h("summary", null, "O que é cada coisa?"),
-  h("ul", null,
+const O_QUE_E = "O que é cada coisa?";
+const significados = () => h("ul", null,
     h("li", null, h("strong", null, "Medida provisória: "), "vale como lei assim que o presidente assina. Se o Congresso não aprovar em cerca de quatro meses, perde a validade. Às vezes o conteúdo vira lei por outro projeto, e isso não aparece aqui."),
     h("li", null, h("strong", null, "Projeto: "), "proposta de lei ou de mudança na Constituição que o governo manda para a Câmara votar. Os projetos do orçamento não entram na conta."),
-    h("li", null, h("strong", null, "Veto: "), "quando o presidente recusa, inteiro ou em parte, um projeto que o Congresso aprovou. O Congresso pode derrubar o veto. Contamos como derrubado também o que caiu só em parte.")));
+    h("li", null, h("strong", null, "Veto: "), "quando o presidente recusa, inteiro ou em parte, um projeto que o Congresso aprovou. O Congresso pode derrubar o veto. Contamos como derrubado também o que caiu só em parte."));
+const oQueSignifica = () => h("details", { class: "notice-banner" }, h("summary", null, O_QUE_E), significados());
 
 const FONTE_ATOS = "Fontes: Senado Federal (medidas provisórias e vetos) e Câmara dos Deputados (projetos). Fazer mais ou menos não é nota: depende do Congresso e do momento do país.";
 
@@ -60,23 +63,21 @@ const mes = (t) => `${MESES[Number(t.slice(5)) - 1]} de ${t.slice(0, 4)}`;
 const SEM = "sem dado";
 const pct1 = (v) => `${v.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
 const celula = (valor, quando) => h("span", null, h("strong", null, valor), " ", h("span", { class: "celula-nota" }, `(${quando})`));
-const trajeto = (x) => (x ? celula(`de ${pct1(x[0][0])} para ${pct1(x[1][0])}`, `${mes(x[0][1])} a ${mes(x[1][1])}`) : SEM);
+const trajeto = (x) => x && [`de ${pct1(x[0][0])} para ${pct1(x[1][0])}`, `${mes(x[0][1])} a ${mes(x[1][1])}`];
+// [rótulo, (economia) => [valor, quando]]
 const ECONOMIA = [
-  ["Inflação, média por ano", (e) => (e?.inflacao ? celula(pct1(e.inflacao.ano), `até ${mes(e.inflacao.ate)}`) : SEM)],
-  ["Crescimento da economia (PIB), média por ano", (e) => (e?.pib ? celula(pct1(e.pib.ano), e.pib.anos[0] === e.pib.anos[1] ? `só ${e.pib.anos[0]}` : `${e.pib.anos[0]} a ${e.pib.anos[1]}`) : SEM)],
+  ["Inflação, média por ano", (e) => e?.inflacao && [pct1(e.inflacao.ano), `até ${mes(e.inflacao.ate)}`]],
+  ["Crescimento da economia (PIB), média por ano", (e) => e?.pib && [pct1(e.pib.ano), e.pib.anos[0] === e.pib.anos[1] ? `só ${e.pib.anos[0]}` : `${e.pib.anos[0]} a ${e.pib.anos[1]}`]],
   ["Desemprego", (e) => trajeto(e?.desemprego)],
   ["Dívida pública, em relação ao PIB", (e) => trajeto(e?.divida)],
 ];
+const DEPENDE = "Estes números não dependem só do presidente. Pandemia, crises, preços de fora, Congresso, Banco Central e o governo anterior também pesam.";
+const FONTE_ECONOMIA = "Fontes: IBGE e Banco Central. Desemprego e dívida: do mês antes da posse ao último mês publicado no cargo. O desemprego nesta medida existe desde 2012, e a dívida, desde o fim de 2006.";
+const tabelaDaEconomia = (colunas, governos) => criarTabela({ legenda: "A economia durante o mandato",
+  colunas: [{ rot: "Medida" }, ...colunas.map((rot) => ({ rot }))],
+  linhas: ECONOMIA.map(([rot, ver]) => [rot, ...governos.map((g) => { const x = ver(g.economia); return x ? celula(...x) : SEM; })]) });
 /** Fora das barras de propósito: não é obra só do presidente. */
-function economia(colunas, governos) {
-  return [
-    h("p", { class: "quiz-meta" }, "Estes números não dependem só do presidente. Pandemia, crises, preços de fora, Congresso, Banco Central e o governo anterior também pesam."),
-    criarTabela({ legenda: "A economia durante o mandato",
-      colunas: [{ rot: "Medida" }, ...colunas.map((rot) => ({ rot }))],
-      linhas: ECONOMIA.map(([rot, ver]) => [rot, ...governos.map((g) => ver(g.economia))]) }),
-    h("p", { class: "quiz-meta" }, "Fontes: IBGE e Banco Central. Desemprego e dívida: do mês antes da posse ao último mês publicado no cargo. O desemprego nesta medida existe desde 2012, e a dívida, desde o fim de 2006."),
-  ];
-}
+const economia = (colunas, governos) => [h("p", { class: "quiz-meta" }, DEPENDE), tabelaDaEconomia(colunas, governos), h("p", { class: "quiz-meta" }, FONTE_ECONOMIA)];
 
 // ---------- Comparador ----------
 /** null quando nenhum dos dois mandatos começou. `linhas` no formato das barras de comparar.js, com a conta em `nota`. */
@@ -107,25 +108,42 @@ export function compararGovernos(lados, rotulos, governos) {
 }
 
 // ---------- Perfil ----------
-/** Um bloco para os atos e outro para a economia, com uma coluna por mandato da pessoa. */
+/** Um bloco para os atos e outro para a economia: o mandato mais recente à vista e, no detalhe, a tabela com todos. */
 export function blocosDoGoverno(eleicoes, governos) {
   const quem = eleicoes.map((e) => [e.nome, e.ano, governos[e.ano]]).filter(([, , g]) => g).sort((a, b) => a[1] - b[1]);
   if (!quem.length) return [];
   const { gerais, atos } = ressalvas(quem);
   const gs = quem.map(([, , g]) => g);
+  const g = gs.at(-1);
   const colunas = gs.map(anosDe);
-  const valor = (g, quantos, total) => {
-    const v = quantos(g);
-    const de = total?.(g);
+  const { enviados, leis } = g.projetos;
+  const valor = (x, quantos, total) => {
+    const v = quantos(x);
+    const de = total?.(x);
     if (v == null || (total && !de)) return SEM;
     return total ? celula(fmtPct(parte(v, de)), `${fmtInt(v)} de ${fmtInt(de)}`) : h("strong", null, fmtInt(v));
   };
+  const barra = (rotulo, v, de) => v != null && de > 0 && barraComum(rotulo, parte(v, de), null, `${fmtInt(v)} de ${fmtInt(de)}`);
+  const periodo = nota(`Mandato de ${colunas.at(-1)}.`);
+  const outros = gs.length > 1;
   return [
-    h("section", { class: "pergunta pergunta-larga" }, h("h2", null, "O que fez no governo?"),
-      criarTabela({ legenda: "Leis e vetos em cada mandato", colunas: [{ rot: "Medida" }, ...colunas.map((rot) => ({ rot }))],
-        linhas: ATOS.map(([rot, quantos, total]) => [rot, ...gs.map((g) => valor(g, quantos, total))]) }),
-      [...gerais, ...atos].map((t) => h("p", null, t)), oQueSignifica(),
+    bloco("governo", "O que fez no governo?", {}, periodo,
+      numeroGrande(fmtInt(leis), leis === 1 ? "projeto do governo virou lei" : "projetos do governo viraram lei"),
+      h("p", null, `Enviou ${fmtInt(enviados)} à Câmara.`),
+      folhas(enviados, leis),
+      barra("Medidas provisórias que o Congresso aprovou", g.mps?.aprovadas, MPS_VOTADAS(g)),
+      barra("Vetos que o Congresso derrubou", g.vetos?.derrubados, g.vetos?.decididos),
+      gerais.map((t) => nota(t)),
+      detalhes(outros ? "Ver todos os números, por mandato" : "Ver todos os números",
+        criarTabela({ legenda: outros ? "Leis e vetos em cada mandato" : "Leis e vetos no mandato", colunas: [{ rot: "Medida" }, ...colunas.map((rot) => ({ rot }))],
+          linhas: ATOS.map(([rot, quantos, total]) => [rot, ...gs.map((x) => valor(x, quantos, total))]) }),
+        atos.map((t) => h("p", null, t))),
+      detalhes(O_QUE_E, significados()),
       h("p", { class: "pergunta-fonte" }, FONTE_ATOS)),
-    h("section", { class: "pergunta pergunta-larga" }, h("h2", null, "Como foi a economia no período?"), economia(colunas, gs)),
+    bloco("economia", "Como foi a economia no período?", {}, periodo.cloneNode(true),
+      medidas(ECONOMIA.map(([rot, ver]) => [rot, ver(g.economia)]).filter(([, x]) => x).map(([rot, x]) => [rot, ...x])),
+      h("p", { class: "dica" }, DEPENDE),
+      outros && detalhes("Ver os outros mandatos", tabelaDaEconomia(colunas, gs)),
+      h("p", { class: "pergunta-fonte" }, FONTE_ECONOMIA)),
   ];
 }

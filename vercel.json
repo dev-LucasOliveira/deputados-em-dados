@@ -11,7 +11,7 @@
   },
   "rewrites": [
     {
-      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|jogos|metodologia)",
+      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|jogos|rankings|metodologia)",
       "has": [
         {
           "type": "header",
@@ -22,7 +22,7 @@
       "destination": "/api/previa?rota=:rota"
     },
     {
-      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|jogos|metodologia)/:resto(.*)",
+      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|jogos|rankings|metodologia)/:resto(.*)",
       "has": [
         {
           "type": "header",
@@ -33,11 +33,11 @@
       "destination": "/api/previa?rota=:rota&resto=:resto"
     },
     {
-      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|jogos|metodologia)",
+      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|jogos|rankings|metodologia)",
       "destination": "/"
     },
     {
-      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|jogos|metodologia)/:resto(.*)",
+      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|jogos|rankings|metodologia)/:resto(.*)",
       "destination": "/"
     }
   ]

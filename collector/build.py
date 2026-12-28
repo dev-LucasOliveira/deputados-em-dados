@@ -9,7 +9,7 @@ import painel
 import relatorias
 import teto
 import votos_antigos
-from exercicio import Janela, condicao, faixas_fora, periodos
+from exercicio import Janela, condicao, faixas_fora, mudou_no_recesso, periodos
 from legislatura import DADOS, GUARDADA, LEG, OUT, RAW, INICIO as INICIO_LEG, FIM as FIM_LEG, YEARS
 
 # --- classificação de proposições -------------------------------------------------
@@ -357,6 +357,8 @@ def main():
         resumo = {k: d.get(k) for k in ("id", "nome", "siglaPartido", "siglaUf", "urlFoto", "email")}
         resumo["m"] = m
         situacao = condicao(historicos.get(str(did), []), LEG)
+        if tem_historico and not GUARDADA and any(periodos(historicos.get(str(did), []), LEG)):
+            situacao |= mudou_no_recesso(situacao, fim, ultima)
         resumo.update(situacao)
         index.append(resumo)
 

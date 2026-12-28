@@ -475,13 +475,13 @@ const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julh
 const classeVoto = (voto) => (voto === "Sim" ? "sim" : voto === "Não" ? "nao" : "outro");
 
 /** Uma linha da lista: o voto em coluna fixa, para comparar de relance. */
-function linhaVoto(a) {
+function linhaVoto(a, simples = false) {
   const { principal } = a;
   const { titulo } = tituloSimples(a.prop?.ementa);
   const codigo = chaveMateria(a.ref);
   // Espaço fixo dentro do placar e do código: não se separam na quebra de linha.
   const placarTexto = principal.placar ? `, ${principal.placar[0]} a ${principal.placar[1]}`.replace(" a ", "\u00a0a\u00a0") : "";
-  const detalhes = [
+  const detalhes = simples ? [principal.info.frase] : [
     codigo.replace(" ", "\u00a0"),
     `${principal.info.frase}${placarTexto}`,
     principal.gov ? `Governo orientou ${principal.gov}` : null,
@@ -603,7 +603,7 @@ function textoBusca(g, materias) {
  * Com `resumo`, mostra só as 3 últimas e um botão para ver todas.
  */
 export function secaoVotosDe(dep, meusVotos, votacoes, { resumo = false, verTodas } = {}) {
-  const porPagina = resumo ? 3 : 20;
+  const porPagina = resumo ? 4 : 20;
   const lista = h("div", { class: "pt-linhas" });
   const estado = h("div", { "aria-live": "polite" });
   const alerta = h("p", { class: "pt-nota", hidden: true }, "A Câmara não respondeu agora: as votações mais novas podem estar faltando.");
@@ -681,7 +681,7 @@ export function secaoVotosDe(dep, meusVotos, votacoes, { resumo = false, verToda
             mes = doItem;
             lista.append(h("h3", { class: "pt-mes" }, `${MESES[Number(doItem.slice(5)) - 1]} ${doItem.slice(0, 4)}`));
           }
-          lista.append(linhaVoto(a));
+          lista.append(linhaVoto(a, resumo));
           faltam--;
         }
       }
@@ -708,7 +708,7 @@ export function secaoVotosDe(dep, meusVotos, votacoes, { resumo = false, verToda
     lista,
     estado,
     mais,
-    resumo ? h("button", { type: "button", class: "btn-outline btn-sm pt-mais", onclick: verTodas }, "Ver todas") : null
+    resumo ? h("button", { type: "button", class: "btn-outline btn-sm pt-mais", onclick: verTodas }, "Ver todos os votos") : null
   );
 }
 
