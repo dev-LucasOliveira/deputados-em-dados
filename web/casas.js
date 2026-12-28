@@ -4,6 +4,8 @@ import { h, linkFora } from "./pautas.js";
 import { fmtData } from "./app.js";
 import { fmtInt } from "./formato.js";
 import { jaComecou } from "./eleitos-dados.js";
+import { bloco, detalhes } from "./perfil.js";
+import { folhas, numeroGrande } from "./visual.js";
 
 const CASAS = {
   "estadual-MG": { nome: "Assembleia Legislativa de Minas Gerais", curto: "na Assembleia de Minas Gerais", desde: 2014, da: "da Assembleia" },
@@ -25,7 +27,6 @@ export async function lerCasa(cargo, p, ano) {
   return d && { casa, ano, comum: d.comum, ate: d.ate, pessoa: d.pessoas[String(p.id).split("-").pop()] || null };
 }
 
-const nLeis = (n) => (n === 0 ? "Nenhum projeto seu virou lei" : n === 1 ? "1 projeto seu virou lei" : `${fmtInt(n)} projetos seus viraram lei`);
 const outras = (x) => x.leis - x.homenagens;
 const CONTA = "Conta todo projeto de lei que a pessoa assinou durante o mandato, sozinha ou com outros. Quantidade não mede qualidade.";
 const SAIU = "Quem passou parte do mandato fora do cargo, como secretário por exemplo, tende a ter menos.";
@@ -38,10 +39,11 @@ function umMandato(c, varios) {
   if (!x) return [varios && h("h3", null, periodo), h("p", null, `Não achamos esta pessoa com certeza na lista ${c.casa.da} deste mandato. O nome pode ser outro, ou ela pode não ter assumido.`)];
   return [
     varios && h("h3", null, periodo),
-    h("p", { class: "pergunta-resposta" }, `${nLeis(x.leis)}.`),
+    x.leis ? numeroGrande(fmtInt(x.leis), x.leis === 1 ? "projeto seu virou lei" : "projetos seus viraram lei") : h("p", { class: "pergunta-resposta" }, "Nenhum projeto seu virou lei."),
+    folhas(x.projetos, x.leis),
     h("p", null, x.projetos != null && `Assinou ${fmtInt(x.projetos)} projetos de lei; o comum na casa é ${fmtInt(comum.projetos)}. `, `O comum são ${fmtInt(comum.leis)} leis.`),
     x.homenagens > 0 && h("p", null, `${x.homenagens === x.leis ? "Todas" : `Das ${fmtInt(x.leis)} leis, ${fmtInt(x.homenagens)}`} dão nome a lugares, criam datas ou eventos ou reconhecem entidades.`),
-    x.lista.length > 0 && h("details", null, h("summary", null, outras(x) > x.lista.length ? `Ver as ${x.lista.length} mais recentes entre as outras ${fmtInt(outras(x))}` : x.homenagens ? `Ver ${x.lista.length > 1 ? `as outras ${x.lista.length}` : "a outra"}` : "Ver as leis"),
+    x.lista.length > 0 && detalhes(outras(x) > x.lista.length ? `Ver as ${x.lista.length} mais recentes entre as outras ${fmtInt(outras(x))}` : x.homenagens ? `Ver ${x.lista.length > 1 ? `as outras ${x.lista.length}` : "a outra"}` : "Ver as leis",
       h("ul", null, x.lista.map(([lei, quando, ementa, link]) => h("li", null,
         lei && link ? linkFora(link, lei) : lei || "Lei", quando && ` (${quando.length > 4 ? fmtData(quando) : quando})`, `: ${ementa}`)))),
   ];
@@ -51,7 +53,7 @@ function umMandato(c, varios) {
 export function blocoCasa(casas) {
   const lidas = casas.filter(Boolean).sort((a, b) => b.ano - a.ano);
   if (!lidas.length) return null;
-  return h("section", { class: "pergunta pergunta-larga" }, h("h2", null, "Que leis ajudou a fazer?"),
+  return bloco("leis", "Que leis ajudou a fazer?", {},
     lidas.map((c) => umMandato(c, lidas.length > 1)),
     h("p", null, `${CONTA} ${SAIU}${lidas.some((c) => emAndamento(c.ano)) ? ` ${TEMPO}` : ""}`),
     h("p", { class: "pergunta-fonte" }, `Fonte: ${lidas[0].casa.nome}, até ${fmtData(lidas[0].ate)}.`));

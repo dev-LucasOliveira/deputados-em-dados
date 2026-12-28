@@ -2,31 +2,32 @@
 // Quadro Político — início, perfil do deputado, comparador, teste, jogos e rotas
 // ============================================================================
 
-import { botaoEnviar, lerMaterias, linkFora, paginaPautas, secaoVotosDe } from "./pautas.js";
+import { botaoEnviar, linkFora, paginaPautas, secaoVotosDe } from "./pautas.js";
 import { paginaProposta } from "./proposta.js";
 import { NOME_UF } from "./formato.js";
-import { ir, marcarNoEndereco, noEndereco, real, telaAgora, trocarEndereco } from "./rotas.js";
-import { arquivoDe, caminho, enderecoDe, legislaturas, mandatoAcabou, outrosMandatos, periodoDe, compararMandatos } from "./legislatura.js";
-import { CARGOS, cargoPadrao, cargoPorRota, cargoPorRotaAntiga, fmtBRL, fmtDec, fmtInt, fmtPct, fmtPct0, getJSON, juntarLista, lerTotais, METRICAS_CAMARA, textoCoautor, textoLeis, VOTO_CAMARA } from "./cargos.js";
+import { ir, real, telaAgora, trocarEndereco } from "./rotas.js";
+import { enderecoDe, legislaturas, mandatoAcabou, outrosMandatos, periodoDe, compararMandatos } from "./legislatura.js";
+import { CARGOS, cargoPadrao, cargoPorRota, cargoPorRotaAntiga, fmtBRL, fmtDec, fmtInt, fmtPct, fmtPct0, getJSON, juntarLista, lerTotais, METRICAS_CAMARA, textoLeis, VOTO_CAMARA } from "./cargos.js";
+import { ehConhecido } from "./conhecidos.js";
 import { paginaSenador } from "./senado.js";
 import { blocoLigacoes, paginaEleito } from "./eleitos.js";
-import { cargosComDados, eleicaoDoMandato, eleicoesDe, iniciais, lerEleitos, lerLigacoes } from "./eleitos-dados.js";
+import { eleicaoDoMandato, iniciais, lerLigacoes } from "./eleitos-dados.js";
 import "./estado.js";
 import { barraNaRota, paginaComparar } from "./comparar.js";
 import { ligarMovimento, trocarPagina } from "./movimento.js";
-import { avisoSituacao, cartao, contar, lerPoliticos, linkDe, numerosDe, paginaEstado, paginaPoliticos, partidoDe, ufDe, voltarAoEstado } from "./politicos.js";
+import { avisoSituacao, contar, lerPoliticos, linkDe, paginaEstado, paginaPoliticos, partidoDe, ufDe, voltarAoEstado } from "./politicos.js";
 import { tituloSimples } from "./pautas-regras.js";
-import { conhecidosPrimeiro } from "./conhecidos.js";
 import { icone } from "./icones.js";
 import { embaralhar, escolhaDosJogos, lerVotos, montarMesas, perguntaDaMesa, sortear } from "./jogos.js";
 import { mapaVotos, painelVotacao, sequenciaDeVotos } from "./marcas.js";
+import { barraComum, barraEmPartes, caminhos, colunasDeQuantos, folhas, listaDeBarras, numeroGrande, reais } from "./visual.js";
+import { bloco, corpoDoPerfil, detalhes, nota } from "./perfil.js";
 
 export { fmtBRL, fmtDec, fmtInt, fmtPct, fmtPct0, getJSON, textoLeis };
 export const METRICAS_TODAS = METRICAS_CAMARA;
 export const VOTO_ROT = VOTO_CAMARA;
 
 const $app = document.getElementById("app");
-const abaAberta = new Map(); // id -> aba, para o "voltar" cair no mesmo lugar
 
 // ---------- Helpers DOM & Formatação ----------
 function h(tag, attrs = {}, ...kids) {
@@ -121,15 +122,7 @@ const notaPautas = () => (legislatura() === 57 ? "" : " As pautas são do mandat
 // da lista; o sorteio, com a data dos dados como semente, só completa quando faltam.
 function ativosAgora() {
   const ultimo = indice.reduce((max, d) => (d.m.fim > max ? d.m.fim : max), "");
-  return new Set(indice.filter((d) => !ultimo || d.m.fim === ultimo).map((d) => d.id)); // mandato sem datas publicadas: todos
-}
-
-export function destaquesNoCargo(n) {
-  const noCargo = ativosAgora();
-  const rng = mulberry32(Number(meta.gerado_em.replace(/-/g, "")) + legislatura());
-  const resto = ativos.filter((d) => noCargo.has(d.id));
-  const ordem = Array.from({ length: resto.length }, () => resto.splice(Math.floor(rng() * resto.length), 1)[0]);
-  return conhecidosPrimeiro(ordem).slice(0, n);
+  return new Set(indice.filter((d) => d.no_cargo ?? (!ultimo || d.m.fim === ultimo)).map((d) => d.id)); // mandato sem datas publicadas: todos
 }
 
 async function carregarBase() {
@@ -178,14 +171,6 @@ export function imgDeputado(d) {
     });
   }
   return img;
-}
-
-function fraseLeis(m) {
-  const n = m.leis_principal;
-  if (!n) return m.leis_coautor
-    ? `Não é primeiro autor de nenhuma lei, mas ${textoCoautor(m)}.`
-    : "Não assinou nenhuma lei, nem como primeiro autor nem junto.";
-  return `É primeiro autor de ${fmtInt(n)} ${n === 1 ? "lei" : "leis"} e ${textoCoautor(m)}.`;
 }
 
 const textoLicenca = (l) =>
@@ -379,9 +364,8 @@ function renderBlocoEducativoPauta(p, { aberto = true } = {}) {
   );
 }
 
-// ---------- Widget de Quiz (embutido na Home ou completo em #/afinidade) ----------
-function criarQuizWidget({ nivelInicial = "rapido", compacto = false } = {}) {
-  const nivelTitulo = compacto ? "h3" : "h2"; // na home o quiz fica dentro de uma seção
+// ---------- Teste de afinidade (#/afinidade) ----------
+function criarQuizWidget({ nivelInicial = "rapido" } = {}) {
   let nivel = nivelInicial;
   let passo = 0;
   let respostas = [];
@@ -426,9 +410,9 @@ function criarQuizWidget({ nivelInicial = "rapido", compacto = false } = {}) {
       card.replaceChildren(
         steps,
         h("p", { class: "quiz-meta" }, `Votação ${passo + 1} de ${total}: ${p.tema} (${p.cod})`),
-        h(nivelTitulo, { class: "quiz-title" }, p.titulo),
+        h("h2", { class: "quiz-title" }, p.titulo),
         h("p", { class: "quiz-desc" }, p.resumo),
-        renderBlocoEducativoPauta(p, { aberto: !compacto && window.innerWidth >= 768 }),
+        renderBlocoEducativoPauta(p, { aberto: window.innerWidth >= 768 }),
         h(
           "div",
           { class: "quiz-btns" },
@@ -501,46 +485,8 @@ function criarQuizWidget({ nivelInicial = "rapido", compacto = false } = {}) {
 
     if (respondidas < 2 || !res.matches.length) {
       card.replaceChildren(
-        h(nivelTitulo, { class: "quiz-title" }, respondidas < 2 ? "Responda pelo menos 2 votações para ver o resultado." : "Faltou resposta para comparar. Pule menos votações."),
+        h("h2", { class: "quiz-title" }, respondidas < 2 ? "Responda pelo menos 2 votações para ver o resultado." : "Faltou resposta para comparar. Pule menos votações."),
         h("button", { type: "button", class: "btn-dark", onclick: () => reiniciar(nivel) }, "Recomeçar teste")
-      );
-      return;
-    }
-
-    if (compacto) {
-      const top4 = res.matches.slice(0, 4);
-      card.replaceChildren(
-        h("p", { class: "quiz-meta" }, `Seus votos ficaram no campo: ${res.perfilRotulo}`),
-        h(nivelTitulo, { class: "quiz-title" }, "Deputados que mais votaram como você"),
-        h(
-          "ul",
-          { class: "match-list", style: "margin-block: 1rem;" },
-          top4.map((m) =>
-            h(
-              "li",
-              { class: "match-item" },
-              h(
-                "a",
-                { href: `#/deputado/${m.dep.id}` },
-                imgDeputado(m.dep),
-                h(
-                  "div",
-                  {},
-                  h("strong", { style: "display:block;" }, m.dep.nome),
-                  h("span", { class: "quiz-meta", style: "margin:0;" }, `${m.dep.siglaPartido}, ${m.dep.siglaUf}. ${m.iguais} de ${m.comuns} votos iguais`)
-                ),
-                h("span", { class: "match-pct" }, fmtPct0(m.pct))
-              )
-            )
-          )
-        ),
-        h(
-          "div",
-          { style: "display:flex; flex-wrap:wrap; gap:0.75rem; margin-block-start:1.25rem;" },
-          h("a", { class: "btn-dark btn-sm", href: "#/afinidade?nivel=medio" }, "Responder 12 votações"),
-          h("a", { class: "btn-outline btn-sm", href: "#/afinidade?nivel=completo" }, "Responder 25 votações"),
-          h("button", { type: "button", class: "quiz-skip", style: "margin:0 0 0 auto;", onclick: () => reiniciar(nivel) }, "Refazer")
-        )
       );
       return;
     }
@@ -732,16 +678,140 @@ function renderResultadoCompletoAfinidade(res, respostas, nivel, reiniciar) {
 // ============================================================================
 // PÁGINA 1: HOME EDITORIAL (Fiel às 5 referências enviadas)
 // ============================================================================
+// Rankings em página própria: o início fica para quem só quer achar o seu político.
+async function paginaRankings() {
+  await carregarBase();
+  const politicos = await lerPoliticos();
+  const cargos = Object.keys(CARGOS).filter((c) => !CARGOS[c].tse && politicos.some((p) => p.cargo === c));
+  const cargosRank = cargos.filter((c) => CARGOS[c].rankings);
+  const pessoasDoRank = Object.fromEntries(cargosRank.map((c) => [c, politicos.filter((p) => p.cargo === c && p.dias >= minDias(365))]));
+  const rankingsDe = Object.fromEntries(cargosRank.map((c) => [c, CARGOS[c].rankings(pessoasDoRank[c])]));
+  // Ranking que a fonte não permite em nenhum cargo deste mandato sai do menu.
+  // Também sai aquele em que gente demais empata na ponta: os três primeiros seriam só ordem alfabética.
+  const rankServe = (c, k) => {
+    const cfg = rankingsDe[c][k];
+    const v = cfg ? pessoasDoRank[c].map((p) => p.m[cfg.chave]).filter((x) => x != null).sort((a, b) => b - a) : [];
+    const empate = (x) => v.filter((y) => y === x).length > Math.max(10, v.length / 10);
+    return v.length > 0 && v[0] !== v.at(-1) && !empate(v[0]) && !(cfg.pontas && empate(v.at(-1)));
+  };
+  const temNoRank = (k) => cargosRank.some((c) => rankServe(c, k));
+  let rankCargo = cargosRank.includes(cargoPadrao()) ? cargoPadrao() : cargosRank[0];
+  const rankTemDado = (k) => rankServe(rankCargo, k);
+  let rankAtivo = Object.keys(rankingsDe[rankCargo]).find(rankTemDado) || Object.keys(rankingsDe[rankCargo])[0];
+  const tituloRank = h("h2", { class: "rank-panel-title" });
+  const subRank = h("p", { class: "rank-panel-sub" });
+  const listaRank = h("div", { class: "rank-listas" });
+  const painelRank = h("div", { role: "tabpanel", id: "painel-rank", tabindex: "0" }, tituloRank, subRank, listaRank);
+  const menuRank = h("div", { class: "rank-menu", role: "tablist", "aria-label": "Categorias de ranking" });
+
+  const notaRank = h("span");
+
+  function renderRanking() {
+    const mapa = rankingsDe[rankCargo];
+    if (!mapa[rankAtivo] || !rankTemDado(rankAtivo)) rankAtivo = Object.keys(mapa).find(rankTemDado) || Object.keys(mapa)[0];
+    for (const b of menuRank.children) b.hidden = !mapa[b.dataset.k] || !rankTemDado(b.dataset.k);
+    notaRank.textContent = semHistorico() && rankCargo === "deputado"
+      ? `A Câmara não publica as datas deste mandato: só entra quem tem pelo menos ${rotuloMinimo()} entre a primeira e a última votação. Os números não são notas. `
+      : `Só entra quem ficou pelo menos ${rotuloMinimo()} no cargo. Os números não são notas: viagens oficiais, por exemplo, também reduzem a participação. `;
+    const cfg = mapa[rankAtivo];
+    tituloRank.textContent = cfg.titulo;
+    subRank.textContent = cfg.sub;
+
+    const ordenados = pessoasDoRank[rankCargo]
+      .filter((d) => d.m[cfg.chave] != null)
+      .sort((a, b) => b.m[cfg.chave] - a.m[cfg.chave])
+      .map((d, i, l) => ({ d, pos: l.findIndex((x) => x.m[cfg.chave] === d.m[cfg.chave]) + 1 })); // empate divide a posição
+
+    const maxVal = Math.max(ordenados[0]?.d.m[cfg.chave] ?? 0, 1);
+    const linhas = (itens) =>
+      itens.map(({ d, pos }) =>
+        h(
+          "li",
+          { class: "rank-row" },
+          h(
+            "a",
+            { href: linkDe(d) },
+            h("span", { class: "rank-num" }, `${pos}º`),
+            imgDeputado(d),
+            h("div", {}, h("span", { class: "rank-name" }, d.nome), h("span", { class: "rank-party" }, `${partidoDe(d)}, ${ufDe(d)}`), d.etiqueta && h("span", { class: "etiqueta" }, d.etiqueta)),
+            h("div", { class: "rank-val" }, h("strong", {}, cfg.val(d)), h("small", {}, cfg.unid(d))),
+            h("div", { class: "rank-bar-track" }, h("div", { class: "rank-bar-fill", style: `inline-size:${Math.max(4, (100 * d.m[cfg.chave]) / maxVal).toFixed(1)}%` }))
+          )
+        )
+      );
+    const lista = (itens, rotulo) => [rotulo && h("p", { class: "rank-ponta" }, rotulo), h("ol", { class: "rank-list", "aria-label": rotulo || cfg.titulo }, linhas(itens))];
+
+    if (!ordenados.length) {
+      listaRank.replaceChildren(dadoNaoPublicado());
+    } else {
+      listaRank.replaceChildren(
+        ...(cfg.pontas
+          ? [...lista(ordenados.slice(0, 3), cfg.pontas[0]), ...lista(ordenados.slice(-3), cfg.pontas[1])]
+          : lista(ordenados.slice(0, 6))
+        ).filter(Boolean)
+      );
+    }
+
+    const aba = menuRank.querySelector(`[data-k="${rankAtivo}"]`);
+    if (aba) {
+      marcarAba(menuRank, aba);
+      painelRank.setAttribute("aria-labelledby", aba.id);
+    }
+    linkRank.href = real(`#/politicos?cargo=${rankCargo}&ord=${cfg.chave}`);
+    linkRank.textContent = `Ver a lista completa de ${CARGOS[rankCargo].varios}`;
+    for (const b of trocaRank.children) b.setAttribute("aria-pressed", String(b.dataset.cargo === rankCargo));
+  }
+  const linkRank = h("a", { class: "link" });
+  const trocaRank = h("div", { class: "pt-filtros rank-cargos", role: "group", "aria-label": "Cargo" }, cargosRank.map((c) =>
+    h("button", { type: "button", class: "pt-chip", "data-cargo": c, onclick: () => { rankCargo = c; renderRanking(); } }, CARGOS[c].titulo)));
+
+  for (const [k, cfg] of Object.entries(rankingsDe[rankCargo]).filter(([k]) => temNoRank(k))) {
+    menuRank.append(
+      h(
+        "button",
+        {
+          type: "button",
+          role: "tab",
+          class: "rank-tab",
+          id: `aba-rank-${k}`,
+          "aria-controls": "painel-rank",
+          "data-k": k,
+          onclick: () => {
+            rankAtivo = k;
+            renderRanking();
+          },
+        },
+        cfg.aba
+      )
+    );
+  }
+  teclasDeAbas(menuRank);
+  renderRanking();
+
+  return h("section", { class: "container section-pad" },
+    h("h1", { class: "titulo-lg" }, "O que os números mostram"),
+    h("p", { class: "lead-copy" }, "Quem está nas pontas de cada lista. Cada cargo é comparado só com ele mesmo."),
+    h("div", { class: "rank-grade" },
+      h("div", { class: "rank-lado" },
+        cargosRank.length > 1 && trocaRank,
+        menuRank,
+        h("p", { class: "rank-nota" }, notaRank, h("a", { href: "#/metodologia" }, "Entenda as contas"))),
+      h("div", {}, painelRank, h("p", {}, linkRank))));
+}
+
 async function paginaHome() {
   await carregarBase();
-  const votacao = await getJSON("data/painel.json").catch(() => null);
-  const politicos = await lerPoliticos();
+  const [votacao, politicos, custo, base, temGovernador] = await Promise.all([
+    getJSON("data/painel.json").catch(() => null),
+    lerPoliticos(),
+    getJSON("data/custo-comum.json").catch(() => null),
+    lerTotais(),
+    eleicaoDoMandato("governador"),
+  ]);
   const noCargo = politicos.filter((p) => p.noCargo || semHistorico()); // sem as datas da Câmara, conta quem passou pelo cargo
-  const temGovernador = await eleicaoDoMandato("governador");
-  // Números, rankings e contagem por estado são de quem tem mandato acompanhado voto a voto; os outros cargos têm só a eleição.
+  // Rostos e contagem por estado são de quem tem mandato acompanhado voto a voto; os outros cargos têm só a eleição.
   const cargos = Object.keys(CARGOS).filter((c) => !CARGOS[c].tse && politicos.some((p) => p.cargo === c));
   const cargosBusca = Object.keys(CARGOS).filter((c) => politicos.some((p) => p.cargo === c)).sort((a, b) => Number(Boolean(CARGOS[b].tse)) - Number(Boolean(CARGOS[a].tse)));
-  const outrosCargos = await cargosComDados(Object.keys(CARGOS).filter((c) => CARGOS[c].tse));
   const nomesCargos = juntarLista(cargos.map((c) => CARGOS[c].varios));
 
   // --- 1. HERO ---
@@ -832,343 +902,31 @@ async function paginaHome() {
   const { atual, arquivada } = await legislaturas();
   const encerrado = arquivada || mandatoAcabou(atual);
 
-  const [depB, , , depA] = destaquesNoCargo(4);
-
-  const rostos = cargos.flatMap((c) => CARGOS[c].vitrine?.(noCargo.filter((p) => p.cargo === c), meta).pessoas.slice(0, 4) || []);
+  const rostos = [...cargos].sort((a, b) => Number(Boolean(CARGOS[b].padrao)) - Number(Boolean(CARGOS[a].padrao))).flatMap((c) => CARGOS[c].vitrine?.(noCargo.filter((p) => p.cargo === c), meta).pessoas.slice(0, 4) || []);
   const secHero = h(
     "section",
     { class: "container hero-section" },
-    h(
-      "div",
-      {},
-      h("h1", { class: "titulo-xl" }, "O que os seus políticos fizeram?"),
-      h("p", { class: "lead-copy" }, `Veja como ${cargos.length > 1 ? nomesCargos : `os ${nomesCargos}`} ${juntarLista(["votaram", !semHistorico() && "se apareceram para trabalhar", "o que propuseram", meta.cobertura?.gastos !== "nao_publicado" && "quanto gastaram"].filter(Boolean))}.${outrosCargos.length ? " Veja também quem venceu as eleições, de presidente a vereador." : ""} Tudo vem de registros oficiais, sem opinião.`)
-    ),
-    h(
-      "div",
-      {},
-      formBusca,
-      h(
-        "div",
-        { class: "hero-explore" },
-        h("span", {}, "Não sabe quem são?"),
-        h("a", { class: "chip", href: "#estados" }, "Procure pelo seu estado"),
-        temTeste() && h("a", { class: "chip", href: "#/afinidade" }, "Veja quem vota como você")
-      )
-    ),
+    h("h1", { class: "titulo-xl" }, "O que os seus políticos fizeram?"),
+    formBusca,
     rostos.length > 0 && h("ul", { class: "hero-rostos", "aria-label": "Alguns políticos do site" }, rostos.map((p) =>
-      h("li", {}, h("a", { href: linkDe(p) }, h("span", { class: "rosto" }, imgDeputado(p)), h("strong", {}, p.nome), h("small", {}, `${partidoDe(p)}, ${ufDe(p)}`)))))
+      h("li", {}, h("a", { href: linkDe(p) }, h("span", { class: "rosto" }, imgDeputado(p)), h("strong", {}, p.nome), h("small", {}, CARGOS[p.cargo].casa)))))
   );
   const secPainel = votacao && painelVotacao(votacao, new Map(indice.map((d) => [Number(d.id), d])));
 
-  const base = await lerTotais();
-
-  // --- 2. FAIXA DE NÚMEROS ---
-  // Tamanho da base inteira, igual em qualquer mandato. Sem o arquivo, a faixa não aparece.
-  const secStats = base && h(
-    "section",
-    { class: "container", "aria-label": "Tamanho da base de dados" },
-    h(
-      "div",
-      { class: "stats-strip" },
-      ...[
-        [fmtInt(base.pessoas), "políticos que passaram pelo cargo, de presidente a vereador"],
-        [fmtInt(base.votacoes.deputado + base.votacoes.senador), `votações da Câmara e do Senado desde ${base.votacoes_desde}`],
-        [fmtInt(base.eleicoes), `eleições desde ${base.eleicoes_desde}`],
-        ["100%", "dados de fontes oficiais"],
-      ].map(([val, rot]) => h("div", { class: "stat-cell" }, h("strong", {}, val), h("span", {}, rot)))
-    )
-  );
-
-  // --- 3. RANKING: "EM DESTAQUE — O que os números mostram" ---
-  const cargosRank = cargos.filter((c) => CARGOS[c].rankings);
-  const pessoasDoRank = Object.fromEntries(cargosRank.map((c) => [c, politicos.filter((p) => p.cargo === c && p.dias >= minDias(365))]));
-  const rankingsDe = Object.fromEntries(cargosRank.map((c) => [c, CARGOS[c].rankings(pessoasDoRank[c])]));
-  // Ranking que a fonte não permite em nenhum cargo deste mandato sai do menu.
-  // Também sai aquele em que gente demais empata na ponta: os três primeiros seriam só ordem alfabética.
-  const rankServe = (c, k) => {
-    const cfg = rankingsDe[c][k];
-    const v = cfg ? pessoasDoRank[c].map((p) => p.m[cfg.chave]).filter((x) => x != null).sort((a, b) => b - a) : [];
-    const empate = (x) => v.filter((y) => y === x).length > Math.max(10, v.length / 10);
-    return v.length > 0 && v[0] !== v.at(-1) && !empate(v[0]) && !(cfg.pontas && empate(v.at(-1)));
-  };
-  const temNoRank = (k) => cargosRank.some((c) => rankServe(c, k));
-  let rankCargo = cargosRank.includes(cargoPadrao()) ? cargoPadrao() : cargosRank[0];
-  const rankTemDado = (k) => rankServe(rankCargo, k);
-  let rankAtivo = Object.keys(rankingsDe[rankCargo]).find(rankTemDado) || Object.keys(rankingsDe[rankCargo])[0];
-  const tituloRank = h("h3", { class: "rank-panel-title" });
-  const subRank = h("p", { class: "rank-panel-sub" });
-  const listaRank = h("div", { class: "rank-listas" });
-  const painelRank = h("div", { role: "tabpanel", id: "painel-rank", tabindex: "0" }, tituloRank, subRank, listaRank);
-  const menuRank = h("div", { class: "rank-menu", role: "tablist", "aria-label": "Categorias de ranking" });
-
-  const notaRank = h("span");
-
-  function renderRanking() {
-    const mapa = rankingsDe[rankCargo];
-    if (!mapa[rankAtivo] || !rankTemDado(rankAtivo)) rankAtivo = Object.keys(mapa).find(rankTemDado) || Object.keys(mapa)[0];
-    for (const b of menuRank.children) b.hidden = !mapa[b.dataset.k] || !rankTemDado(b.dataset.k);
-    notaRank.textContent = semHistorico() && rankCargo === "deputado"
-      ? `A Câmara não publica as datas deste mandato: só entra quem tem pelo menos ${rotuloMinimo()} entre a primeira e a última votação. Os números não são notas. `
-      : `Só entra quem ficou pelo menos ${rotuloMinimo()} no cargo. Os números não são notas: viagens oficiais, por exemplo, também reduzem a participação. `;
-    const cfg = mapa[rankAtivo];
-    tituloRank.textContent = cfg.titulo;
-    subRank.textContent = cfg.sub;
-
-    const ordenados = pessoasDoRank[rankCargo]
-      .filter((d) => d.m[cfg.chave] != null)
-      .sort((a, b) => b.m[cfg.chave] - a.m[cfg.chave])
-      .map((d, i, l) => ({ d, pos: l.findIndex((x) => x.m[cfg.chave] === d.m[cfg.chave]) + 1 })); // empate divide a posição
-
-    const maxVal = Math.max(ordenados[0]?.d.m[cfg.chave] ?? 0, 1);
-    const linhas = (itens) =>
-      itens.map(({ d, pos }) =>
-        h(
-          "li",
-          { class: "rank-row" },
-          h(
-            "a",
-            { href: linkDe(d) },
-            h("span", { class: "rank-num" }, `${pos}º`),
-            imgDeputado(d),
-            h("div", {}, h("span", { class: "rank-name" }, d.nome), h("span", { class: "rank-party" }, `${partidoDe(d)}, ${ufDe(d)}`), d.etiqueta && h("span", { class: "etiqueta" }, d.etiqueta)),
-            h("div", { class: "rank-val" }, h("strong", {}, cfg.val(d)), h("small", {}, cfg.unid(d))),
-            h("div", { class: "rank-bar-track" }, h("div", { class: "rank-bar-fill", style: `inline-size:${Math.max(4, (100 * d.m[cfg.chave]) / maxVal).toFixed(1)}%` }))
-          )
-        )
-      );
-    const lista = (itens, rotulo) => [rotulo && h("p", { class: "rank-ponta" }, rotulo), h("ol", { class: "rank-list", "aria-label": rotulo || cfg.titulo }, linhas(itens))];
-
-    if (!ordenados.length) {
-      listaRank.replaceChildren(dadoNaoPublicado());
-    } else {
-      listaRank.replaceChildren(
-        ...(cfg.pontas
-          ? [...lista(ordenados.slice(0, 3), cfg.pontas[0]), ...lista(ordenados.slice(-3), cfg.pontas[1])]
-          : lista(ordenados.slice(0, 6))
-        ).filter(Boolean)
-      );
-    }
-
-    const aba = menuRank.querySelector(`[data-k="${rankAtivo}"]`);
-    if (aba) {
-      marcarAba(menuRank, aba);
-      painelRank.setAttribute("aria-labelledby", aba.id);
-    }
-    linkRank.href = real(`#/politicos?cargo=${rankCargo}&ord=${cfg.chave}`);
-    linkRank.textContent = `Ver a lista completa de ${CARGOS[rankCargo].varios}`;
-    for (const b of trocaRank.children) b.setAttribute("aria-pressed", String(b.dataset.cargo === rankCargo));
-  }
-  const linkRank = h("a", { class: "link" });
-  const trocaRank = h("div", { class: "pt-filtros rank-cargos", role: "group", "aria-label": "Cargo" }, cargosRank.map((c) =>
-    h("button", { type: "button", class: "pt-chip", "data-cargo": c, onclick: () => { rankCargo = c; renderRanking(); } }, CARGOS[c].titulo)));
-
-  for (const [k, cfg] of Object.entries(rankingsDe[rankCargo]).filter(([k]) => temNoRank(k))) {
-    menuRank.append(
-      h(
-        "button",
-        {
-          type: "button",
-          role: "tab",
-          class: "rank-tab",
-          id: `aba-rank-${k}`,
-          "aria-controls": "painel-rank",
-          "data-k": k,
-          onclick: () => {
-            rankAtivo = k;
-            renderRanking();
-          },
-        },
-        cfg.aba
-      )
-    );
-  }
-  teclasDeAbas(menuRank);
-  renderRanking();
-
-  const secDark = h(
-    "section",
-    { class: "rank-faixa", id: "destaque" },
-    h(
-      "div",
-      { class: "container rank-grade" },
-      h(
-        "div",
-        { class: "rank-lado" },
-        h("h2", { class: "titulo-lg" }, "O que os números mostram"),
-        cargosRank.length > 1 && trocaRank,
-        menuRank,
-        h(
-          "p",
-          { class: "rank-nota" },
-          notaRank,
-          h("a", { href: "#/metodologia" }, "Entenda as contas")
-        )
-      ),
-      h(
-        "div",
-        {},
-        painelRank,
-        h(
-          "div",
-          { style: "margin-block-start:1.25rem;" },
-          linkRank
-        )
-      )
-    )
-  );
-
-  // --- 4. EXPLORAR: "Conheça quem está lá" (4 cartões por cargo) ---
-  const linhaVitrine = (cargo, nota, pessoas) => [
-    h("div", { class: "vitrine-topo" },
-      h("div", {}, h("h3", { class: "titulo-md" }, CARGOS[cargo].titulo), h("p", { class: "quiz-meta" }, nota)),
-      h("a", { class: "link", href: `#/politicos?cargo=${cargo}` }, `Ver todos os ${contar(noCargo.filter((p) => p.cargo === cargo).length, cargo)}`)),
-    h("div", { class: "dep-grid-4" }, pessoas.map((p) => cartao(p, { nivel: "h4" }))),
+  // --- Quanto custa um deputado: soma do comum de cada parte ---
+  const partes = custo && medianas.cota_mensal != null && [
+    ["Equipe do gabinete", custo.gabinete],
+    ["Salário", custo.salario],
+    ["Viagens, aluguel e outras despesas", medianas.cota_mensal],
   ];
+  const secCusto = partes && h("div", {},
+    h("h2", { class: "titulo-bloco" }, encerrado ? "Quanto custava um deputado?" : "Quanto custa um deputado?"),
+    numeroGrande(reais(partes.reduce((s, [, v]) => s + v, 0)), "por mês"),
+    h("p", { class: "nota-bloco" }, "Soma do valor comum de cada parte."),
+    barraEmPartes(partes),
+    h("a", { class: "link", href: "#/politicos?cargo=deputado&ord=cota_mensal" }, "Ver quem gasta mais em viagens e outras despesas"));
 
-  // Ordem da vitrine: cargo padrão primeiro, depois os demais com dados.
-  const ordemVitrine = [...cargos].sort((a, b) => Number(Boolean(CARGOS[b].padrao)) - Number(Boolean(CARGOS[a].padrao)));
-  const eleitosPorCargo = (await lerEleitos())?.cargos || {};
-  const totaisOutros = await Promise.all(outrosCargos.map(async (c) => {
-    const anos = await eleicoesDe(c);
-    return [c, anos, anos.reduce((soma, a) => soma + eleitosPorCargo[c][a], 0)];
-  }));
-  const linksOutrosCargos = totaisOutros.length > 0 && [
-    h("div", { class: "vitrine-topo" },
-      h("div", {}, h("h3", { class: "titulo-md" }, "Quem venceu as eleições para os outros cargos"), h("p", { class: "quiz-meta" }, "Votos, partido e bens declarados à Justiça Eleitoral. Quem venceu mais de uma vez conta em cada eleição."))),
-    h("ul", { class: "cargos-grade" }, totaisOutros.map(([c, anos, total]) => h("li", {},
-      h("a", { href: `#/politicos?cargo=${c}` },
-        h("span", {}, CARGOS[c].titulo),
-        h("strong", {}, fmtInt(total)),
-        h("small", {}, `em ${fmtInt(anos.length)} ${anos.length === 1 ? "eleição" : "eleições"}, de ${anos.at(-1)} a ${anos[0]}`))))),
-  ];
-  const secExplorar = h(
-    "section",
-    { class: "container section-pad" },
-    h("h2", { class: "titulo-lg" }, encerrado ? "Conheça quem esteve lá" : "Conheça quem está lá"),
-    ordemVitrine.flatMap((c) => {
-      const listaCargo = noCargo.filter((p) => p.cargo === c);
-      if (!listaCargo.length || !CARGOS[c].vitrine) return [];
-      const { pessoas, nota } = CARGOS[c].vitrine(listaCargo, meta);
-      return pessoas.length ? linhaVitrine(c, nota, pessoas) : [];
-    }),
-    linksOutrosCargos
-  );
-
-  // --- 5. FAIXA DO TESTE: "TESTE DE AFINIDADE — Quem votou mais parecido com você?" ---
-  const quizHome = temTeste() && criarQuizWidget({ nivelInicial: "rapido", compacto: true });
-  const secAfinidade = quizHome && h(
-    "section",
-    { class: "teste-faixa", id: "teste-rapido" },
-    h(
-      "div",
-      { class: "container affinity-split" },
-      h(
-        "div",
-        {},
-        h("h2", { class: "titulo-lg" }, "Quem vota mais parecido com você?"),
-        h(
-          "p",
-          { class: "lead-copy", style: "max-inline-size:42ch;" },
-          "Diga como você votaria em cinco votações reais da Câmara e veja quais deputados votaram igual. Suas respostas não são salvas."
-        ),
-        h(
-          "p",
-          { class: "quiz-meta", style: "margin-block-start:1.5rem;" },
-          "Quer um resultado mais preciso? Escolha quantas votações responder:"
-        ),
-        h(
-          "div",
-          { style: "display:flex; flex-wrap:wrap; gap:0.65rem; margin-block-start:0.85rem;" },
-          h("a", { class: "btn-outline btn-sm", href: "#/afinidade?nivel=rapido" }, "5 votações"),
-          h("a", { class: "btn-outline btn-sm", href: "#/afinidade?nivel=medio" }, "12 votações"),
-          h("a", { class: "btn-dark btn-sm", href: "#/afinidade?nivel=completo" }, "25 votações e bússola")
-        )
-      ),
-      quizHome.el
-    )
-  );
-
-  // --- 6. COMPARADOR + MINI-JOGOS INTERATIVOS ---
-  function miniRow(rot, va, vb, md, fmt) {
-    const max = Math.max(va || 0, vb || 0, md || 0, 1) * 1.12;
-    return h(
-      "div",
-      { class: "mini-bar-row" },
-      h("div", { class: "mini-bar-head" }, h("span", {}, rot), h("span", {}, `o comum: ${fmt(md)}`)),
-      h(
-        "div",
-        { class: "mini-bar-pair" },
-        h("span", {}, fmt(va)),
-        h("div", { class: "track-line" }, h("div", { class: "track-fill-a", style: `inline-size:${((100 * (va || 0)) / max).toFixed(1)}%` }), h("div", { class: "track-median", style: `inset-inline-start:${((100 * md) / max).toFixed(1)}%` })),
-        h("span", {}, fmt(vb)),
-        h("div", { class: "track-line" }, h("div", { class: "track-fill-b", style: `inline-size:${((100 * (vb || 0)) / max).toFixed(1)}%` }), h("div", { class: "track-median", style: `inset-inline-start:${((100 * md) / max).toFixed(1)}%` }))
-      )
-    );
-  }
-
-  const secDual = h(
-    "section",
-    { class: "container section-pad" },
-    h(
-      "div",
-      { class: "dual-promo" },
-      // Caixa Comparador
-      h(
-        "div",
-        { class: "editorial-box" },
-        h(
-          "div",
-          {},
-          h("h2", { class: "titulo-md" }, "Compare dois políticos do mesmo cargo"),
-          h("p", { style: "color:var(--ink-soft); font-size:0.95rem; margin:0.5rem 0 1.25rem;" }, `De presidente a vereador, em qualquer período. Exemplo: ${depA.nome} (${depA.siglaPartido}-${depA.siglaUf}), em preto, e ${depB.nome} (${depB.siglaPartido}-${depB.siglaUf}), em cinza. O traço marca o comum entre os deputados federais.`),
-          h(
-            "div",
-            { class: "mini-bars" },
-            depA.m.participacao_votos != null && depB.m.participacao_votos != null && miniRow("Votações em que votou", depA.m.participacao_votos, depB.m.participacao_votos, medianas.participacao_votos, fmtPct0),
-            miniRow("Projetos que apresentou", depA.m.projetos_peso, depB.m.projetos_peso, medianas.projetos_peso, fmtInt),
-            medianas.cota_teto_pct != null
-              ? miniRow("Limite da cota usado", depA.m.cota_teto_pct, depB.m.cota_teto_pct, medianas.cota_teto_pct, fmtPct0)
-              : medianas.cota_mensal != null && miniRow("Gasto da cota por mês", depA.m.cota_mensal, depB.m.cota_mensal, medianas.cota_mensal, fmtBRL)
-          )
-        ),
-        h(
-          "div",
-          { style: "display:flex; flex-wrap:wrap; gap:0.75rem;" },
-          h("a", { class: "btn-dark btn-sm", href: `#/comparar?a=${depA.id}&b=${depB.id}` }, "Ver comparação completa"),
-          h("a", { class: "btn-outline btn-sm", href: "#/comparar" }, "Escolher outros dois")
-        )
-      ),
-
-      // Caixa Mini-Jogos / Desafios
-      h(
-        "div",
-        { class: "editorial-box suave" },
-        h(
-          "div",
-          {},
-          h("h2", { class: "titulo-md" }, "Aprenda política jogando"),
-          h(
-            "ul",
-            { class: "jogos-lista" },
-            [
-              ["painel10", "Painel 10", "Adivinhe os números e os votos de dez políticos."],
-              ["trivia", "Perguntas e respostas", "Teste o que você sabe sobre quem está ou esteve no cargo."],
-              ["cegas", "Escolha às cegas", "Escolha entre três políticos sem ver o nome nem o partido."],
-            ].map(([id, nome, desc]) =>
-              h("li", {}, h("a", { href: `#/jogos?modo=${id}` }, icone(id, 22), h("span", {}, h("strong", {}, nome), h("span", {}, desc)))))
-          )
-        ),
-        h(
-          "div",
-          {},
-          h("a", { class: "btn-dark btn-sm", href: "#/jogos" }, "Ver todos os jogos")
-        )
-      )
-    )
-  );
-
-  // --- 7. POR ESTADO: "Encontre a bancada do seu estado" (grade 11 colunas) ---
+  // --- Por estado ---
   const contagemUF = {};
   for (const p of noCargo) contagemUF[ufDe(p)] = (contagemUF[ufDe(p)] || 0) + 1;
   const quemUF = (uf) => cargos.map((c) => contar(noCargo.filter((p) => p.cargo === c && ufDe(p) === uf).length, c)).join(" e ");
@@ -1180,16 +938,9 @@ async function paginaHome() {
     if (uf) leituraUF.replaceChildren(h("strong", {}, NOME_UF[uf]), ` ${quemUF(uf)}`);
   }
 
-  const secEstados = h(
-    "section",
-    { class: "container section-pad uf-secao", id: "estados" },
-    h(
-      "div",
-      { class: "uf-texto" },
-      h("h2", { class: "titulo-lg" }, encerrado ? "Quem representou o seu estado?" : "Quem representa o seu estado?"),
-      h("p", { class: "lead-copy" }, `Toque no estado para ver ${juntarLista([...(temGovernador ? ["o governador"] : []), ...cargos.map((c) => `os ${CARGOS[c].varios}`)])} dele. O número é de quantos ${nomesCargos} ${semHistorico() ? "passaram pelo cargo no período" : encerrado ? "estavam no cargo no fim do mandato" : "estão no cargo"}.`),
-      leituraUF
-    ),
+  const secEstados = h("div", { class: "uf-secao", id: "estados" },
+    h("h2", { class: "titulo-bloco" }, encerrado ? "Quem representou o seu estado?" : "Quem representa o seu estado?"),
+    h("p", { class: "nota-bloco" }, `Toque no estado para ver ${juntarLista([...(temGovernador ? ["o governador"] : []), ...cargos.map((c) => `os ${CARGOS[c].varios}`)])} dele. O número é de quantos ${nomesCargos} ${semHistorico() ? "passaram pelo cargo no período" : encerrado ? "estavam no cargo no fim do mandato" : "estão no cargo"}.`),
     h(
       "div",
       { class: "uf-mapa", onmouseover: lerUF, onfocusin: lerUF },
@@ -1208,10 +959,30 @@ async function paginaHome() {
           h("span", { class: "uf-count" }, fmtInt(contagemUF[uf] || 0))
         )
       )
-    )
+    ),
+    leituraUF
   );
 
-  return h("div", {}, secHero, secPainel, secStats, secEstados, secDark, secExplorar, secAfinidade, secDual);
+  const secMais = h("section", { class: "container secao-caminhos" },
+    h("h2", { class: "titulo-bloco" }, "Descubra mais"),
+    caminhos([
+      temTeste() && ["#/afinidade", "Quem vota como você?", "Responda cinco perguntas e veja os nomes"],
+      ["#/comparar", "Compare dois políticos", "Do mesmo cargo, com os mesmos números"],
+      ["#/jogos", "Jogue e aprenda", "Adivinhe quem votou o quê"],
+    ]));
+
+  const secPesquisa = h("section", { class: "faixa-pesquisa" },
+    h("div", { class: "container secao-caminhos" },
+      h("h2", { class: "titulo-bloco" }, "Para pesquisar a fundo"),
+      h("p", { class: "nota-bloco" }, "Para quem escreve, estuda ou trabalha com política."),
+      caminhos([
+        ["#/pautas?ver=historico", base ? `Todas as votações desde ${base.votacoes_desde}` : "Todas as votações", base && `${fmtInt(base.votacoes.deputado + base.votacoes.senador)} votações da Câmara e do Senado`],
+        ["#/politicos", "Listas completas, com filtros", base ? `${fmtInt(base.pessoas)} pessoas, de presidente a vereador, desde ${base.eleicoes_desde}` : "De presidente a vereador"],
+        ["#/rankings", "Rankings", "Quem está nas pontas em presença, projetos e gastos"],
+        ["#/metodologia", "De onde vem cada número", "Só fontes oficiais, com a conta explicada"],
+      ])));
+
+  return h("div", {}, secHero, secPainel, h("section", { class: `container${secCusto ? " lado-a-lado" : ""} custo-e-estados` }, secCusto, secEstados), secMais, secPesquisa);
 }
 
 // Link de quem não está na legislatura em tela (não se reelegeu, ou é novo).
@@ -1298,13 +1069,14 @@ function blocoEleicao(t, tse) {
   const bens = [[tse.anterior, t.bens_antes], [tse.ano, t.bens]].filter(([, v]) => v != null);
   return h(
     "section",
-    { class: "pergunta pergunta-larga" },
+    { class: "pergunta", id: "eleicao" },
     h("h2", {}, chegada ? "Como chegou lá?" : `E na eleição de ${tse.ano}?`),
     h("p", { class: "pergunta-resposta" }, resultadoDaEleicao(t, tse.ano)),
     t.votos > 0 && h("p", {}, `Recebeu ${fmtInt(t.votos)} votos.`),
-    t.cidades?.length > 0 && h("h3", {}, t.n_cidades > t.cidades.length ? `Cidades onde teve mais votos, entre ${fmtInt(t.n_cidades)}` : "Cidades onde teve votos"),
-    t.cidades?.length > 0 && h("ul", {}, t.cidades.map(([cidade, v]) => h("li", {}, `${nomeDeCidade(cidade)}: ${fmtInt(v)} votos, ${parteDosVotos(v, t.votos)} do total`))),
-    t.receitas && h("p", {}, origemDaCampanha(t.receitas, tse.ano)),
+    detalhes("Cidades e dinheiro da campanha",
+      t.cidades?.length > 0 && h("h3", {}, t.n_cidades > t.cidades.length ? `Cidades onde teve mais votos, entre ${fmtInt(t.n_cidades)}` : "Cidades onde teve votos"),
+      t.cidades?.length > 0 && h("ul", {}, t.cidades.map(([cidade, v]) => h("li", {}, `${nomeDeCidade(cidade)}: ${fmtInt(v)} votos, ${parteDosVotos(v, t.votos)} do total`))),
+      t.receitas && origemDaCampanha(t.receitas, tse.ano) && h("p", {}, origemDaCampanha(t.receitas, tse.ano))),
     bens.length > 0 && h("h3", {}, "Bens que declarou à Justiça Eleitoral"),
     bens.length > 0 && barrasDeBens(bens),
     h("p", { class: "pergunta-fonte" }, "Fonte: TSE. Os bens são informados pela própria pessoa, sem correção pela inflação; um aumento não indica irregularidade.")
@@ -1325,7 +1097,7 @@ export function blocoContato({ telefone, email, endereco, redes = [], fonte }) {
   if (!itens.length) return null;
   return h(
     "section",
-    { class: "pergunta" },
+    { class: "pergunta", id: "contato" },
     h("h2", {}, "Como falar com o gabinete?"),
     h("ul", { class: "contatos" }, itens.map(([rot, valor]) => h("li", {}, h("strong", {}, `${rot}: `), valor))),
     h("p", { class: "pergunta-fonte" }, fonte)
@@ -1359,36 +1131,29 @@ function barrasDePct(pares) {
   ));
 }
 
-// Régua de 0 a 100: onde o deputado está e onde fica o comum. O texto ao lado já diz os números.
-export function regua(valor, comum, [esq, dir]) {
-  return h(
-    "div",
-    { class: "regua", "aria-hidden": "true" },
-    h("div", { class: "regua-trilho" }, h("span", { class: "regua-cheio", style: `inline-size:${valor}%` }), h("span", { class: "regua-comum", style: `inset-inline-start:${comum}%` })),
-    h("div", { class: "regua-pontas" }, h("span", {}, esq), h("span", { class: "regua-legenda" }, "traço: o comum"), h("span", {}, dir))
-  );
-}
-
 // Emenda só vale na legislatura que a apresentou: arquivo de outra não aparece.
 export function blocoEmendas(e, emendas, d, cargo = "deputado") {
-  if (!e || emendas.anos[0] <= anoInicio()) return null;
+  if (!emendas || emendas.anos[0] <= anoInicio()) return null;
+  const titulo = "Para onde mandou dinheiro?";
+  const fonte = h("p", { class: "pergunta-fonte" }, `Fonte: Portal da Transparência, pagamentos até ${emendas.ate}. Só emendas individuais; as de comissão e de bancada não são de uma pessoa só.`);
+  const oQueE = h("p", {}, `Emenda é a parte do orçamento federal que cada ${cargo} escolhe onde aplicar.`);
+  if (!e) return bloco("emendas", titulo, {}, nota("Não encontramos emendas pagas no nome desta pessoa."), oQueE, fonte);
   const parte = (v) => Math.round((100 * v) / e.total);
   const [primeiro, ultimo] = [emendas.anos[0], emendas.anos[emendas.anos.length - 1]];
-  return h(
-    "section",
-    { class: "pergunta pergunta-larga", id: "emendas" },
-    h("h2", {}, "Para onde mandou dinheiro?"),
-    h("p", { class: "pergunta-resposta" }, `${milhar(e.total)} em emendas pagas${primeiro === ultimo ? ` em ${primeiro}` : `, de ${primeiro} a ${ultimo}`}.`),
-    h("p", {}, `Emenda é a parte do orçamento federal que cada ${cargo} escolhe onde aplicar.`),
+  const maior = Math.max(...e.cidades.map(([, , v]) => v), 1);
+  return bloco("emendas", titulo, {},
+    numeroGrande(reais(e.total)),
+    nota(`Em emendas pagas ${primeiro === ultimo ? `em ${primeiro}` : `de ${primeiro} a ${ultimo}`}${e.n_cidades > 0 ? `, para ${fmtInt(e.n_cidades)} ${e.n_cidades === 1 ? "cidade" : "cidades"}` : ""}.${e.n_cidades > e.cidades.length ? " As que mais receberam:" : ""}`),
+    e.cidades.length > 0 && listaDeBarras(e.cidades.map(([cidade, uf, v]) => [`${nomeDeCidade(cidade)} (${uf})`, (100 * v) / maior, reais(v)])),
     e.herdado > 0 && h("p", {}, `${e.herdado >= e.total ? "Todo esse valor é" : `Desse total, ${milhar(e.herdado)} são`} de emendas que eram de um ex-parlamentar e passaram para o nome de quem assumiu.`),
-    e.areas?.length > 0 && h("h3", {}, "Para que áreas foi"),
-    e.areas?.length > 0 && barrasDePct([...e.areas, ...(parte(e.especial) >= 1 ? [["Emenda Pix, sem área definida", parte(e.especial)]] : [])].sort((a, b) => b[1] - a[1])),
-    e.cidades.length > 0 && h("h3", {}, e.n_cidades > e.cidades.length ? `Cidades que mais receberam, entre ${fmtInt(e.n_cidades)}` : "Cidades que receberam"),
-    e.cidades.length > 0 && h("ul", {}, e.cidades.map(([cidade, uf, v]) => h("li", {}, `${nomeDeCidade(cidade)} (${uf}): ${milhar(v)}`))),
-    e.cidades.length > 0 && h("p", {}, "Conta a cidade de quem recebeu: prefeituras, órgãos, entidades e empresas."),
     parte(e.especial) >= 1 && h("p", {}, `${parte(e.especial)}% foi por “emenda Pix”: cai direto no caixa da prefeitura ou do estado, sem obra ou serviço definido na emenda.`),
     parte(e.sem_destino) >= 1 && h("p", {}, `De ${parte(e.sem_destino)}% não dá para saber o destino: a base só registra o repasse pelo Banco do Brasil.`),
-    h("p", { class: "pergunta-fonte" }, `Fonte: Portal da Transparência, pagamentos até ${emendas.ate}. Só emendas individuais; as de comissão e de bancada não são de uma pessoa só.`),
+    detalhes("O que é emenda e para que áreas foi",
+      oQueE,
+      e.areas?.length > 0 && h("h3", {}, "Para que áreas foi"),
+      e.areas?.length > 0 && barrasDePct([...e.areas, ...(parte(e.especial) >= 1 ? [["Emenda Pix, sem área definida", parte(e.especial)]] : [])].sort((a, b) => b[1] - a[1])),
+      e.cidades.length > 0 && h("p", {}, "Conta a cidade de quem recebeu: prefeituras, órgãos, entidades e empresas."),
+      fonte),
     botaoEnviar(`#/${cargo}/${d.id}?aba=emendas`, `Emendas de ${d.nome}`, "Enviar estas emendas")
   );
 }
@@ -1397,11 +1162,13 @@ export function blocoEmendas(e, emendas, d, cargo = "deputado") {
 export const nomeDeCidade = (c) => c.toLocaleLowerCase("pt-BR").replace(/(^|[\s'-])(\p{L})/gu, (_, a, b) => a + b.toLocaleUpperCase("pt-BR")).replace(/ (D[aeo]s?|E) /g, (t) => t.toLowerCase()).replace(/ D'/g, " d'");
 
 // Sem os dados de gabinete (ou com pouco tempo em exercício), fica só a cota.
-function blocoCusto(m, c, custo, verGastos) {
+const perto = (valor, comum) => Math.abs(valor - comum) < comum * 0.05;
+
+function blocoCusto(m, c, custo) {
   const linha = (...t) => h("p", {}, ...t);
   const cobGastos = meta.cobertura?.gastos;
   if (cobGastos === "nao_publicado" || m.cota_total == null) {
-    return blocoPergunta("Quanto gasta?", SEM_DADO_OFICIAL, linha("A Câmara dos Deputados só publica os gastos da cota a partir de 2008."));
+    return bloco("custo", "Quanto gasta?", {}, nota(SEM_DADO_OFICIAL), linha("A Câmara dos Deputados só publica os gastos da cota a partir de 2008."));
   }
   const completo = c?.mensal != null && m.cota_mensal != null;
   const comparado = (valor, comum) => {
@@ -1413,31 +1180,28 @@ function blocoCusto(m, c, custo, verGastos) {
     const f = faixa(m.cota_teto_pct, medianas.cota_teto_pct, medianas.cota_teto_pct * 0.15);
     return ` Usou ${Math.round(m.cota_teto_pct)}% do limite do seu estado.${f ? ` ${f}, que é ${Math.round(medianas.cota_teto_pct)}%.` : ""}`;
   };
-  const resposta = completo
-    ? `Cerca de ${milhar(custo.salario + c.mensal + m.cota_mensal)} por mês.`
-    : cobGastos === "parcial"
-      ? (m.cota_total > 0 ? `${fmtBRL(m.cota_total)} de cota nos anos publicados.` : SEM_DADO_OFICIAL)
-      : m.cota_mensal == null ? "Ficou pouco tempo no cargo para calcular a média." : `${fmtBRL(m.cota_mensal)} por mês de cota parlamentar.`;
   const parte = (nome, ...t) => h("li", {}, h("strong", {}, `${nome}: `), ...t);
-
-  return blocoPergunta(
-    completo ? "Quanto custa?" : "Quanto gasta?",
-    resposta,
-    completo
-      ? h(
-          "ul",
-          {},
-          parte("Salário", `${fmtBRL(custo.salario)} brutos, igual para todos.`),
-          parte("Equipe do gabinete", `${fmtBRL(c.mensal)} em média.${comparado(c.mensal, custo.mediana_gabinete)}`, c.pessoas > 0 ? ` Hoje são ${fmtInt(c.pessoas)} pessoas.` : ""),
-          parte("Cota para despesas do mandato", `${fmtBRL(m.cota_mensal)} em média.${usoDaCota()}`)
-        )
-      : cobGastos === "parcial"
+  if (!completo) {
+    return bloco("custo", "Quanto gasta?", {},
+      m.cota_mensal != null && cobGastos !== "parcial" ? numeroGrande(reais(m.cota_mensal), "por mês") : nota(cobGastos === "parcial" ? (m.cota_total > 0 ? `${fmtBRL(m.cota_total)} de cota nos anos publicados.` : SEM_DADO_OFICIAL) : "Ficou pouco tempo no cargo para calcular a média."),
+      cobGastos === "parcial"
         ? linha("A Câmara só publica os gastos da cota a partir de 2008. Sem todos os anos do mandato, não calculamos a média mensal.")
-        : linha("A cota paga despesas do mandato. Salário e equipe não entram nessa conta.", m.cota_mensal != null ? usoDaCota() : ""),
-    completo && c.moradia && linha(c.moradia === "imovel" ? "Mora em apartamento funcional da Câmara." : "Recebe auxílio-moradia."),
-    completo && h("p", { class: "pergunta-fonte" }, "Fonte: Câmara dos Deputados. Não entram 13º, auxílio-moradia (só o complemento pago pela cota), saúde nem viagens oficiais."),
-    m.cota_total > 0 && h("button", { type: "button", class: "btn-outline btn-sm", onclick: verGastos }, "Ver em que gastou")
-  );
+        : linha("É a cota, que paga despesas do mandato. Salário e equipe não entram nessa conta.", m.cota_mensal != null ? usoDaCota() : ""),
+      fonteCamara(false));
+  }
+  const total = custo.salario + c.mensal + m.cota_mensal;
+  const comum = medianas.cota_mensal != null && custo.mediana_gabinete != null ? custo.salario + custo.mediana_gabinete + medianas.cota_mensal : null;
+  return bloco("custo", "Quanto custa por mês?", {},
+    numeroGrande(reais(total)),
+    comum && nota(perto(total, comum) ? `Perto do comum, que é ${reais(comum)}.` : `${total > comum ? "Mais" : "Menos"} que o comum, que é ${reais(comum)}.`),
+    barraEmPartes([["Equipe do gabinete", c.mensal], ["Salário", custo.salario], ["Viagens, aluguel e outras despesas", m.cota_mensal]]),
+    detalhes("Entenda cada parte",
+      h("ul", {},
+        parte("Equipe do gabinete", `${fmtBRL(c.mensal)} em média.${comparado(c.mensal, custo.mediana_gabinete)}`, c.pessoas > 0 ? ` Hoje são ${fmtInt(c.pessoas)} pessoas.` : ""),
+        parte("Salário", `${fmtBRL(custo.salario)} brutos, igual para todos.`),
+        parte("Cota para despesas do mandato", `${fmtBRL(m.cota_mensal)} em média.${usoDaCota()}`)),
+      c.moradia && linha(c.moradia === "imovel" ? "Mora em apartamento funcional da Câmara." : "Recebe auxílio-moradia."),
+      h("p", { class: "pergunta-fonte" }, "Fonte: Câmara dos Deputados. Não entram 13º, auxílio-moradia (só o complemento pago pela cota), saúde nem viagens oficiais.")));
 }
 
 // Dias no Plenário somados na legislatura, como a Câmara publica. Ano faltando: não mostrar soma parcial.
@@ -1463,52 +1227,93 @@ function linhasDoPlenario(dias, comum) {
 
 const fonteCamara = (deVotos = true) => h("p", { class: "pergunta-fonte" }, deVotos && meta.cobertura?.votacoes_antigas ? "Fonte: Câmara dos Deputados, dados abertos e serviço antigo de votações." : "Fonte: Câmara dos Deputados.");
 
-function perguntasDoPerfil(d, verGastos, { tse, emendas, custo, presenca, relatorias, contato, ligacoes }) {
+/** Blocos que a Câmara e o Senado mostram igual. */
+export function blocoGoverno(valor, comum, todos, vazio, casa, ...extras) {
+  if (valor == null) return bloco("governo", "Vota com o governo?", {}, nota(vazio), ...extras);
+  return bloco("governo", "Vota com o governo?", {},
+    numeroGrande(String(Math.round(valor)), "de cada 100 vezes"),
+    nota(ladoDoGoverno(valor), ` O comum é ${Math.round(comum)}.`),
+    colunasDeQuantos(todos, valor, ["Nunca", "Sempre"]),
+    h("p", { class: "nota-pequena" }, `Quanto mais alta a coluna, mais ${casa} votam assim.`),
+    ...extras);
+}
+
+function perguntasDoPerfil(d, vots, abrir, { tse, emendas, custo, presenca, relatorias, contato, ligacoes }) {
   const m = d.m;
   const linha = (...t) => h("p", {}, ...t);
 
   const semVotos = meta.cobertura?.votos === "nao_publicado";
-  const comparecimento = faixa(m.participacao_votos, medianas.participacao_votos, 5);
   const dias = diasNoPlenario(presenca, d.id);
-  const aparece = blocoPergunta(
-    "Aparece para votar?",
-    semVotos ? SEM_DADO_OFICIAL : semHistorico() ? (d.votos?.length ? `Votou em ${fmtInt(d.votos.length)} das ${fmtInt(m.votacoes_janela)} votações que encontramos.` : "Não encontramos nenhum voto desta pessoa.") : m.participacao_votos == null ? "Ficou pouco tempo no cargo para medir." : `Votou em ${de100(m.participacao_votos)} votações.`,
-    m.participacao_votos != null && medianas.participacao_votos != null && regua(m.participacao_votos, medianas.participacao_votos, ["nenhuma", "todas"]),
-    semHistorico() && linha("Não calculamos a porcentagem, porque a Câmara não publica as datas em que cada um estava no cargo."),
-    comparecimento && linha(`${comparecimento}, que é ${Math.round(medianas.participacao_votos)}.`),
-    // Sem os dias separados, fica a porcentagem de sessões.
-    ...(dias
-      ? linhasDoPlenario(dias, presenca.comum)
-      : [m.presenca_plenario != null && linha(`Registrou presença em ${de100(m.presenca_plenario)} sessões do Plenário (o comum: ${Math.round(medianas.presenca_plenario)}).`), fonteCamara()])
+  const temPresenca = m.presenca_plenario != null && medianas.presenca_plenario != null;
+  const temVotou = m.participacao_votos != null && medianas.participacao_votos != null;
+  const comuns = [temPresenca && `${Math.round(medianas.presenca_plenario)} nas sessões`, temVotou && `${Math.round(medianas.participacao_votos)} nas votações`].filter(Boolean).join(" e ");
+  const semBarras = semVotos ? SEM_DADO_OFICIAL
+    : semHistorico() ? (d.votos?.length ? `Votou em ${fmtInt(d.votos.length)} das ${fmtInt(m.votacoes_janela)} votações que encontramos.` : "Não encontramos nenhum voto desta pessoa.")
+    : "Ficou pouco tempo no cargo para medir.";
+  const aparece = bloco("presenca", "Aparece para trabalhar?", {},
+    temPresenca && barraComum("Presença nas sessões", m.presenca_plenario, medianas.presenca_plenario),
+    temVotou && barraComum("Votações em que votou", m.participacao_votos, medianas.participacao_votos),
+    comuns ? nota(`O risco preto é o comum entre os deputados: ${comuns}.`) : nota(semBarras),
+    !semVotos && semHistorico() && linha("Não calculamos a porcentagem, porque a Câmara não publica as datas em que cada um estava no cargo."),
+    dias ? detalhes("Faltas com e sem justificativa", linhasDoPlenario(dias, presenca.comum)) : fonteCamara()
   );
 
-  const lado = blocoPergunta(
-    "De que lado vota?",
-    semVotos ? SEM_DADO_OFICIAL : m.alinhamento_governo == null ? (meta.cobertura?.orientacoes === "nao_publicado" ? "Não encontramos o que o governo pediu em cada votação." : "Há poucos votos para dizer.") : ladoDoGoverno(m.alinhamento_governo),
-    m.alinhamento_governo != null && regua(m.alinhamento_governo, medianas.alinhamento_governo, ["contra", "com o governo"]),
-    m.alinhamento_governo != null && linha(`Votou como o líder do governo pediu em ${de100(m.alinhamento_governo)} vezes. O comum é ${Math.round(medianas.alinhamento_governo)}.`),
+  const lado = blocoGoverno(m.alinhamento_governo, medianas.alinhamento_governo, ativos.map((x) => x.m.alinhamento_governo).filter((v) => v != null),
+    semVotos ? SEM_DADO_OFICIAL : meta.cobertura?.orientacoes === "nao_publicado" ? "Não encontramos o que o governo pediu em cada votação." : "Há poucos votos para dizer.", "deputados",
     m.n_alinhamento_governo > 0 && m.n_alinhamento_governo < 50 && linha(`A conta usa só ${fmtInt(m.n_alinhamento_governo)} votações, as que têm o pedido do governo registrado.`),
-    m.alinhamento_partido != null && linha(`Votou como o próprio partido pediu em ${de100(m.alinhamento_partido)} vezes.`),
-    fonteCamara()
-  );
+    detalhes("Como fazemos a conta",
+      m.alinhamento_governo != null && linha("Comparamos cada voto com o que o líder do governo pediu na mesma votação."),
+      m.alinhamento_partido != null && linha(`Votou como o próprio partido pediu em ${de100(m.alinhamento_partido)} vezes.`),
+      fonteCamara()));
+
+  const votou = !semVotos && d.votos?.length > 0 && bloco("votos", "Como votou nas últimas propostas?", { largo: true },
+    secaoVotosDe({ id: Number(d.id), nome: d.nome }, d.votos, vots, { resumo: true, verTodas: () => abrir("votos") }));
 
   const temas = d.temas.slice(0, 3).map(([t]) => t);
   const leis = d.proposicoes.filter((p) => p.lei && p.principal).slice(0, 2);
-  const trabalho = blocoPergunta(
-    "Pelo que trabalha?",
-    temas.length ? `${temas.join("; ")}.` : "Os projetos não têm tema registrado.",
-    linha(`Assinou ${fmtInt(m.projetos_peso)} projetos de lei ou de mudança na Constituição, sozinho ou com colegas (o comum: ${fmtInt(medianas.projetos_peso)}).`),
-    linha(fraseLeis(m)),
+  const [proprios, viraramLei] = [m.projetos_peso_autor_principal ?? 0, m.leis_principal ?? 0];
+  const trabalho = bloco("projetos", "O que propôs?", {},
+    numeroGrande(fmtInt(proprios), proprios === 1 ? "projeto próprio" : "projetos próprios"),
+    folhas(proprios, viraramLei),
+    nota(viraramLei ? [h("strong", {}, `${fmtInt(viraramLei)} ${viraramLei === 1 ? "virou" : "viraram"} lei`), proprios <= 120 && viraramLei <= proprios ? ", em preto." : "."] : proprios > 0 && "Nenhum virou lei até agora.",
+      !proprios && d.m.projetos_peso > 0 && "Só assinou projetos junto com colegas.",
+      m.leis_coautor > 0 && ` Também assinou junto ${fmtInt(m.leis_coautor)} ${m.leis_coautor === 1 ? "projeto de colega que virou" : "projetos de colegas que viraram"} lei.`),
     leis.length > 0 &&
       h("ul", {}, leis.map((p) => h("li", {}, h("a", { class: "table-link", href: p.url || fichaProp(p.id), target: "_blank", rel: "noopener" }, `${p.tipo} ${p.numero}/${p.ano}`), `: ${tituloSimples(p.ementa, 110).titulo}`))),
-    ...(relatorias?.legislatura === legislatura() ? linhasDeRelatoria(relatorias.deputados[d.id], relatorias.comum) : []),
-    fonteCamara(false)
+    temas.length > 0 && linha(h("strong", {}, "Assuntos que mais aparecem: "), `${temas.join("; ")}.`),
+    detalhes("Projetos com colegas e propostas que analisou",
+      linha("Um projeto costuma levar anos para virar lei."),
+      linha(`Contando os que assinou com colegas, são ${fmtInt(m.projetos_peso)} projetos de lei ou de mudança na Constituição (o comum: ${fmtInt(medianas.projetos_peso)}).`),
+      ...(relatorias?.legislatura === legislatura() ? linhasDeRelatoria(relatorias.deputados[d.id], relatorias.comum) : []),
+      fonteCamara(false))
   );
 
-  const quanto = blocoCusto(m, custo?.deputados[d.id], custo, verGastos);
+  const pesquisar = bloco("pesquisar", "Para pesquisar a fundo", { largo: true }, caminhos([
+    !semVotos && [() => abrir("votos"), "Como votou", "Todas as votações, com busca, voto e ano"],
+    [() => abrir("proposicoes"), "Todas as propostas", "Projetos e outros pedidos que assinou"],
+    m.cota_total > 0 && [() => abrir("gastos"), "Em que gastou", "Gastos mês a mês e quem recebeu"],
+    [() => abrir("numeros"), "Todos os números", "Cada medida ao lado do comum"],
+    [d.pagina_camara, "Conferir na página da Câmara", "De onde vêm os dados"],
+  ]));
 
-  return h("div", { class: "perguntas" }, aparece, lado, trabalho, quanto, emendas && blocoEmendas(emendas.deputados[d.id], emendas, d), tse && blocoEleicao(tse.deputados[d.id], tse), ligacoes, contatoDoDeputado(contato));
+  return h("div", { class: "perguntas" }, aparece, lado, votou, trabalho, blocoCusto(m, custo?.deputados[d.id], custo),
+    blocoEmendas(emendas?.deputados[d.id], emendas, d), tse && blocoEleicao(tse.deputados[d.id], tse), ligacoes, contatoDoDeputado(contato), pesquisar);
 }
+
+const todosOsNumeros = (d) => [
+  h("div", { class: "kpi-grid" }, METRICAS.filter((m) => medianas[m.k] != null || d.m[m.k] != null).map((m) =>
+    h("div", { class: "kpi-cell" },
+      h("div", { class: "kpi-label" }, m.rot),
+      h("div", { class: "kpi-value" }, m.fmt(d.m[m.k])),
+      h("div", { class: "kpi-median" }, `O comum: ${m.fmt(medianas[m.k])}`),
+      h("p", { class: "kpi-dica" }, m.dica)))),
+  d.temas.length > 0 && h("div", { style: "margin-block-start:2rem;" }, criarTabela({
+    compacta: true,
+    legenda: "Assuntos dos projetos que assinou",
+    colunas: [{ rot: "Assunto" }, { rot: "Projetos", num: true }],
+    linhas: d.temas.map(([t, n]) => [t, fmtInt(n)]),
+  })),
+];
 
 // ============================================================================
 // PÁGINA 3: PERFIL DO DEPUTADO (#/deputado/:id)
@@ -1528,83 +1333,25 @@ async function paginaDeputado(id, cargo = cargoPadrao()) {
     lerLigacoes(),
   ]);
   const ligacoes = await blocoLigacoes(todasLigacoes[`deputado/${d.id}`], "deputado");
-  const contato = gabinete?.deputados[d.id];
-
-  const painel = h("div", { role: "tabpanel", id: "painel-perfil" });
-  const barraAbas = h("div", { class: "tabs-bar", role: "tablist", "aria-label": "Informações do deputado" });
-
-  const dep = { id: Number(d.id), nome: d.nome };
-  let abaVotos;
-
-  const secoes = {
-    resumo: () =>
-      h(
-        "div",
-        {},
-        perguntasDoPerfil(d, () => ativarAba("gastos"), { tse, emendas, custo, presenca, relatorias, contato, ligacoes }),
-        d.fora && d.m.votacoes_janela ? mapaVotos(sequenciaDeVotos(d.votos, d.fora, vots.length)) : null,
-        h("h2", { class: "pt-sub" }, "Últimos votos"),
-        secaoVotosDe(dep, d.votos, vots, { resumo: true, verTodas: () => ativarAba("votos") }),
-        h(
-          "details",
-          { class: "todos-numeros" },
-          h("summary", {}, "Ver todos os números"),
-          h(
-          "div",
-          { class: "kpi-grid" },
-          METRICAS.filter((m) => medianas[m.k] != null || d.m[m.k] != null).map((m) =>
-            h(
-              "div",
-              { class: "kpi-cell" },
-              h("div", { class: "kpi-label" }, m.rot),
-              h("div", { class: "kpi-value" }, m.fmt(d.m[m.k])),
-              h("div", { class: "kpi-median" }, `O comum: ${m.fmt(medianas[m.k])}`),
-              h("p", { class: "kpi-dica" }, m.dica)
-            )
-          )
-        ),
-          d.temas.length > 0 &&
-            h("div", { style: "margin-block-start:2rem;" }, criarTabela({
-              compacta: true,
-              legenda: "Assuntos dos projetos que assinou",
-              colunas: [{ rot: "Assunto" }, { rot: "Projetos", num: true }],
-              linhas: d.temas.map(([t, n]) => [t, fmtInt(n)]),
-            }))
-        )
-      ),
-    proposicoes: () => renderAbaProposicoes(d),
-    // Guardada: trocar de aba não perde os filtros nem o que já foi carregado.
-    votos: () => (abaVotos ||= secaoVotosDe(dep, d.votos, vots)),
-    gastos: () => renderAbaGastos(d, custo?.deputados[d.id]),
-  };
-
-  const abas = [
-    ["resumo", "Visão geral"],
-    ["votos", "Como votou"],
-    ["proposicoes", "Propostas"],
-    ["gastos", "Gastos"],
-  ];
-
-  function ativarAba(k) {
-    abaAberta.set(id, k);
-    const aba = barraAbas.querySelector(`[data-k="${k}"]`);
-    marcarAba(barraAbas, aba);
-    requestAnimationFrame(() => (barraAbas.scrollLeft = aba.offsetLeft - barraAbas.offsetLeft - (barraAbas.clientWidth - aba.offsetWidth) / 2));
-    painel.setAttribute("aria-labelledby", `aba-${k}`);
-    painel.replaceChildren(secoes[k]());
-  }
-
-  for (const [k, rot] of abas) {
-    barraAbas.append(h("button", { type: "button", role: "tab", id: `aba-${k}`, "aria-controls": "painel-perfil", class: "tab-btn", "data-k": k, onclick: () => { ativarAba(k); marcarNoEndereco("aba", k === "resumo" ? "" : k); } }, rot));
-  }
-  teclasDeAbas(barraAbas);
-  const pedida = noEndereco("aba") === "emendas" ? "resumo" : noEndereco("aba"); // as emendas ficam na visão geral
-  ativarAba(secoes[pedida] ? pedida : abaAberta.get(id) || "resumo");
   const encerrado = (await legislaturas()).arquivada || mandatoAcabou(legislatura());
   const ateOFim = ativosAgora().has(Number(d.id)); // no cargo hoje ou, em mandato encerrado, no último dia
   const noCargo = !encerrado && ateOFim;
+  const contato = gabinete?.deputados[d.id] || (noCargo && d.email && { email: d.email });
+
+  const corpo = corpoDoPerfil({
+    atalhos: [["presenca", "Presença"], ["governo", "Governo"], ["votos", "Votos"], ["projetos", "Projetos"], ["custo", "Custo"], ["emendas", "Dinheiro enviado"], ["eleicao", "Eleição"], ["contato", "Contato"]],
+    resumo: (abrir) => perguntasDoPerfil(d, vots, abrir, { tse, emendas, custo, presenca, relatorias, contato, ligacoes }),
+    telas: {
+      votos: ["Como votou", () => [
+        d.fora && d.m.votacoes_janela ? mapaVotos(sequenciaDeVotos(d.votos, d.fora, vots.length)) : null,
+        secaoVotosDe({ id: Number(d.id), nome: d.nome }, d.votos, vots),
+      ]],
+      proposicoes: ["Todas as propostas", () => renderAbaProposicoes(d)],
+      gastos: ["Em que gastou", () => renderAbaGastos(d, custo?.deputados[d.id])],
+      numeros: ["Todos os números", () => todosOsNumeros(d)],
+    },
+  });
   const outros = await outrosMandatos(d.id, CARGOS[cargo].rota, CARGOS[cargo].pasta);
-  const email = contato?.email || (noCargo && d.email);
 
   return h(
     "div",
@@ -1622,25 +1369,21 @@ async function paginaDeputado(id, cargo = cargoPadrao()) {
           { style: "min-inline-size:0;" },
           h("h1", { class: "titulo-lg" }, d.nome),
           h("p", { class: "perfil-partido" }, `Câmara dos Deputados, ${partidoDe(d)}, ${d.siglaUf}`),
-          h("p", { class: "quiz-meta", style: "margin:0.35rem 0 0;" }, !d.m.inicio && semHistorico() ? "A Câmara não publica as datas de entrada e saída deste mandato." : d.m.dias ? `${noCargo ? `No cargo desde ${fmtData(d.m.inicio)}` : `No cargo entre ${fmtData(d.m.inicio)} e ${fmtData(d.m.fim)}`}. Ao todo, ${fmtInt(d.m.dias)} dias.` : "Sem período no cargo registrado")
+          h("p", { class: "quiz-meta", style: "margin:0.35rem 0 0;" }, !d.m.inicio && semHistorico() ? "A Câmara não publica as datas de entrada e saída deste mandato." : d.m.dias ? `${noCargo ? `No cargo desde ${fmtData(d.m.inicio)}` : `No cargo entre ${fmtData(d.m.inicio)} e ${fmtData(d.no_cargo === false ? d.saida[1] : d.m.fim)}`}. Ao todo, ${fmtInt(d.m.dias)} dias.` : "Sem período no cargo registrado")
         )
       ),
-      numerosDe({ ...d, cargo }, "numeros-topo", { comum: medianas }),
       avisoSituacao({ ...d, cargo, noCargo: ateOFim }, { encerrado }),
       h("p", { class: "foto-credito" }, "Foto: Câmara dos Deputados. Pode ser de outra época."),
       h(
         "div",
         { class: "perfil-acoes" },
-        h("a", { class: "btn-dark btn-sm", href: `#/comparar?a=${d.id}` }, "Comparar com outro"),
-        email && h("a", { class: "btn-outline btn-sm", href: `mailto:${email}` }, "Escrever para o gabinete"),
-        h("a", { class: "btn-outline btn-sm", href: d.pagina_camara, target: "_blank", rel: "noopener" }, "Página na Câmara")
+        h("a", { class: "btn-dark btn-sm", href: `#/comparar?a=${d.id}` }, "Comparar com outro")
       )
     ),
     outros.length > 0 && h("p", { class: "quiz-meta" }, "Outro mandato: ", outros.map((o, i) => [i > 0 && ", ", h("a", { class: "link", href: o.href }, o.periodo)]), ". ", h("a", { class: "link", href: compararMandatos(cargo, d.id, legislatura(), outros[0].n) }, "Comparar os dois mandatos")),
     avisoLicencas(d),
     d.m.avisos.map((av) => h("p", { class: "notice-banner", role: "note" }, "Atenção: ", av)),
-    barraAbas,
-    painel
+    corpo
   );
 }
 
@@ -1872,7 +1615,7 @@ async function paginaAfinidade(params) {
   const nivelParam = params.get("nivel");
   let nivel = ["rapido", "medio", "completo"].includes(nivelParam) ? nivelParam : "medio";
 
-  const widget = criarQuizWidget({ nivelInicial: nivel, compacto: false });
+  const widget = criarQuizWidget({ nivelInicial: nivel });
   const seletor = h("div", { class: "tier-selector", role: "group", "aria-label": "Quantas votações responder" });
 
   const opcoes = [
@@ -3447,7 +3190,7 @@ let rotaAtual = 0; // descarta a página que termina de carregar depois de outra
 
 async function rotear() {
   const rota = ++rotaAtual;
-  const hashLimpo = telaAgora().slice(1);
+  const hashLimpo = telaAgora().slice(1).replace(/^destaque$/, "/rankings"); // link antigo: o ranking ficava no início
   const [caminho, query = ""] = hashLimpo.split("?");
   const partes = caminho.split("/").filter(Boolean);
   const params = new URLSearchParams(query);
@@ -3467,6 +3210,7 @@ async function rotear() {
     comparar: "comparar",
     afinidade: "afinidade",
     jogos: "jogos",
+    rankings: "politicos",
     metodologia: "metodologia",
   };
   const navAtiva = mapaNav[rotaRaiz] || (cargoPorRota(rotaRaiz) || cargoPorRotaAntiga(rotaRaiz) ? "politicos" : "home");
@@ -3497,6 +3241,7 @@ async function rotear() {
     else if (partes[0] === "comparar") view = await paginaComparar(params);
     else if (partes[0] === "afinidade") view = await paginaAfinidade(params);
     else if (partes[0] === "jogos") view = await paginaJogos(params);
+    else if (partes[0] === "rankings") view = await paginaRankings();
     else if (partes[0] === "metodologia") view = await paginaMetodologia();
     else view = await paginaHome();
 
@@ -3514,7 +3259,7 @@ async function rotear() {
     document.title =
       mapaNav[rotaRaiz] && partes[0] && h1 ? `${textoCorrido(h1)} | Quadro Político` : "Quadro Político: o que fazem os seus políticos";
 
-    // Se houver âncora de seção interna na home (ex: #destaque)
+    // Se houver âncora de seção interna na home (ex: #estados)
     if (!hashLimpo.startsWith("/")) {
       const alvo = document.getElementById(hashLimpo);
       if (alvo) {

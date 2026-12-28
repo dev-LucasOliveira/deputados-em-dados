@@ -203,11 +203,14 @@ def main(out=OUT, leg=LEG):
         sys.exit("quase ninguém com verba ou salário: a página mudou?")
     meta = json.loads((out / "meta.json").read_text())
     base = [saida[str(d["id"])]["mensal"] for d in deps if d["m"]["dias"] >= meta.get("dias_minimos", 365)]
+    gabinete, salario = round(statistics.median([v for v in base if v]), 2), salarios.most_common(1)[0][0]
+    # O início só precisa destes dois números: não vale baixar o arquivo inteiro no celular.
+    (out / "custo-comum.json").write_text(json.dumps({"salario": salario, "gabinete": gabinete}))
     arquivo.write_text(json.dumps({
         "gerado_em": HOJE.isoformat(),
         "ate": f"{ultimo_mes[5:]}/{ultimo_mes[:4]}",
-        "salario": salarios.most_common(1)[0][0],
-        "mediana_gabinete": round(statistics.median([v for v in base if v]), 2),
+        "salario": salario,
+        "mediana_gabinete": gabinete,
         "deputados": saida,
     }, ensure_ascii=False, separators=(",", ":")))
     print(f"custo.json: {len(medias)} de {len(deps)} deputados com média, até {ultimo_mes}")

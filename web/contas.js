@@ -6,6 +6,8 @@ import { criarTabela } from "./app.js";
 import { fmtBRL, fmtPct } from "./formato.js";
 import { jaComecou } from "./eleitos-dados.js";
 import { codigoDaCidade } from "./resultados-conta.js";
+import { bloco, detalhes, nota } from "./perfil.js";
+import { listaDeBarras, medidas, numeroGrande } from "./visual.js";
 
 const guardados = new Map();
 function ler(arquivo) {
@@ -86,14 +88,14 @@ function ressalvas(cargo, quem) {
   return [...new Set(t)];
 }
 
-const mandatoInteiro = (cargo) => h("p", { class: "quiz-meta" }, `São as contas ${cargo === "governador" ? "do governo" : "da prefeitura"} no mandato inteiro. Se a pessoa saiu antes do fim, os anos de quem ficou no lugar também entram.`);
-const comoLer = (cargo, contas) => h("details", { class: "notice-banner" }, h("summary", null, "Como ler estes números?"),
-  h("ul", null,
+const doMandatoInteiro = (cargo) => `São as contas ${cargo === "governador" ? "do governo" : "da prefeitura"} no mandato inteiro. Se a pessoa saiu antes do fim, os anos de quem ficou no lugar também entram.`;
+const COMO_LER = "Como ler estes números?";
+const explicacao = (cargo, contas) => h("ul", null,
     h("li", null, h("strong", null, "Gastar mais não é nota: "), "não diz se o serviço foi bom. Lugares com mais dinheiro ou com menos gente gastam mais por morador."),
     h("li", null, h("strong", null, "Por morador, por ano: "), `o gasto de cada ano dividido pela população, e a média dos anos do mandato. Os valores estão a preços de ${contas.ultimo}, corrigidos pela inflação (IPCA).`),
     h("li", null, h("strong", null, "O primeiro ano vem planejado: "), "o orçamento dele foi aprovado na gestão anterior."),
     h("li", null, h("strong", null, "Cada governo registra do seu jeito: "), `o mesmo gasto pode aparecer em áreas diferentes. Parte do dinheiro vem ${cargo === "governador" ? "do governo federal" : "do estado e do governo federal"}, e a lei manda aplicar um mínimo em saúde e educação. A pandemia pesou em 2020 e 2021.`),
-    cargo === "governador" && h("li", null, h("strong", null, "Salários e dívida: "), "comparados com a receita do estado em um ano. Pela lei, os salários do Executivo podem chegar a 49% da receita, e a dívida, a 200%. Ela já desconta o dinheiro em caixa: quando é negativa, o estado tem mais guardado do que deve. Pode saltar de um ano para outro quando o estado refaz a conta.")));
+    cargo === "governador" && h("li", null, h("strong", null, "Salários e dívida: "), "comparados com a receita do estado em um ano. Pela lei, os salários do Executivo podem chegar a 49% da receita, e a dívida, a 200%. Ela já desconta o dinheiro em caixa: quando é negativa, o estado tem mais guardado do que deve. Pode saltar de um ano para outro quando o estado refaz a conta."));
 const FONTE = "Fonte: Tesouro Nacional (Siconfi), com as contas que cada governo declara. População usada pelo Tesouro. Inflação: IBGE, pelo Banco Central.";
 
 const parte = (r, area) => (r.total && r.areas[area] != null ? `${fmtPct((100 * r.areas[area]) / r.total)} do gasto` : "sem dado");
@@ -118,23 +120,23 @@ export function compararContas(cargo, lados, rotulos, contas) {
     ] : []),
   ].filter(([, , , valores]) => valores.some((v) => v != null));
   const c = contas.find(Boolean);
-  return { titulo: `As contas ${cargo === "governador" ? "do governo" : "da prefeitura"} no mandato`, avisos, linhas, antes: [mandatoInteiro(cargo), comoLer(cargo, c)], fonte: h("p", { class: "quiz-meta" }, FONTE) };
+  return { titulo: `As contas ${cargo === "governador" ? "do governo" : "da prefeitura"} no mandato`, avisos, linhas, antes: [h("p", { class: "quiz-meta" }, doMandatoInteiro(cargo)), h("details", { class: "notice-banner" }, h("summary", null, COMO_LER), explicacao(cargo, c))], fonte: h("p", { class: "quiz-meta" }, FONTE) };
 }
 
 // ---------- Perfil ----------
-/** Uma coluna por mandato da pessoa no cargo; null quando não há contas de nenhum. */
+/** O mandato mais recente com contas à vista e, no detalhe, uma coluna por mandato; null quando não há contas de nenhum. */
 export function blocoContas(eleicoes, contas) {
   if (!contas) return null;
   const { cargo } = eleicoes[0];
   const quem = eleicoes.filter((e) => jaComecou(cargo, e.ano) && e.ano + 4 >= PRIMEIRO[cargo])
-    .map((e) => ({ rotulo: `Mandato de ${e.ano + 1} a ${e.ano + 5}`, eleicao: e.ano, uf: e.uf, r: resumir(lugarDe(e, contas), e.ano, contas) })).sort((a, b) => a.eleicao - b.eleicao);
+    .map((e) => ({ rotulo: `Mandato de ${e.ano + 1} a ${e.ano + 4}`, eleicao: e.ano, uf: e.uf, r: resumir(lugarDe(e, contas), e.ano, contas) })).sort((a, b) => a.eleicao - b.eleicao);
   if (!quem.length) return null;
   const com = quem.filter((q) => q.r.anos.length);
   const avisos = ressalvas(cargo, quem).map((t) => h("p", null, t));
-  const titulo = h("h2", null, `Quanto ${governoDe(cargo, eleicoes[0].uf)} gastou?`);
-  if (!com.length) return h("section", { class: "pergunta" }, titulo, avisos, h("p", { class: "pergunta-fonte" }, FONTE));
-  const nota = (valor, texto) => h("span", null, h("strong", null, valor), texto && " ", texto && h("span", { class: "celula-nota" }, `(${texto})`));
-  const celulas = (valor, fmt, extra) => com.map(({ r }) => (valor(r) == null ? "sem dado" : nota(fmt(valor(r)), extra?.(r))));
+  const titulo = `Quanto ${governoDe(cargo, eleicoes[0].uf)} gastou?`;
+  if (!com.length) return bloco("gastos", titulo, {}, avisos, h("p", { class: "pergunta-fonte" }, FONTE));
+  const comNota = (valor, texto) => h("span", null, h("strong", null, valor), texto && " ", texto && h("span", { class: "celula-nota" }, `(${texto})`));
+  const celulas = (valor, fmt, extra) => com.map(({ r }) => (valor(r) == null ? "sem dado" : comNota(fmt(valor(r)), extra?.(r))));
   const linhas = [
     ["Total", ...celulas((r) => r.total, reais)],
     ...DO_CARGO[cargo].filter((a) => com.some(({ r }) => r.areas[a] != null)).map((a) => [AREAS[a], ...celulas((r) => r.areas[a], reais, (r) => parte(r, a))]),
@@ -144,10 +146,24 @@ export function blocoContas(eleicoes, contas) {
     ["Dívida do estado", ...celulas((r) => r.divida?.valor, fmtPct, (r) => `fim de ${r.divida.ano}${r.dividaAntes != null ? `, era ${fmtPct(r.dividaAntes)} antes da posse` : ""}`)],
   ];
   const colunas = [{ rot: "Área" }, ...com.map(({ r }) => ({ rot: `Média de ${periodo(r.anos)}`.replace(/^Média de (\d{4})$/, "$1") }))];
-  return h("section", { class: "pergunta pergunta-larga" }, titulo,
-    h("p", { class: "pergunta-resposta" }, `${reais(com.at(-1).r.total)} por morador${com.at(-1).r.anos.length === 1 ? ` em ${com.at(-1).r.anos[0]}` : `, por ano, na média de ${periodo(com.at(-1).r.anos)}`}.`),
-    mandatoInteiro(cargo),
-    criarTabela({ legenda: `Gasto por morador, por ano, a preços de ${contas.ultimo}`, colunas, linhas }),
-    limites && criarTabela({ legenda: "Salários e dívida, em relação à receita do estado em um ano", colunas: [{ rot: "Medida" }, ...colunas.slice(1)], linhas: limites }),
-    avisos, comoLer(cargo, contas), h("p", { class: "pergunta-fonte" }, FONTE));
+  const { r } = com.at(-1);
+  const comum = comumDosEstados(cargo, com.at(-1).eleicao, contas)((x) => x.total);
+  const areas = DO_CARGO[cargo].filter((a) => r.areas[a] != null).sort((a, b) => r.areas[b] - r.areas[a]);
+  return bloco("gastos", titulo, {},
+    nota(r.anos.length === 1 ? `Contas de ${r.anos[0]}.` : `Média por ano, de ${periodo(r.anos)}.`),
+    numeroGrande(reais(r.total), "por morador"),
+    comum != null && h("p", null, `O comum entre os estados: ${reais(comum)}.`),
+    h("h3", null, "De cada R$ 100, para onde foram"),
+    listaDeBarras(areas.map((a) => [AREAS[a], (100 * r.areas[a]) / r.total, (100 * r.areas[a]) / r.total < 0.5 ? "menos de R$ 1" : `R$ ${Math.round((100 * r.areas[a]) / r.total)}`])),
+    nota("O resto vai para áreas menores, para a administração e para a dívida. Gastar mais não quer dizer serviço melhor."),
+    limites && (r.folha || r.divida) && h("h3", null, "Salários e dívida, perto do que o estado recebe em um ano"),
+    limites && (r.folha || r.divida) && medidas([
+      r.folha && ["Salários do Executivo", fmtPct(r.folha.valor), `fim de ${r.folha.ano}`, "A lei permite até 49%"],
+      r.divida && ["Dívida do estado", r.dividaAntes != null ? `de ${fmtPct(r.dividaAntes)} para ${fmtPct(r.divida.valor)}` : fmtPct(r.divida.valor), r.dividaAntes != null ? `antes da posse e fim de ${r.divida.ano}` : `fim de ${r.divida.ano}`, "A lei permite até 200%"],
+    ].filter(Boolean)),
+    avisos,
+    detalhes("Ver os valores por morador", h("p", null, doMandatoInteiro(cargo)),
+      criarTabela({ legenda: `Gasto por morador, por ano, a preços de ${contas.ultimo}`, colunas, linhas }),
+      limites && criarTabela({ legenda: "Salários e dívida, em relação à receita do estado em um ano", colunas: [{ rot: "Medida" }, ...colunas.slice(1)], linhas: limites })),
+    detalhes(COMO_LER, explicacao(cargo, contas)), h("p", { class: "pergunta-fonte" }, FONTE));
 }

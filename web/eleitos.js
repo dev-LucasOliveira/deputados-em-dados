@@ -12,12 +12,14 @@ import { blocosDoGoverno, lerGovernos } from "./governo.js";
 import { blocoGastoFederal, blocoResultados, lerResultados } from "./resultados.js";
 import { ir, telaAgora, trocarEndereco } from "./rotas.js";
 import { botaoComparar } from "./comparar.js";
-import { DE_UF, gradeDe, numerosDe, opcoesDeEstado, partidoDe, rolarAteMarcado, ufDe } from "./politicos.js";
+import { DE_UF, gradeDe, opcoesDeEstado, partidoDe, rolarAteMarcado, ufDe } from "./politicos.js";
 import { campoBusca, filtrar } from "./busca.js";
 import {
   barrasDeBens, blocoPergunta, fmtInt, fmtPct, imgDeputado, NOME_UF, nomeDeCidade, norm, origemDaCampanha, parteDosVotos, resultadoDaEleicao, SEM_DADO_OFICIAL,
 } from "./app.js";
 import { icone } from "./icones.js";
+import { bloco, corpoDoPerfil, detalhes } from "./perfil.js";
+import { numeroGrande } from "./visual.js";
 
 const FONTE = "Fonte: TSE. Os bens são informados pela própria pessoa, sem correção pela inflação; um aumento não indica irregularidade.";
 const AVISO = "O TSE informa quem venceu a eleição. Ele não diz se a pessoa assumiu ou se continua no cargo hoje.";
@@ -75,8 +77,7 @@ export async function blocoLigacoes(ligacoes) {
   if (!ligacoes?.length) return null;
   const { atual, anteriores } = await legislaturas();
   const itens = ligacoes.map((l) => linhaDeLigacao(l, atual, "", [atual, ...anteriores])).filter(Boolean).sort((a, b) => b.ordem - a.ordem);
-  return itens.length > 0 && h("section", { class: "pergunta" },
-    h("h2", null, "Onde mais aparece?"),
+  return itens.length > 0 && bloco("cargos", "Onde mais aparece?", {},
     h("ul", { class: "contatos" }, itens.map((x) => x.no)),
     h("p", { class: "pergunta-fonte" }, "É a mesma pessoa nos registros da Justiça Eleitoral e do Congresso. Só entram as eleições que o site tem."));
 }
@@ -88,7 +89,7 @@ export function blocoEleicoesSenador(lista, anoDaVaga) {
   const vaga = lista.find((t) => t.ano === anoDaVaga && /SENADOR|SUPLENTE/.test(t.cargo || ""));
   const outras = lista.filter((t) => t !== vaga);
   const bens = lista.filter((t) => t.bens != null).map((t) => [t.ano, t.bens]).sort((a, b) => a[0] - b[0]);
-  return h("section", { class: "pergunta pergunta-larga" },
+  return h("section", { class: "pergunta", id: "eleicao" },
     h("h2", null, "Como chegou lá?"),
     h("p", { class: "pergunta-resposta" }, vaga ? `${resultadoDaEleicao(vaga, anoDaVaga).replace(/\.$/, "")}, em ${anoDaVaga}.` : anoDaVaga < 1994 ? `A eleição desta vaga foi em ${anoDaVaga}, e o Tribunal Superior Eleitoral só publica os eleitos de 1994 em diante.` : `Não encontramos no TSE a candidatura de ${anoDaVaga}, que elegeu esta vaga.`),
     vaga?.votos > 0 && p(`${/SUPLENTE/.test(vaga.cargo) ? "A chapa recebeu" : "Recebeu"} ${fmtInt(vaga.votos)} votos.`),
@@ -130,7 +131,7 @@ function linhaDeEleicao(x, _, todas) {
       pct != null && p(pct === 100 ? "Todos os votos válidos foram para esta candidatura." : `${fmtPct(pct)} dos votos válidos${turno && `, ${turno}`}.`),
       votos == null && p("Não encontramos os votos na fonte oficial."),
       p(`Pelo partido ${partidoDe(x)}${x.vice ? `, com ${x.vice[0]} (${x.vice[1]}) de vice` : ""}.`),
-      x.receitas && p(origemDaCampanha(x.receitas, x.ano)),
+      x.receitas && detalhes("Dinheiro da campanha", p(origemDaCampanha(x.receitas, x.ano))),
       x.fonteVice && p("O TSE lista dois vices nesta chapa, porque houve troca. O nome de quem ficou vem da ", fora(x.fonteVice.href, x.fonteVice.fonte), "."),
       x.mesmaChapa && p("O TSE lista dois nomes nesta chapa, com os mesmos votos, porque houve troca de candidato. Ele não diz qual dos dois ficou. O outro nome é ", h("a", { class: "link", href: x.mesmaChapa.href }, x.mesmaChapa.nome), "."),
       CARGOS[x.cargo].executivo && !x.vice && p("Não encontramos com segurança quem foi o vice.")));
@@ -172,21 +173,22 @@ async function perfilDoEleito(pedida) {
   const grupo = cargo === "governador" ? `os governadores eleitos em ${ano}` : `os ${info.varios} eleitos ${x.uf === "DF" ? "no" : `no estado ${DE_UF[x.uf]}`} ${NOME_UF[x.uf]} em ${ano}`;
   const lista = `#/politicos?${new URLSearchParams({ cargo, ano, ...(info.porEstado ? { uf: x.uf } : {}) })}`;
 
-  const chegada = h("section", { class: "pergunta" },
-    h("h2", null, eleicoes.length > 1 ? "Que eleições venceu?" : "Como chegou lá?"),
+  const chegada = bloco("eleicao", eleicoes.length > 1 ? "Que eleições venceu?" : "Como chegou lá?", {},
     h("ol", { class: "eleicoes" }, eleicoes.map(linhaDeEleicao)),
     comum.votos != null && m.votos != null && p(`O comum entre ${grupo}: ${fmtInt(comum.votos)} votos. O número depende de quantos eleitores há em cada lugar.`),
     h("p", { class: "pergunta-fonte" }, `Fonte: TSE. ${AVISO}`));
   const comBens = eleicoes.filter((e) => e.m.bens != null).map((e) => [e.ano, e.m.bens]).sort((a, b) => b[0] - a[0]);
-  const ultimo = comBens.find(([a]) => a === ano) || comBens[0]; // o mesmo ano dos números do topo
-  const bens = blocoPergunta("O que declarou ter?",
-    !ultimo ? (ano < TSE_COMPLETO ? SEM_BENS : SEM_DADO_OFICIAL) : `${ultimo[1] ? `${nBens(ultimo[1])} em bens` : "Não declarou nenhum bem"}, em ${ultimo[0]}.`,
+  const ultimo = comBens.find(([a]) => a === ano) || comBens[0];
+  const bens = bloco("bens", "O que declarou ter?", {},
+    ultimo?.[1] ? numeroGrande(nBens(ultimo[1]), `em ${ultimo[0]}`)
+      : h("p", { class: "pergunta-resposta" }, ultimo ? `Não declarou nenhum bem, em ${ultimo[0]}.` : ano < TSE_COMPLETO ? SEM_BENS : SEM_DADO_OFICIAL),
     comBens.length > 1 && barrasDeBens(comBens),
     ultimo && eleicoes.some((e) => e.ano < TSE_COMPLETO) && p(SEM_BENS),
     comBens.some(([, v]) => v > 1e9 || (v > 0 && v < 100)) && p("Valor como consta no TSE. Pode haver erro de digitação no registro."),
     comum.bens != null && m.bens != null && p(`O comum entre ${grupo}: ${nBens(comum.bens)}.`),
     ultimo && h("p", { class: "pergunta-fonte" }, FONTE));
-  const faz = h("section", { class: "pergunta" }, h("h2", null, "O que faz quem ocupa este cargo?"), p(info.explica));
+  const faz = bloco("cargo", "O que faz quem ocupa este cargo?", {}, p(info.explica));
+  const outrosEleitos = vencedores.length > 1 && blocoVencedores(vencedores, eleicoes, x);
 
   return h("div", { class: "container section-pad perfil" },
     h("div", { class: `profile-hero${pais ? " hero-presidente" : ""}` },
@@ -201,17 +203,22 @@ async function perfilDoEleito(pedida) {
             x.mesmaChapa && ` Em ${x.ano}, o TSE lista dois nomes na chapa eleita e não diz qual ficou.`,
             futura && ` O mandato da eleição de ${futura.ano} começa em ${futura.ano + 1}.`),
           pais && x.vice && h("p", { class: "presidente-vice" }, "Vice: ", h("strong", null, x.vice[0]), ` (${x.vice[1]})`),
-          pais && h("p", { class: "presidente-faz" }, info.explica),
           h("p", { class: "foto-credito" }, credito))),
-      numerosDe(x, "numeros-topo", { sufixo: ` em ${ano}`, comum }),
       pais && governos[ano] && h("div", { class: "perfil-acoes" },
         h("a", { class: "btn-dark btn-sm", href: `#/comparar?cargo=${cargo}&a=${x.id}.${ano}` }, "Comparar com outro presidente")),
       !pais && h("div", { class: "perfil-acoes" },
         h("a", { class: "btn-dark btn-sm", href: `#/comparar?cargo=${cargo}&a=${x.id}.${ano}` }, "Comparar com outro"),
         h("a", { class: "btn-outline btn-sm", href: lista }, `Ver todos os ${info.varios}`))),
-    h("div", { class: "perguntas soltas" }, pais && blocosDoGoverno(eleicoes, governos), blocoCasa(casas), blocoResultados(eleicoes, resultados, contas), pais && blocoGastoFederal(eleicoes, resultados), blocoContas(eleicoes, contas), chegada, bens, ligacoes, !pais && faz),
-    vencedores.length > 1 && h("section", { class: "vencedores", "aria-labelledby": "vencedores" },
-      h("h2", { class: "titulo-md", id: "vencedores" }, pais ? "Quem venceu cada eleição para presidente" : `Quem venceu cada eleição para ${info.um}${x.municipio ? `, ${lugarDe(x)}` : ` ${DE_UF[x.uf]} ${NOME_UF[x.uf]}`}`),
+    corpoDoPerfil({ telas: {},
+      atalhos: [["governo", "Governo"], ["economia", "Economia"], ["leis", "Leis"], ["mudancas", "O que mudou"], ["gastos", "Gastos"], ["eleicao", "Eleição"], ["bens", "Bens"], ["vencedores", "Quem já venceu"]],
+      resumo: () => h("div", null, h("div", { class: "perguntas" }, pais && blocosDoGoverno(eleicoes, governos), blocoCasa(casas), blocoResultados(eleicoes, resultados, contas), pais && blocoGastoFederal(eleicoes, resultados), blocoContas(eleicoes, contas), chegada, bens, ligacoes, faz), outrosEleitos) }));
+}
+
+function blocoVencedores(vencedores, eleicoes, x) {
+  const { cargo } = x;
+  const pais = cargo === "presidente";
+  return h("section", { class: "vencedores", id: "vencedores", "aria-labelledby": "vencedores-titulo" },
+      h("h2", { class: "titulo-md", id: "vencedores-titulo" }, pais ? "Quem venceu cada eleição para presidente" : `Quem venceu cada eleição para ${CARGOS[cargo].um}${x.municipio ? `, ${lugarDe(x)}` : ` ${DE_UF[x.uf]} ${NOME_UF[x.uf]}`}`),
       h("ol", { class: "vencedores-lista" }, vencedores.map((v) => {
         const mesma = eleicoes.some((e) => e.ano === v.ano && e.id === v.id);
         return h("li", null, h("a", { href: v.href, "aria-current": mesma ? "true" : null },
@@ -220,7 +227,7 @@ async function perfilDoEleito(pedida) {
           v.vice && h("small", null, `Vice: ${v.vice[0]} (${v.vice[1]})`),
           v.mesmaChapa && h("small", null, "Um de dois nomes da chapa")));
       })),
-      h("p", { class: "pergunta-fonte" }, "Fonte: TSE. As eleições de 1994 em diante são as que têm o resultado de cada candidato publicado.")));
+      h("p", { class: "pergunta-fonte" }, "Fonte: TSE. As eleições de 1994 em diante são as que têm o resultado de cada candidato publicado."));
 }
 
 // ---------- Lista ----------

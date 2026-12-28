@@ -74,6 +74,15 @@ def condicao(historico, leg):
     return {k: v for k, v in (("entrou", entrou), ("saida", fora)) if v}
 
 
+def mudou_no_recesso(situacao, fim, ultima):
+    """{no_cargo} de quem entrou, voltou ou saiu depois da última votação; vazio para os demais.
+
+    O site sabe quem está no cargo por `m.fim`, que para na última votação e não vê essas mudanças.
+    """
+    no_cargo = "saida" not in situacao
+    return {"no_cargo": no_cargo} if no_cargo != (fim == ultima) else {}
+
+
 class Janela:
     """Os dias que contam para um deputado.
 

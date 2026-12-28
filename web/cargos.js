@@ -221,7 +221,7 @@ export const CARGOS = {
       const lista = await getJSON("data/deputados.json", n);
       const ultimoDia = lista.reduce((max, d) => (d.m.fim > max ? d.m.fim : max), "");
       const falta = lista.every((d) => d.m.alinhamento_governo == null);
-      return lista.map((d) => ({ ...d, m: { ...d.m, semGoverno: falta }, cargo: "deputado", noCargo: !ultimoDia || d.m.fim === ultimoDia, dias: d.m.dias, semDatas: !d.m.inicio }));
+      return lista.map((d) => ({ ...d, m: { ...d.m, semGoverno: falta }, cargo: "deputado", noCargo: d.no_cargo ?? (!ultimoDia || d.m.fim === ultimoDia), dias: d.m.dias, semDatas: !d.m.inicio }));
     },
     lerPerfil: (id, n) => getJSON(`data/deputados/${id}.json`, n),
     lerComum: (n) => getJSON("data/medianas.json", n),

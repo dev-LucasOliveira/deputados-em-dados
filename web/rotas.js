@@ -37,13 +37,15 @@ export const trocarEndereco = (hash) => history.replaceState(null, "", real(hash
 /** Um parâmetro da tela aberta. */
 export const noEndereco = (nome) => new URLSearchParams(telaAgora().split("?")[1]).get(nome) || "";
 
-/** Muda um parâmetro da tela aberta, sem abrir nada; vazio tira. */
-export function marcarNoEndereco(nome, valor) {
+/** Muda um parâmetro da tela aberta, sem abrir nada; vazio tira. `novaEntrada`: o "voltar" do navegador desfaz. */
+export function marcarNoEndereco(nome, valor, { novaEntrada = false } = {}) {
   const [caminho, busca] = telaAgora().split("?");
   const p = new URLSearchParams(busca);
   if (valor) p.set(nome, valor);
   else p.delete(nome);
-  trocarEndereco(`${caminho}${p.size ? `?${p}` : ""}`);
+  const hash = `${caminho}${p.size ? `?${p}` : ""}`;
+  if (novaEntrada) history.pushState(null, "", real(hash));
+  else trocarEndereco(hash);
 }
 
 // Endereço antigo, com "#": vira o de verdade sem recarregar.

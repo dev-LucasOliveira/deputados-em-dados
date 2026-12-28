@@ -1,19 +1,19 @@
 // Senado: leitura dos dados e perfil (#/senador/{id}); a lista fica em politicos.js. Dados de collector/senado.py.
 // app.js e este arquivo se importam: nada daqui pode usar app.js antes de uma página abrir.
-import { marcarNoEndereco, noEndereco } from "./rotas.js";
 import { h } from "./pautas.js";
 import { CARGOS } from "./cargos.js";
 import { compararMandatos, enderecoDe, legislaturas, mandatoAcabou, outrosMandatos, periodoDe } from "./legislatura.js";
 import { blocoEleicoesSenador, blocoLigacoes, creditoDoSenador } from "./eleitos.js";
 import { lerLigacoes } from "./eleitos-dados.js";
-import { avisoSituacao, numerosDe, partidoDe, voltarAoEstado } from "./politicos.js";
+import { barraComum, caminhos, numeroGrande, reais } from "./visual.js";
+import { bloco, corpoDoPerfil, detalhes, nota } from "./perfil.js";
+import { avisoSituacao, partidoDe, voltarAoEstado } from "./politicos.js";
 import { tituloSimples } from "./pautas-regras.js";
 import {
-  barras, blocoContato, blocoEmendas, blocoPergunta, criarTabela, dadoNaoPublicado, de100, faixa, fmtBRL, fmtData, fmtInt, fmtPct0, getJSON, imgDeputado,
-  ladoDoGoverno, marcarAba, norm, regua, SEM_DADO_OFICIAL, teclasDeAbas,
+  barras, blocoContato, blocoEmendas, blocoGoverno, blocoPergunta, criarTabela, dadoNaoPublicado, faixa, fmtBRL, fmtData, fmtInt, fmtPct0, getJSON, imgDeputado,
+  norm, SEM_DADO_OFICIAL,
 } from "./app.js";
 
-const abaAberta = new Map(); // id -> aba, para o "voltar" cair no mesmo lugar
 const comFoto = (s) => ({ ...s, urlFoto: `data/senado/fotos/${s.id}.webp`, urlFotoReserva: `https://legis.senado.leg.br/senadores/fotos-oficiais/${s.id}` });
 
 /** Lista de senadores do mandato em tela (ou do `n`), ou vazia quando ele não tem dados do Senado. */
@@ -57,59 +57,74 @@ function blocoSuplentes(s, comPerfil, encerrado) {
 
 const fonte = () => h("p", { class: "pergunta-fonte" }, "Fonte: Senado Federal, dados abertos.");
 
-function perguntas(s, meta, verGastos, encerrado, comPerfil, { eleicoes, ligacoes, emendas }) {
+function perguntas(s, votacoes, todos, meta, abrir, encerrado, comPerfil, { eleicoes, ligacoes, emendas }) {
   const { m } = s;
   const { comum } = meta;
   const p = (...t) => h("p", null, ...t);
   const item = (rot, n) => n > 0 && h("li", null, h("strong", null, `${rot}: `), vezes(n));
 
-  const perto = faixa(m.votou_pct, comum.votou_pct, 5);
   const v = s.votacoes;
   const semFaltas = meta.cobertura?.ausencias === "nao_publicado";
-  const aparece = blocoPergunta("Aparece para votar?",
-    semFaltas ? `Votou em ${fmtInt(v.votou)} das votações publicadas.` : m.votou_pct == null ? "Ficou pouco tempo no cargo para medir." : `Votou em ${de100(m.votou_pct)} votações.`,
-    m.votou_pct != null && regua(m.votou_pct, comum.votou_pct, ["nenhuma", "todas"]),
-    perto && p(`${perto}, que é ${Math.round(comum.votou_pct)}.`),
+  const aparece = bloco("presenca", "Aparece para votar?", {},
+    m.votou_pct != null && !semFaltas
+      ? [barraComum("Votações em que votou", m.votou_pct, comum.votou_pct), nota(`O risco preto é o comum entre os senadores: ${Math.round(comum.votou_pct)}.`)]
+      : nota(semFaltas ? `Votou em ${fmtInt(v.votou)} das votações publicadas.` : "Ficou pouco tempo no cargo para medir."),
     semFaltas && p("O Senado quase não registrou quem faltou às votações deste período. Por isso não calculamos a porcentagem."),
-    h("ul", null, item("Votou", v.votou), item("Estava presente e não votou", v.presente), item("Em atividade do Senado fora do Plenário", v.atividade),
-      item("Faltou", v.faltou), item("De licença (fora da conta)", v.licenca), item("Presidia a sessão (fora da conta)", v.presidiu)),
-    p(`Inclui as votações secretas, que são ${fmtInt(meta.votacoes - meta.abertas)} de ${fmtInt(meta.votacoes)} no período.`), fonte());
+    detalhes("Faltas, licenças e votações secretas",
+      h("ul", null, item("Votou", v.votou), item("Estava presente e não votou", v.presente), item("Em atividade do Senado fora do Plenário", v.atividade),
+        item("Faltou", v.faltou), item("De licença (fora da conta)", v.licenca), item("Presidia a sessão (fora da conta)", v.presidiu)),
+      p(`Inclui as votações secretas, que são ${fmtInt(meta.votacoes - meta.abertas)} de ${fmtInt(meta.votacoes)} no período.`), fonte()));
 
-  const lado = blocoPergunta("De que lado vota?",
-    m.governo_pct == null ? (comum.governo_pct == null ? "Não encontramos o que o governo pediu em cada votação." : "Há poucos votos para dizer.") : ladoDoGoverno(m.governo_pct),
-    m.governo_pct != null && regua(m.governo_pct, comum.governo_pct, ["contra", "com o governo"]),
-    m.governo_pct != null && p(`Votou como o líder do governo pediu em ${de100(m.governo_pct)} vezes. O comum é ${Math.round(comum.governo_pct)}.`),
-    comum.governo_pct != null && p("Só entram as votações abertas em que o governo pediu Sim ou Não."), fonte());
+  const lado = blocoGoverno(m.governo_pct, comum.governo_pct, todos.map((x) => x.m.governo_pct).filter((x) => x != null),
+    comum.governo_pct == null ? "Não encontramos o que o governo pediu em cada votação." : "Há poucos votos para dizer.", "senadores",
+    detalhes("Como fazemos a conta",
+      comum.governo_pct != null && p("Comparamos cada voto com o que o líder do governo pediu. Só entram as votações abertas em que ele pediu Sim ou Não."), fonte()));
+
+  // Uma linha por proposta: a mesma pode ter ido a voto mais de uma vez.
+  const vistas = new Set();
+  const ultimos = votosPublicos(s, votacoes).filter(({ v: x }) => !vistas.has(x.id) && vistas.add(x.id)).slice(0, 4);
+  const votou = ultimos.length > 0 && bloco("votos", "Como votou nas últimas propostas?", { largo: true },
+    h("div", { class: "pt-votos" }, h("div", { class: "pt-linhas" }, ultimos.map((x) => linhaVoto(x, true))),
+      h("button", { type: "button", class: "btn-outline btn-sm pt-mais", onclick: () => abrir("votos") }, "Ver todos os votos")));
 
   const leis = s.projetos.filter((x) => x.lei).sort((a, b) => b.principal - a.principal).slice(0, 3);
   const relatou = m.relatorias == null
     ? p("Não encontramos, nos dados do Senado, quem relatou as propostas deste período.")
     : p(`Recebeu para relatar ${fmtInt(m.relatorias)} ${m.relatorias === 1 ? "proposta" : "propostas"} em comissões e no Plenário (o comum: ${fmtInt(comum.relatorias)}). O relator analisa a proposta de outra pessoa e escreve o texto que vai a voto.`);
-  const trabalho = meta.cobertura?.projetos === "nao_publicado" ? blocoPergunta("Pelo que trabalha?", SEM_DADO_OFICIAL, p("Neste período, os projetos de cada senador não aparecem na base do Senado."),
-    relatou, fonte()) : blocoPergunta("Pelo que trabalha?",
-    `${fmtInt(m.projetos)} ${m.projetos === 1 ? "projeto" : "projetos"} de lei.`,
-    p(`É o que assinou, sozinho ou com colegas (o comum: ${fmtInt(comum.projetos)}). Também assinou ${fmtInt(m.pecs)} ${m.pecs === 1 ? "proposta" : "propostas"} de mudança na Constituição (o comum: ${fmtInt(comum.pecs)}), que precisam da assinatura de 27 senadores para começar.`),
-    p(m.leis ? `${fmtInt(m.leis)} ${m.leis === 1 ? "virou" : "viraram"} lei, ${m.leis_principal ? `${fmtInt(m.leis_principal)} como primeiro autor` : "nenhuma como primeiro autor"}.` : `Nenhuma das propostas virou lei${encerrado ? "" : " até agora"}.`),
-    leis.length > 0 && h("ul", null, leis.map((x) => h("li", null, linkMateria(x), `: ${tituloSimples(x.ementa, 110).titulo}`))),
-    relatou, fonte());
+  const semProjetos = meta.cobertura?.projetos === "nao_publicado";
+  const trabalho = semProjetos
+    ? bloco("projetos", "O que propôs?", {}, nota(SEM_DADO_OFICIAL), p("Neste período, os projetos de cada senador não aparecem na base do Senado."), relatou, fonte())
+    : bloco("projetos", "O que propôs?", {},
+      numeroGrande(fmtInt(m.projetos), m.projetos === 1 ? "projeto de lei" : "projetos de lei"),
+      nota(`É o que assinou, sozinho ou com colegas. O comum é ${fmtInt(comum.projetos)}.`),
+      p(m.leis ? `${fmtInt(m.leis)} ${m.leis === 1 ? "proposta virou" : "propostas viraram"} lei, ${m.leis_principal ? `${fmtInt(m.leis_principal)} como primeiro autor` : "nenhuma como primeiro autor"}.` : `Nenhuma das propostas virou lei${encerrado ? "" : " até agora"}.`),
+      leis.length > 0 && h("ul", null, leis.map((x) => h("li", null, linkMateria(x), `: ${tituloSimples(x.ementa, 110).titulo}`))),
+      detalhes("Mudanças na Constituição e propostas que analisou",
+        p(`Também assinou ${fmtInt(m.pecs)} ${m.pecs === 1 ? "proposta" : "propostas"} de mudança na Constituição (o comum: ${fmtInt(comum.pecs)}), que precisam da assinatura de 27 senadores para começar.`),
+        relatou, fonte()));
 
   const total = s.gastos.reduce((soma, [, x]) => soma + x, 0);
   const cobGastos = meta.cobertura?.gastos || (meta.cota_ate ? "completo" : "nao_publicado");
   const uso = comum.cota_mensal != null ? faixa(m.cota_mensal, comum.cota_mensal, comum.cota_mensal * 0.15) : null;
   const gasto = cobGastos === "nao_publicado"
-    ? blocoPergunta("Quanto gasta?", SEM_DADO_OFICIAL, p("O Senado só publica os gastos da cota a partir de 2008."))
-    : blocoPergunta("Quanto gasta?",
-      cobGastos === "parcial"
-        ? (total > 0 ? `${fmtBRL(total)} de cota nos anos publicados.` : SEM_DADO_OFICIAL)
-        : !total ? "Não usou a cota no período." : m.cota_mensal == null ? "Ficou pouco tempo no cargo para calcular a média." : `${fmtBRL(m.cota_mensal)} por mês de cota.`,
-      uso && total > 0 && p(`${uso}, que é ${fmtBRL(comum.cota_mensal)}.`),
+    ? bloco("custo", "Quanto gasta?", {}, nota(SEM_DADO_OFICIAL), p("O Senado só publica os gastos da cota a partir de 2008."))
+    : bloco("custo", "Quanto gasta?", {},
+      cobGastos !== "parcial" && total && m.cota_mensal != null
+        ? [numeroGrande(reais(m.cota_mensal), "por mês"), uso && nota(`${uso}, que é ${reais(comum.cota_mensal)}.`)]
+        : nota(cobGastos === "parcial" ? (total > 0 ? `${fmtBRL(total)} de cota nos anos publicados.` : SEM_DADO_OFICIAL) : !total ? "Não usou a cota no período." : "Ficou pouco tempo no cargo para calcular a média."),
       cobGastos === "parcial"
         ? p("O Senado só publica os gastos da cota a partir de 2008. Sem todos os anos do mandato, não calculamos a média mensal.")
-        : p("A cota paga despesas do mandato, como passagens, escritório e divulgação. O limite muda de um estado para outro. Salário e equipe não entram nessa conta."),
-      total > 0 && h("button", { type: "button", class: "btn-outline btn-sm", onclick: verGastos }, "Ver em que gastou"), fonte());
+        : p("É a cota, que paga despesas do mandato, como passagens, escritório e divulgação. O limite muda de um estado para outro. Salário e equipe não entram nessa conta."),
+      fonte());
 
+  const pesquisar = bloco("pesquisar", "Para pesquisar a fundo", { largo: true }, caminhos([
+    [() => abrir("votos"), "Como votou", "Todas as votações abertas, com busca"],
+    !semProjetos && [() => abrir("propostas"), "Todas as propostas", "O que assinou e o que analisou"],
+    total > 0 && [() => abrir("gastos"), "Em que gastou", "Gastos da cota por tipo e por ano"],
+    [s.pagina, "Conferir na página do Senado", "De onde vêm os dados"],
+  ]));
   const contato = !encerrado && s.no_cargo && blocoContato({ telefone: s.telefone, email: s.email, fonte: "Fonte: Senado Federal." });
-  return h("div", { class: "perguntas" }, aparece, lado, trabalho, gasto, emendas && blocoEmendas(emendas.senadores[s.id], emendas, s, "senador"), eleicoes, ligacoes, blocoSuplentes(s, comPerfil, encerrado), contato);
+  return h("div", { class: "perguntas" }, aparece, lado, votou, trabalho, gasto, blocoEmendas(emendas?.senadores[s.id], emendas, s, "senador"), eleicoes, ligacoes, blocoSuplentes(s, comPerfil, encerrado), contato, pesquisar);
 }
 
 /** Lista com busca, contagem e "Mostrar mais". `linha` devolve um elemento por item. */
@@ -157,7 +172,7 @@ function filtroDeOpcoes(opcoes, passa) {
 
 const linhaDe = (url, ...filhos) => h(url ? "a" : "div", { class: "pt-linha", href: url, target: url ? "_blank" : null, rel: url ? "noopener" : null, tabindex: url ? null : "-1" }, ...filhos);
 
-function linhaVoto({ v, voto }) {
+function linhaVoto({ v, voto }, simples = false) {
   const [sim, nao] = v.placar;
   const partes = [
     v.id.replace(" ", "\u00a0"),
@@ -168,13 +183,14 @@ function linhaVoto({ v, voto }) {
     h("span", { class: `pauta-voto-pill ${classeVoto(voto)}` }, VOTO[voto]),
     h("span", { class: "pt-linha-titulo" }, tituloSimples(v.ementa, 160).titulo || v.id),
     h("span", { class: "pt-linha-data" }, fmtData(v.data)),
-    h("span", { class: "pt-linha-meta" }, `${partes.join(". ")}. O que foi votado: ${v.o_que.replace(/^Votação nominal (d[aeo]s? )?/i, "").replace(/\.$/, "")}.`));
+    h("span", { class: "pt-linha-meta" }, simples ? `${v.aprovada == null ? "Sem resultado publicado" : v.aprovada ? "Passou" : "Não passou"}.` : `${partes.join(". ")}. O que foi votado: ${v.o_que.replace(/^Votação nominal (d[aeo]s? )?/i, "").replace(/\.$/, "")}.`));
 }
 
+const votosPublicos = (s, votacoes) => votacoes.map((v, i) => ({ v, voto: s.votos[i] })).filter((x) => x.voto !== "." && x.voto !== "L");
+
 function abaVotos(s, votacoes) {
-  const itens = votacoes.map((v, i) => ({ v, voto: s.votos[i] })).filter((x) => x.voto !== "." && x.voto !== "L");
   return listaComBusca({
-    itens, linha: linhaVoto, texto: ({ v }) => `${v.id} ${v.ementa} ${v.o_que}`, nomes: ["votação", "votações"], dica: "Buscar por assunto ou número",
+    itens: votosPublicos(s, votacoes), linha: linhaVoto, texto: ({ v }) => `${v.id} ${v.ementa} ${v.o_que}`, nomes: ["votação", "votações"], dica: "Buscar por assunto ou número",
     nota: "Só as votações abertas do Plenário do Senado, em que o voto de cada um é público. Cada linha abre a página do Senado.",
     filtro: filtroDeOpcoes([["", "Todos"], ["sim", "Sim"], ["nao", "Não"], ["outro", "Outros"]], (x, f) => !f || classeVoto(x.voto) === f),
   });
@@ -234,31 +250,16 @@ export async function paginaSenador(id) {
   const encerrado = arquivada || mandatoAcabou(atual);
   const comPerfil = new Set(lista.map((x) => x.id));
 
-  const painel = h("div", { role: "tabpanel", id: "painel-perfil" });
-  const barra = h("div", { class: "tabs-bar", role: "tablist", "aria-label": "Informações do senador" });
-  const guardadas = {};
-  const secoes = {
-    resumo: () => perguntas(s, meta, () => ativar("gastos"), encerrado, comPerfil, { eleicoes, ligacoes, emendas }),
-    votos: () => abaVotos(s, votacoes),
-    propostas: () => abaPropostas(s),
-    gastos: () => abaGastos(s, meta),
-  };
-  function ativar(k) {
-    abaAberta.set(id, k);
-    const aba = barra.querySelector(`[data-k="${k}"]`);
-    marcarAba(barra, aba);
-    requestAnimationFrame(() => (barra.scrollLeft = aba.offsetLeft - barra.offsetLeft - (barra.clientWidth - aba.offsetWidth) / 2));
-    painel.setAttribute("aria-labelledby", `aba-${k}`);
-    painel.replaceChildren((guardadas[k] ||= secoes[k]())); // trocar de aba não perde os filtros
-  }
-  for (const [k, nome] of [["resumo", "Visão geral"], ["votos", "Como votou"], ["propostas", "Propostas"], ["gastos", "Gastos"]]) {
-    barra.append(h("button", { type: "button", role: "tab", id: `aba-${k}`, "aria-controls": "painel-perfil", class: "tab-btn", "data-k": k, onclick: () => { ativar(k); marcarNoEndereco("aba", k === "resumo" ? "" : k); } }, nome));
-  }
-  teclasDeAbas(barra);
-  const pedida = noEndereco("aba") === "emendas" ? "resumo" : noEndereco("aba"); // as emendas ficam na visão geral
-  ativar(secoes[pedida] ? pedida : abaAberta.get(id) || "resumo");
+  const corpo = corpoDoPerfil({
+    atalhos: [["presenca", "Presença"], ["governo", "Governo"], ["votos", "Votos"], ["projetos", "Projetos"], ["custo", "Custo"], ["emendas", "Dinheiro enviado"], ["eleicao", "Eleição"], ["contato", "Contato"]],
+    resumo: (abrir) => perguntas(s, votacoes, lista, meta, abrir, encerrado, comPerfil, { eleicoes, ligacoes, emendas }),
+    telas: {
+      votos: ["Como votou", () => abaVotos(s, votacoes)],
+      propostas: ["Todas as propostas", () => abaPropostas(s)],
+      gastos: ["Em que gastou", () => abaGastos(s, meta)],
+    },
+  });
 
-  const noCargo = s.no_cargo && !encerrado;
   const anos = s.mandato.map((d) => d.slice(0, 4)).join(" a ");
   return h("div", { class: "container section-pad perfil" },
     h("div", { class: "profile-hero" },
@@ -271,14 +272,11 @@ export async function paginaSenador(id) {
           h("p", { class: "quiz-meta", style: "margin:0.35rem 0 0;" },
             s.suplente ? `Vaga de ${s.suplente_de}, mandato de ${anos}.` : `Mandato de ${anos}.`),
           credito && h("p", { class: "foto-credito" }, credito))),
-      numerosDe({ ...s, m: { ...s.m, votou: s.votacoes.votou }, cargo: "senador" }, "numeros-topo", { comum: meta.comum }),
       avisoSituacao({ ...s, cargo: "senador", noCargo: s.no_cargo }, { encerrado, comPerfil }),
       h("div", { class: "perfil-acoes" },
-        h("a", { class: "btn-dark btn-sm", href: `#/comparar?cargo=senador&a=${id}` }, "Comparar com outro"),
-        noCargo && s.email && h("a", { class: "btn-outline btn-sm", href: `mailto:${s.email}` }, "Escrever para o gabinete"),
-        h("a", { class: "btn-outline btn-sm", href: s.pagina, target: "_blank", rel: "noopener" }, "Página no Senado"))),
+        h("a", { class: "btn-dark btn-sm", href: `#/comparar?cargo=senador&a=${id}` }, "Comparar com outro"))),
     outros.length > 0 && h("p", { class: "quiz-meta" }, "Outro mandato: ", outros.map((o, i) => [i > 0 && ", ", h("a", { class: "link", href: o.href }, o.periodo)]), ". ",
       h("a", { class: "link", href: compararMandatos("senador", id, nesta, outros[0].n) }, "Comparar os dois mandatos")),
     h("p", { class: "notice-banner", role: "note" }, `Os números contam desde fevereiro de ${2023 + 4 * (meta.legislatura - 57)}${s.dias ? `, ${fmtInt(s.dias)} dias no cargo` : ". O Senado não publica as datas de entrada e saída desta pessoa"}.`),
-    barra, painel);
+    corpo);
 }

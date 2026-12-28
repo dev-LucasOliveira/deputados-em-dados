@@ -1,7 +1,8 @@
 // As marcas de voto: Sim é círculo cheio, Não é quadrado, sem voto ou abstenção é só contorno.
-// Uma marca por deputado no painel do início; uma marca por votação no mapa do perfil.
+// Uma marca por deputado na meia-lua do início; uma marca por votação no mapa do perfil.
 import { diaLegivel, h, lerDep, seletorDeputado } from "./pautas.js";
 import { tituloSimples } from "./pautas-regras.js";
+import { meiaLua } from "./visual.js";
 
 const TIPO = { S: "sim", N: "nao" };
 const FEZ = {
@@ -10,48 +11,62 @@ const FEZ = {
 };
 const num = (n) => n.toLocaleString("pt-BR");
 
-/** Painel da votação escolhida por collector/painel.py. `deps`: Map de id para deputado. */
+// Termos que aparecem nas propostas e pouca gente conhece: a explicação entra sozinha quando o texto usa um deles.
+const TERMOS = [
+  [/emendas? parlamentar/i, "Emenda parlamentar", "é a parte do dinheiro público que cada deputado e senador escolhe para onde vai."],
+  [/medida provis[óo]ria/i, "Medida provisória", "é uma regra criada pelo presidente que vale na hora, mas cai se o Congresso não aprovar."],
+  [/altera a constitui[çc][ãa]o|emenda constitucional|emenda à constitui|^PEC /i, "Emenda à Constituição", "muda a lei mais importante do país e precisa do voto de 308 dos 513 deputados."],
+  [/or[çc]ament[áa]ri/i, "Orçamento", "é a lei que diz quanto o governo pode gastar no ano e com o quê."],
+  [/cr[ée]dito (extraordin|suplementar|especial)/i, "Crédito extra", "é dinheiro que não estava previsto no orçamento do ano."],
+  [/hediondo/i, "Crime hediondo", "é o que a lei trata como muito grave: não tem fiança e a pena é mais dura."],
+  [/licita[çc]/i, "Licitação", "é a disputa entre empresas para vender ou prestar serviço ao governo."],
+  [/tribut[áa]ri|tributos?\b/i, "Tributo", "é o nome geral dos impostos e das taxas."],
+  [/inelegib|inelegíve/i, "Inelegível", "é quem fica proibido de se candidatar."],
+];
+const dicaDe = (texto) => TERMOS.find(([regra]) => regra.test(texto));
+
+/** Votação escolhida por collector/painel.py, em meia-lua. `deps`: Map de id para deputado. */
 export function painelVotacao(p, deps) {
-  const grupos = { sim: [], nao: [], resto: [] };
+  const conta = (v) => p.votos.filter(([, x]) => x === v).length;
+  const [sim, nao] = [conta("S"), conta("N")];
+  const resto = p.votos.length - sim - nao;
   const votoDe = new Map(p.votos);
-  const marcaDe = new Map();
   const nomeDe = (id) => deps.get(id)?.nome || "";
-  for (const [id, v] of [...p.votos].sort((a, b) => nomeDe(a[0]).localeCompare(nomeDe(b[0]), "pt-BR"))) {
+  const votos = [...p.votos].sort((a, b) => nomeDe(a[0]).localeCompare(nomeDe(b[0]), "pt-BR")).map(([id, v]) => {
     const d = deps.get(id);
-    const marca = h("span", { class: "marca", title: d ? `${d.nome} (${d.siglaPartido}/${d.siglaUf}) ${FEZ[v]}` : null });
-    marcaDe.set(id, marca);
-    grupos[TIPO[v] || "resto"].push(marca);
-  }
-  const grupo = (tipo, rotulo) =>
-    h("div", { class: `painel-grupo ${tipo}` },
-      h("p", null, h("strong", null, num(grupos[tipo].length)), ` ${rotulo}`),
-      h("div", { class: "marcas", "aria-hidden": "true" }, grupos[tipo]));
+    return [id, v, d && `${d.nome} (${d.siglaPartido}/${d.siglaUf}) ${FEZ[v]}`];
+  });
+  const { el, marcas } = meiaLua(votos, `${num(sim)} votaram Sim, ${num(nao)} votaram Não, ${num(resto)} sem voto ou abstenção.`);
 
   const resposta = h("p", { class: "painel-resposta", "aria-live": "polite" });
   const destacar = () => {
-    for (const m of marcaDe.values()) m.classList.remove("on");
+    for (const m of marcas.values()) m.classList.remove("on");
     const dep = lerDep();
     if (!dep) return resposta.replaceChildren();
     const id = Number(dep.id);
-    marcaDe.get(id)?.classList.add("on");
-    resposta.replaceChildren(
-      votoDe.has(id)
-        ? `${dep.nome} ${FEZ[votoDe.get(id)]}. Veja a marca maior no painel.`
-        : `${dep.nome} não estava no cargo neste dia.`
-    );
+    const marca = marcas.get(id);
+    if (marca) {
+      marca.classList.add("on");
+      el.append(marca); // por cima das vizinhas
+    }
+    resposta.replaceChildren(votoDe.has(id) ? `${dep.nome} ${FEZ[votoDe.get(id)]}. Veja a marca maior.` : `${dep.nome} não estava no cargo neste dia.`);
   };
   const seletor = seletorDeputado(destacar);
   destacar();
 
-  return h("section", { class: "container painel", "aria-labelledby": "painel-titulo" },
-    h("div", { class: "painel-topo" },
-      h("div", null,
-        h("p", { class: "painel-quando" }, `Votação da Câmara, ${diaLegivel(p.data)}: ${p.aprovacao === 0 ? "texto rejeitado" : "texto aprovado"}`),
-        h("h2", { id: "painel-titulo", class: "titulo-md" }, h("a", { href: `#/proposta/${p.idProp}` }, manchete(p.ementa) || p.cod)),
-        h("p", { class: "painel-nota" }, `${p.cod}. Cada marca é um deputado.`)),
-      h("div", null, seletor, resposta)),
-    h("div", { class: "painel-grupos" },
-      grupo("sim", "votaram Sim"), grupo("nao", "votaram Não"), grupo("resto", "sem voto ou abstenção")));
+  const dica = dicaDe(`${p.cod} ${p.ementa}`);
+  return h("section", { class: "container painel lado-a-lado", "aria-labelledby": "painel-titulo" },
+    h("div", null,
+      h("p", { class: "painel-quando" }, `Última votação importante da Câmara, ${diaLegivel(p.data)}`),
+      h("h2", { id: "painel-titulo", class: "titulo-bloco" }, h("a", { href: `#/proposta/${p.idProp}` }, manchete(p.ementa) || p.cod)),
+      dica && h("p", { class: "dica" }, h("strong", null, dica[1]), ` ${dica[2]}`),
+      h("a", { class: "link", href: `#/proposta/${p.idProp}` }, `Entenda a proposta ${p.cod}`)),
+    h("div", null,
+      el,
+      h("p", { class: "placar" }, h("strong", null, p.aprovacao === 0 ? "Não passou" : "Passou"), h("span", null, `${num(sim)} a favor, ${num(nao)} contra`)),
+      h("ul", { class: "mapa-legenda", "aria-hidden": "true" },
+        h("li", { class: "voto-S" }, `Sim, ${num(sim)}`), h("li", { class: "voto-N" }, `Não, ${num(nao)}`), h("li", { class: "voto-A" }, `Sem voto ou abstenção, ${num(resto)}`)),
+      seletor, resposta));
 }
 
 /** Título do painel: se for longo, para no fim de um trecho, e não no meio de uma ideia. */
