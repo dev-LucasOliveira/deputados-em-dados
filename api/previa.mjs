@@ -7,7 +7,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 export const cache = (ok) => `public, max-age=0, s-maxage=${ok ? 3600 : 60}, stale-while-revalidate=86400`;
 
 /** O endereço pedido, venha ele no caminho original ou nos parâmetros do rewrite. */
-function enderecoDe(request) {
+export function enderecoDe(request) {
   const url = new URL(request.url);
   const q = url.searchParams;
   const caminho = url.pathname.startsWith("/api/") ? `/${[q.get("rota"), q.get("resto")].filter(Boolean).join("/")}` : url.pathname;

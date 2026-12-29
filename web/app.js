@@ -5,7 +5,7 @@
 import { botaoEnviar, linkFora, paginaPautas, secaoVotosDe } from "./pautas.js";
 import { paginaProposta } from "./proposta.js";
 import { NOME_UF } from "./formato.js";
-import { ir, real, telaAgora, trocarEndereco } from "./rotas.js";
+import { ir, real, telaAgora, trocarEndereco, marcarCanonico, primeiraTelaPronta } from "./rotas.js";
 import { avisoGastoRecente, enderecoDe, legislaturas, mandatoAcabou, outrosMandatos, periodoDe, compararMandatos } from "./legislatura.js";
 import { CARGOS, cargoPadrao, cargoPorRota, cargoPorRotaAntiga, fmtBRL, fmtDec, fmtInt, fmtPct, fmtPct0, getJSON, juntarLista, lerTotais, METRICAS_CAMARA, projetosTxt, textoLeis, VOTO_CAMARA } from "./cargos.js";
 import { ehConhecido } from "./conhecidos.js";
@@ -3160,8 +3160,15 @@ async function rotear() {
       window.scrollTo(0, 0);
     });
     if (rota !== rotaAtual) return;
-    document.title =
-      mapaNav[rotaRaiz] && partes[0] && h1 ? `${textoCorrido(h1)} | República Transparente` : "República Transparente: o que fazem os seus políticos";
+    // Página que veio pronta do servidor: o título, a descrição e o canonical dele já valem.
+    if ($app.hasAttribute("data-pronta")) {
+      $app.removeAttribute("data-pronta");
+      primeiraTelaPronta();
+    } else {
+      document.title =
+        mapaNav[rotaRaiz] && partes[0] && h1 ? `${textoCorrido(h1)} | República Transparente` : "República Transparente: o que fazem os seus políticos";
+      marcarCanonico();
+    }
 
     // Se houver âncora de seção interna na home (ex: #estados)
     if (!hashLimpo.startsWith("/")) {

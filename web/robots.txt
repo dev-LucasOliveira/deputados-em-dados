@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://republicatransparente.com.br/sitemap.xml

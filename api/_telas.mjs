@@ -10,7 +10,7 @@ import { carregarProposta } from "./_proposta.mjs";
 
 export const SITE = "República Transparente";
 const LEMA = "Dados oficiais, em linguagem simples e sem opinião.";
-const CARGOS = {
+export const CARGOS = {
   presidente: { varios: "Presidente", onde: () => "Presidência da República" },
   governador: { varios: "Governadores", onde: (p) => `Governo ${doEstado(p.uf)}` },
   senador: { varios: "Senadores", nome: "Senado", onde: (p) => `Senado, ${NOME_UF[p.uf] || ""}` },
@@ -38,7 +38,7 @@ function ler(origem, arquivo) {
   return lidos.get(url);
 }
 
-function leitor(origem, leg) {
+export function leitor(origem, leg) {
   const json = (arquivo) => ler(origem, arquivo);
   const pasta = (n) => (n ? `${n}/` : "");
   const lerMeta = () => json("meta.json");
@@ -279,7 +279,7 @@ function telaJogos(q) {
 }
 
 /** A Câmara registra muita votação no parecer, não na proposta: materias.json diz de qual proposta ele é. */
-const propostaDe = (materias, v) => String(materias[v.id.split("-")[0]]?.[3] || v.idProp || "");
+export const propostaDe = (materias, v) => String(materias[v.id.split("-")[0]]?.[3] || v.idProp || "");
 /** Placar da votação mais recente que decidiu o texto da proposta. */
 function placarDe(todas, id, materias) {
   const votos = todas.filter((v) => propostaDe(materias, v) === id).sort((a, b) => b.data.localeCompare(a.data));
