@@ -13,6 +13,7 @@ import { blocoReceitas, lerReceitas } from "./receitas.js";
 import { blocosDoGoverno, lerGovernos } from "./governo.js";
 import { blocoGastoFederal, blocoResultados, lerResultados } from "./resultados.js";
 import { ir, telaAgora, trocarEndereco } from "./rotas.js";
+import { botaoSeguir } from "./seguir.js";
 import { botaoComparar } from "./comparar.js";
 import { DE_UF, gradeDe, opcoesDeEstado, partidoDe, rolarAteMarcado, ufDe } from "./politicos.js";
 import { campoBusca, filtrar } from "./busca.js";
@@ -208,11 +209,11 @@ async function perfilDoEleito(pedida) {
             futura && ` O mandato da eleição de ${futura.ano} começa em ${futura.ano + 1}.`),
           pais && x.vice && h("p", { class: "presidente-vice" }, "Vice: ", h("strong", null, x.vice[0]), ` (${x.vice[1]})`),
           h("p", { class: "foto-credito" }, credito))),
-      pais && governos[ano] && h("div", { class: "perfil-acoes" },
-        h("a", { class: "btn-dark btn-sm", href: `#/comparar?cargo=${cargo}&a=${x.id}.${ano}` }, "Comparar com outro presidente")),
+      pais && h("div", { class: "perfil-acoes" },
+        governos[ano] && h("a", { class: "btn-dark btn-sm", href: `#/comparar?cargo=${cargo}&a=${x.id}.${ano}` }, "Comparar com outro presidente"), botaoSeguir(x)),
       !pais && h("div", { class: "perfil-acoes" },
         h("a", { class: "btn-dark btn-sm", href: `#/comparar?cargo=${cargo}&a=${x.id}.${ano}` }, "Comparar com outro"),
-        h("a", { class: "btn-outline btn-sm", href: lista }, `Ver todos os ${info.varios}`))),
+        h("a", { class: "btn-outline btn-sm", href: lista }, `Ver todos os ${info.varios}`), botaoSeguir(x))),
     corpoDoPerfil({ telas: {},
       atalhos: [["promessas", "Promessas"], ["governo", "Governo"], ["economia", "Economia"], ["leis", "Leis"], ["mudancas", "O que mudou"], ["gastos", "Gastos"], ["receitas", "Receitas"], ["eleicao", "Eleição"], ["bens", "Bens"], ["vencedores", "Quem já venceu"]],
       resumo: () => h("div", null, h("div", { class: "perguntas" }, pais && blocosDoGoverno(eleicoes, governos), blocoPropostas(eleicoes, propostas), blocoCasa(casas), blocoResultados(eleicoes, resultados, contas), pais && blocoGastoFederal(eleicoes, resultados), blocoContas(eleicoes, contas), blocoReceitas(eleicoes, contas, receitas), chegada, bens, ligacoes, faz), outrosEleitos) }));

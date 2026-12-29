@@ -9,6 +9,7 @@ import { paginaRenovacao } from "./renovacao.js";
 import { emCartaz } from "./renovacao-regras.js";
 import { linhaDosPartidos, paginaTrocas } from "./trocas.js";
 import { paginaRepresenta } from "./representa.js";
+import { botaoSeguir, paginaSeguindo } from "./seguir.js";
 import { paginaCorrecoes } from "./correcoes.js";
 import { paginaDadosAbertos } from "./dados-abertos.js";
 import "./menu.js";
@@ -798,6 +799,7 @@ async function paginaHome() {
     ["#/rankings", "Rankings"],
     ["#/pautas", "Pautas e votações"],
     ["#/quem-me-representa", "Quem me representa"],
+    ["#/seguindo", "Quem você segue"],
     ["#estados", "Seu estado"],
     ["#/comparar", "Comparar dois políticos"],
     temTeste() && ["#/afinidade", "Quem vota como você"],
@@ -1288,7 +1290,8 @@ async function paginaDeputado(id, cargo = cargoPadrao()) {
       h(
         "div",
         { class: "perfil-acoes" },
-        h("a", { class: "btn-dark btn-sm", href: `#/comparar?a=${d.id}` }, "Comparar com outro")
+        h("a", { class: "btn-dark btn-sm", href: `#/comparar?a=${d.id}` }, "Comparar com outro"),
+        botaoSeguir({ ...d, cargo })
       )
     ),
     outros.length > 0 && h("p", { class: "quiz-meta" }, "Outro mandato: ", outros.map((o, i) => [i > 0 && ", ", h("a", { class: "link", href: o.href }, o.periodo)]), ". ", h("a", { class: "link", href: compararMandatos(cargo, d.id, legislatura(), outros[0].n) }, "Comparar os dois mandatos")),
@@ -3011,6 +3014,7 @@ async function rotear() {
     metodologia: "metodologia",
     "dados-abertos": "metodologia",
     correcoes: "metodologia",
+    seguindo: "politicos",
   };
   const navAtiva = mapaNav[rotaRaiz] || (cargoPorRota(rotaRaiz) || cargoPorRotaAntiga(rotaRaiz) ? "politicos" : "home");
 
@@ -3045,6 +3049,7 @@ async function rotear() {
     else if (partes[0] === "trocas") view = await paginaTrocas(params);
     else if (partes[0] === "quem-me-representa") view = await paginaRepresenta(params);
     else if (partes[0] === "dados-abertos") view = paginaDadosAbertos();
+    else if (partes[0] === "seguindo") view = await paginaSeguindo();
     else if (partes[0] === "correcoes") view = paginaCorrecoes();
     else if (partes[0] === "metodologia") view = await paginaMetodologia();
     else view = await paginaHome();

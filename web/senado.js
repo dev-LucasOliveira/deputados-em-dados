@@ -1,5 +1,6 @@
 // Senado: leitura dos dados e perfil (#/senador/{id}); a lista fica em politicos.js. Dados de collector/senado.py.
 // app.js e este arquivo se importam: nada daqui pode usar app.js antes de uma página abrir.
+import { botaoSeguir } from "./seguir.js";
 import { linhaDosPartidos } from "./trocas.js";
 import { buscarDado } from "./dados.js";
 import { h } from "./pautas.js";
@@ -320,7 +321,8 @@ export async function paginaSenador(id) {
           credito && h("p", { class: "foto-credito" }, credito))),
       avisoSituacao({ ...s, cargo: "senador", noCargo: s.no_cargo }, { encerrado, comPerfil }),
       h("div", { class: "perfil-acoes" },
-        h("a", { class: "btn-dark btn-sm", href: `#/comparar?cargo=senador&a=${id}` }, "Comparar com outro"))),
+        h("a", { class: "btn-dark btn-sm", href: `#/comparar?cargo=senador&a=${id}` }, "Comparar com outro"),
+        botaoSeguir({ ...s, cargo: "senador" }))),
     outros.length > 0 && h("p", { class: "quiz-meta" }, "Outro mandato: ", outros.map((o, i) => [i > 0 && ", ", h("a", { class: "link", href: o.href }, o.periodo)]), ". ",
       h("a", { class: "link", href: compararMandatos("senador", id, nesta, outros[0].n) }, "Comparar os dois mandatos")),
     h("p", { class: "notice-banner", role: "note" }, `Os números contam desde fevereiro de ${2023 + 4 * (meta.legislatura - 57)}${s.dias ? `, ${fmtInt(s.dias)} dias no cargo` : ". O Senado não publica as datas de entrada e saída desta pessoa"}.`),

@@ -1,6 +1,7 @@
 // O que a prévia de cada link do site diz e mostra. Recebe o endereço (/politicos?cargo=presidente&leg=55) e devolve
 // { titulo, texto, imagem, ok }. Vale sozinho para mandato, eleição ou pessoa nova: tudo sai dos dados do site.
 import { ARQUIVO, CASAS, daCasa, GRUPOS, textos } from "../web/renovacao-regras.js";
+import { ABERTURA_SEGUINDO, TITULO_SEGUINDO } from "../web/seguir-regras.js";
 import { ABERTURA_CORRECOES, TITULO_CORRECOES } from "../web/correcoes-regras.js";
 import { ABERTURA_DADOS, TITULO_DADOS } from "../web/dados-regras.js";
 import { ABERTURA_REPRESENTA, TITULO_REPRESENTA } from "../web/representa-regras.js";
@@ -445,6 +446,7 @@ export async function telaDe(endereco, origem) {
       case "trocas": return telaTrocas(d, q);
       case "quem-me-representa": return { titulo: TITULO_REPRESENTA, texto: ABERTURA_REPRESENTA, imagem: { tipo: "texto", topo: "Sua cidade e seu estado", titulo: TITULO_REPRESENTA } };
       case "dados-abertos": return { titulo: TITULO_DADOS, texto: ABERTURA_DADOS, imagem: { tipo: "texto", topo: "Para baixar", titulo: TITULO_DADOS } };
+      case "seguindo": return { titulo: TITULO_SEGUINDO, texto: ABERTURA_SEGUINDO, imagem: { tipo: "texto", topo: "Sem cadastro", titulo: TITULO_SEGUINDO } };
       case "correcoes": return { titulo: TITULO_CORRECOES, texto: ABERTURA_CORRECOES, imagem: { tipo: "texto", topo: "O que já corrigimos", titulo: TITULO_CORRECOES } };
       case "jogos": return telaJogos(q);
       case "proposta": return numero ? telaProposta(d, resto[0]) : null;

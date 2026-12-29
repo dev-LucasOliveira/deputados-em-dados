@@ -2021,7 +2021,8 @@ th.num, td.num {
   gap: 0.65rem;
 }
 @media (max-width: 639px) {
-  .perfil-acoes > a {
+  .perfil-acoes > a,
+  .perfil-acoes > button {
     flex: 1 1 auto;
     justify-content: center;
     padding-inline: 0.7rem;
@@ -3530,3 +3531,19 @@ button.no-tempo-mandato[aria-pressed="true"] { background: var(--areia); }
 .correcoes time { color: var(--ink-soft); font-size: 0.9rem; }
 .correcoes h3 { margin: 0.1rem 0 0.4rem; font-size: 1.1rem; }
 .correcoes p { margin: 0 0 0.35rem; }
+
+/* Quem você segue */
+.seguir-recado { flex-basis: 100%; margin: 0; font-size: 0.9rem; color: var(--ink-soft); }
+.seguir-recado:empty { display: none; }
+.perfil-acoes > button[aria-pressed="true"] { background: var(--areia); }
+.seguindo { list-style: none; margin: 1.5rem 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: 1.25rem; align-items: start; }
+.seguindo:empty { display: none; }
+.seguindo-vazio { margin-block: 1.5rem; }
+.seguindo-vazio > p { margin: 0 0 1rem; }
+.seguindo-sem-dado { margin: 0; padding: 1.1rem; }
+.seguindo-votos { padding: 0.25rem 1.1rem 1.1rem; }
+.seguindo-votos h3 { margin: 0 0 0.25rem; font-size: 1rem; }
+.seguindo-votos ul { list-style: none; margin: 0; padding: 0; }
+.seguindo-votos li { display: grid; gap: 0.15rem; padding-block: 0.6rem; border-block-start: 1px solid var(--line); }
+.seguindo-votos small { display: flex; align-items: center; gap: 0.5rem; color: var(--ink-soft); }
+.seguindo-votos .etiqueta { margin: 0; }

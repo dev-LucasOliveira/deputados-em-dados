@@ -2,6 +2,7 @@
 // a descrição, o canonical, os dados estruturados e o conteúdo da tela pedida. Separado de previa.mjs porque a
 // CDN guarda por URL, não por user-agent. Quem entra aqui é decidido em vercel.json.
 import { ARQUIVO, CASAS, daCasa, explica, GRUPOS, textos } from "../web/renovacao-regras.js";
+import { ABERTURA_SEGUINDO, COMO_SEGUIR, SEGREDO_SEGUINDO, SOBRE_VOTOS_SEGUINDO, TITULO_SEGUINDO } from "../web/seguir-regras.js";
 import { ABERTURA_CORRECOES, COMO_AVISAR, CORRECOES, ERRO_NA_FONTE, LINK_AVISAR, TITULO_CORRECOES } from "../web/correcoes-regras.js";
 import { ABERTURA_DADOS, ARQUIVOS_DADOS, AVISO_DADOS, PASTA_DADOS, PEDIDO_DADOS, PERGUNTAS_DADOS, TITULO_DADOS } from "../web/dados-regras.js";
 import { ABERTURA_REPRESENTA, SEGREDO_CEP, TITULO_REPRESENTA } from "../web/representa-regras.js";
@@ -500,6 +501,16 @@ async function deRenovacao(d) {
   };
 }
 
+function deSeguindo() {
+  return {
+    titulo: `${TITULO_SEGUINDO}: acompanhe um político sem cadastro | ${SITE}`, h1: TITULO_SEGUINDO, migalhas: [inicio, politicos, [TITULO_SEGUINDO]],
+    descricao: ABERTURA_SEGUINDO,
+    corpo: p(ABERTURA_SEGUINDO) + h2("Como seguir") + p(COMO_SEGUIR) + p(SEGREDO_SEGUINDO) + h2("O que aparece") + p(SOBRE_VOTOS_SEGUINDO) +
+      ul([a("/politicos", "Políticos"), a("/quem-me-representa", "Quem me representa"), a("/metodologia", "De onde vêm os números")]),
+    dados: { "@type": "WebPage", name: TITULO_SEGUINDO, description: ABERTURA_SEGUINDO },
+  };
+}
+
 function deCorrecoes() {
   return {
     titulo: `${TITULO_CORRECOES}: o que já mudou e como avisar de um erro | ${SITE}`, h1: TITULO_CORRECOES, migalhas: [inicio, [TITULO_CORRECOES]],
@@ -575,6 +586,7 @@ async function telaPagina(d, url) {
     }
     case "renovacao": return deRenovacao(d);
     case "trocas": return deTrocas(d);
+    case "seguindo": return deSeguindo();
     case "correcoes": return deCorrecoes();
     case "dados-abertos": return deDadosAbertos();
     case "quem-me-representa": return deRepresenta();
