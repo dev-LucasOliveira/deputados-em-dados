@@ -8,6 +8,7 @@ import { NOME_UF } from "./formato.js";
 import { paginaRenovacao } from "./renovacao.js";
 import { emCartaz } from "./renovacao-regras.js";
 import { linhaDosPartidos, paginaTrocas } from "./trocas.js";
+import { paginaRepresenta } from "./representa.js";
 import "./menu.js";
 import { ir, real, telaAgora, trocarEndereco, marcarCanonico, primeiraTelaPronta } from "./rotas.js";
 import { milhar } from "./formato.js";
@@ -794,6 +795,7 @@ async function paginaHome() {
     ["#/politicos", "Todos os políticos"],
     ["#/rankings", "Rankings"],
     ["#/pautas", "Pautas e votações"],
+    ["#/quem-me-representa", "Quem me representa"],
     ["#estados", "Seu estado"],
     ["#/comparar", "Comparar dois políticos"],
     temTeste() && ["#/afinidade", "Quem vota como você"],
@@ -3001,6 +3003,7 @@ async function rotear() {
     rankings: "rankings",
     renovacao: "politicos",
     trocas: "politicos",
+    "quem-me-representa": "politicos",
     metodologia: "metodologia",
   };
   const navAtiva = mapaNav[rotaRaiz] || (cargoPorRota(rotaRaiz) || cargoPorRotaAntiga(rotaRaiz) ? "politicos" : "home");
@@ -3034,6 +3037,7 @@ async function rotear() {
     else if (partes[0] === "rankings") view = await paginaRankings(params);
     else if (partes[0] === "renovacao") view = await paginaRenovacao(params);
     else if (partes[0] === "trocas") view = await paginaTrocas(params);
+    else if (partes[0] === "quem-me-representa") view = await paginaRepresenta(params);
     else if (partes[0] === "metodologia") view = await paginaMetodologia();
     else view = await paginaHome();
 

@@ -2,6 +2,7 @@
 // a descrição, o canonical, os dados estruturados e o conteúdo da tela pedida. Separado de previa.mjs porque a
 // CDN guarda por URL, não por user-agent. Quem entra aqui é decidido em vercel.json.
 import { ARQUIVO, CASAS, daCasa, explica, GRUPOS, textos } from "../web/renovacao-regras.js";
+import { ABERTURA_REPRESENTA, SEGREDO_CEP, TITULO_REPRESENTA } from "../web/representa-regras.js";
 import { aberturaTrocas, ARQUIVO_TROCAS, CASAS_TROCAS, daCasaTrocas, frase, NOTA_TROCAS, partidosDoMandato, TITULO_TROCAS } from "../web/trocas-regras.js";
 import { canonico, CARGOS_DE_LISTA, DOMINIO } from "../web/canonico.js";
 import { notaDosRankings } from "../web/rankings-listas.js";
@@ -497,6 +498,18 @@ async function deRenovacao(d) {
   };
 }
 
+function deRepresenta() {
+  return {
+    titulo: `${TITULO_REPRESENTA}: veja pelo CEP | ${SITE}`, h1: TITULO_REPRESENTA, migalhas: [inicio, politicos, [TITULO_REPRESENTA]],
+    descricao: ABERTURA_REPRESENTA,
+    corpo: p(ABERTURA_REPRESENTA) + p(SEGREDO_CEP) +
+      h2("Quem representa cada pessoa") + ul(["Na cidade: o prefeito e os vereadores.", "No estado: o governador e os deputados estaduais. No Distrito Federal, os deputados distritais.", "Em Brasília: os deputados federais eleitos pelo estado e três senadores."].map(esc)) +
+      h2("Por estado") + ul(Object.entries(NOME_UF).sort((x, y) => x[1].localeCompare(y[1], "pt-BR")).map(([uf, nome]) => a(`/estado/${uf}`, nome))) +
+      p("Fontes: Tribunal Superior Eleitoral, Câmara dos Deputados e Senado Federal.") + ul([a("/politicos", "Políticos"), a("/metodologia", "De onde vêm os números")]),
+    dados: { "@type": "WebPage", name: TITULO_REPRESENTA, description: ABERTURA_REPRESENTA },
+  };
+}
+
 async function deTrocas(d) {
   const [dados, { legislatura }] = await Promise.all([d.json(ARQUIVO_TROCAS), d.json("meta.json")]);
   const abertura = aberturaTrocas(dados);
@@ -533,6 +546,7 @@ async function telaPagina(d, url) {
     }
     case "renovacao": return deRenovacao(d);
     case "trocas": return deTrocas(d);
+    case "quem-me-representa": return deRepresenta();
     case "rankings": return deRankings(d, q);
     case "proposta": return numero ? deProposta(d, resto[0]) : naoExiste();
     default: return Object.hasOwn(FIXAS, rota) ? deFixa(d, rota, q) : naoExiste();

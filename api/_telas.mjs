@@ -1,6 +1,7 @@
 // O que a prévia de cada link do site diz e mostra. Recebe o endereço (/politicos?cargo=presidente&leg=55) e devolve
 // { titulo, texto, imagem, ok }. Vale sozinho para mandato, eleição ou pessoa nova: tudo sai dos dados do site.
 import { ARQUIVO, CASAS, daCasa, GRUPOS, textos } from "../web/renovacao-regras.js";
+import { ABERTURA_REPRESENTA, TITULO_REPRESENTA } from "../web/representa-regras.js";
 import { aberturaTrocas, ARQUIVO_TROCAS, CASAS_TROCAS, daCasaTrocas, TITULO_TROCAS } from "../web/trocas-regras.js";
 import { DE_UF, fmtBRL, fmtDec, fmtInt, fmtPct, fmtPct0, NOME_UF } from "../web/formato.js";
 import { anosDosMandatos, anosNoGoverno, contagensDoSenado, somarCarreira } from "../web/carreira.js";
@@ -440,6 +441,7 @@ export async function telaDe(endereco, origem) {
       case "rankings": return telaRankings(d, q);
       case "renovacao": return telaRenovacao(d, q);
       case "trocas": return telaTrocas(d, q);
+      case "quem-me-representa": return { titulo: TITULO_REPRESENTA, texto: ABERTURA_REPRESENTA, imagem: { tipo: "texto", topo: "Sua cidade e seu estado", titulo: TITULO_REPRESENTA } };
       case "jogos": return telaJogos(q);
       case "proposta": return numero ? telaProposta(d, resto[0]) : null;
       default: {

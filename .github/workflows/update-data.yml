@@ -91,6 +91,13 @@ jobs:
         timeout-minutes: 10
         run: python3 collector/trocas.py
 
+      - name: Refazer a tabela de CEP das cidades
+        id: cep
+        # Locais de votação do TSE. Só baixa de novo quando a tabela passa de seis meses.
+        continue-on-error: true
+        timeout-minutes: 10
+        run: python3 collector/cep.py
+
       - name: Buscar o dinheiro das campanhas dos eleitos
         id: campanha
         # Refaz só a eleição mais nova, porque as contas são corrigidas ao longo do ano seguinte.
@@ -142,6 +149,7 @@ jobs:
             Justiça Eleitoral, outros cargos=${{ steps.eleitos.outcome }}
             Justiça Eleitoral, quem chega e quem sai=${{ steps.renovacao.outcome }}
             Câmara e Senado, mudanças de partido=${{ steps.trocas.outcome }}
+            TSE, tabela de CEP=${{ steps.cep.outcome }}
             Justiça Eleitoral, dinheiro das campanhas=${{ steps.campanha.outcome }}
             Justiça Eleitoral, programas de governo=${{ steps.propostas.outcome }}
             Presidentes, Congresso e Banco Central=${{ steps.presidentes.outcome }}
