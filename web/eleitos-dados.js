@@ -3,9 +3,10 @@
 // Não importa cargos.js, app.js nem politicos.js: cargos.js é que importa este arquivo.
 import { buscarDado } from "./dados.js";
 import { legislaturas, periodoPorExtenso } from "./legislatura.js";
-import { fmtBRL, fmtInt, fmtPct } from "./formato.js";
+import { fmtBRL, fmtInt, fmtPct, nBens } from "./formato.js";
 import { anoDaEleicao, jaComecou, marcarTrocas, MUNICIPAIS, pessoaDe, TSE_COMPLETO } from "./eleitos-regras.js";
 
+export { nBens };
 export { anoDaEleicao, iniciais, jaComecou, legivel, mesmaCidade, posseDe, siglaLegivel, TSE_COMPLETO } from "./eleitos-regras.js";
 
 // ---------- Leitura ----------
@@ -86,7 +87,6 @@ const meio = (valores) => {
   return v.length ? (v[(v.length - 1) >> 1] + v[v.length >> 1]) / 2 : null;
 };
 const nVotos = (v) => (v == null ? "—" : `${fmtInt(v)} ${v === 1 ? "voto" : "votos"}`);
-export const nBens = (v) => (v == null ? "—" : v ? fmtBRL(v) : "nada declarado");
 
 function cargoTse(cargo, info) {
   const { executivo, porEstado } = info;

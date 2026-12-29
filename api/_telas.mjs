@@ -1,11 +1,12 @@
 // O que a prévia de cada link do site diz e mostra. Recebe o endereço (/politicos?cargo=presidente&leg=55) e devolve
 // { titulo, texto, imagem, ok }. Vale sozinho para mandato, eleição ou pessoa nova: tudo sai dos dados do site.
-import { DE_UF, fmtBRL, fmtInt, fmtPct, fmtPct0, NOME_UF } from "../web/formato.js";
+import { DE_UF, fmtBRL, fmtDec, fmtInt, fmtPct, fmtPct0, NOME_UF } from "../web/formato.js";
 import { anosDosMandatos, anosNoGoverno, contagensDoSenado, somarCarreira } from "../web/carreira.js";
 import { conhecidosPrimeiro } from "../web/conhecidos.js";
 import { classificar, norm, resumoDoAcervo, TITULO_DO_ACERVO } from "../web/pautas-regras.js";
 import { anoDaEleicao, jaComecou, legivel, mandatoAcabou, marcarTrocas, mesmaCidade, MUNICIPAIS, pessoaDe, siglaLegivel, tituloSituacao, TSE_COMPLETO } from "../web/eleitos-regras.js";
 import { doLugar, MEDIDAS } from "../web/resultados-conta.js";
+import { comListas, governoDe, LISTAS, ordenar, RANKINGS_CONGRESSO, serve } from "../web/rankings-listas.js";
 import { carregarProposta } from "./_proposta.mjs";
 
 export const SITE = "República Transparente";
@@ -49,7 +50,7 @@ export function leitor(origem, leg) {
     const n = await guardado(pedido);
     if (cargo === "senador") {
       return (await json(`${pasta(n)}senado/senadores.json`)).map((s) => ({
-        id: s.id, cargo, n, nome: s.nome, partido: siglaLegivel(s.partido), uf: s.uf, m: s.m, noCargo: s.no_cargo, saida: s.saida,
+        id: s.id, cargo, n, nome: s.nome, partido: siglaLegivel(s.partido), uf: s.uf, m: s.m, dias: s.dias || (s.no_cargo ? 1461 : 0), noCargo: s.no_cargo, saida: s.saida,
         votou: s.m.votou_pct, governo: s.m.governo_pct, proprios: s.m.projetos_principal,
         suplente: Boolean(s.suplente), fotos: [`data/senado/fotos/${s.id}.webp`, `https://legis.senado.leg.br/senadores/fotos-oficiais/${s.id}`],
       }));
@@ -57,7 +58,7 @@ export function leitor(origem, leg) {
     const lista = await json(`${pasta(n)}deputados.json`);
     const fim = lista.reduce((max, d) => (d.m.fim > max ? d.m.fim : max), "");
     return lista.map((d) => ({
-      id: d.id, cargo, n, nome: d.nome === d.nome.toUpperCase() ? legivel(d.nome) : d.nome, partido: siglaLegivel((d.siglaPartido || "").replace(/\*+$/, "")), uf: d.siglaUf, m: d.m,
+      id: d.id, cargo, n, nome: d.nome === d.nome.toUpperCase() ? legivel(d.nome) : d.nome, partido: siglaLegivel((d.siglaPartido || "").replace(/\*+$/, "")), uf: d.siglaUf, m: d.m, dias: d.m.dias,
       votou: d.m.participacao_votos, governo: d.m.alinhamento_governo, proprios: d.m.projetos_peso_autor_principal,
       noCargo: d.no_cargo ?? (!fim || d.m.fim === fim), suplente: d.entrou === "suplente", entrou: d.entrou, saida: d.saida, fotos: [d.urlFoto],
     }));
@@ -309,14 +310,75 @@ const FIXAS = {
   rankings: ["O que os números mostram", "De presidente a vereador: quem está nas pontas de cada lista, cada cargo comparado só com ele mesmo.", "Rankings", "lupa"],
   metodologia: ["De onde vêm os números", "As fontes oficiais, como cada conta é feita e o que ainda falta.", "Sobre os dados", "lupa"],
 };
-/** Rankings de um cargo: diz o cargo e o lugar, sem adiantar quem está na ponta. */
-function telaRankings(q) {
-  const [titulo, texto, topo, desenho] = FIXAS.rankings;
+/** Quem entra nos rankings do cargo, com os números que a prévia alcança: contas, obras e casas locais ficam só na página. */
+async function paraRankings(d, cargo, uf) {
+  const talvez = (arquivo) => d.json(arquivo).catch(() => null);
+  if (ehCongresso(cargo)) {
+    const n = await d.guardado();
+    const meta = await d.json(`${n ? `${n}/` : ""}meta.json`);
+    const pasta = `${n ? `${n}/` : ""}${cargo === "senador" ? "senado/" : ""}`;
+    const [todos, emendas, relatorias, custo] = await Promise.all([d.lista(cargo), talvez(`${pasta}emendas.json`), cargo === "deputado" && talvez(`${pasta}relatorias.json`), cargo === "deputado" && talvez(`${pasta}custo.json`)]);
+    const valem = emendas?.anos[0] > 2023 + 4 * ((n || meta.legislatura) - 57) ? emendas : null;
+    const pessoas = todos.filter((p) => (p.dias ?? 0) >= (meta.dias_minimos ?? 365)).map((p) => {
+      const e = (valem?.deputados || valem?.senadores)?.[p.id];
+      return { ...p, m: { ...p.m, emendas_total: e?.total, emendas_cidades: e?.n_cidades, relatorias: relatorias ? relatorias.deputados[p.id]?.total : p.m.relatorias, equipe_mensal: custo?.deputados?.[p.id]?.mensal || null } };
+    });
+    return { pessoas, listas: RANKINGS_CONGRESSO[cargo](pessoas) };
+  }
+  if (cargo === "presidente") {
+    const [{ cargos }, meta, governos] = await Promise.all([d.json("eleitos/meta.json"), d.json("resultados/meta.json"), d.json("presidentes.json")]);
+    const anos = Object.keys(cargos.presidente).map(Number).filter((a) => cargos.presidente[a] > 0 && jaComecou(cargo, a));
+    const pessoas = (await Promise.all(anos.map((ano) => d.lista(cargo, { ano })))).flat();
+    return { pessoas: pessoas.map((p) => comListas(cargo, p, { resultados: { meta } }, { governo: governoDe(governos.mandatos[p.ano], p.ano) })), listas: LISTAS[cargo] };
+  }
+  const pessoas = await d.lista(cargo, { uf });
+  const [dado, contas, campanha] = await Promise.all([
+    cargo === "governador" ? talvez("resultados/estados.json") : cargo === "prefeito" && uf ? talvez(`resultados/${uf}.json`) : null,
+    cargo === "prefeito" && uf ? talvez(`contas/${uf}.json`) : null,
+    pessoas.length && (cargo === "governador" || uf) ? talvez(`campanha/${pessoas[0].ano}/${cargo}${cargo === "governador" ? "" : `-${uf}`}.json`) : null,
+  ]);
+  return { listas: LISTAS[cargo], pessoas: pessoas.map((p) => {
+    const q = comListas(cargo, p, { contas, resultados: dado && { dado } }, {});
+    const valores = campanha?.contas[p.id.split("-")[1]];
+    if (valores && p.m.votos) { q.m.campanha = valores.reduce((s, v) => s + v, 0); q.m.porVoto = q.m.campanha / p.m.votos; }
+    return q;
+  }) };
+}
+const NAO_DEPENDE = /^O resultado não depende só de quem governa\. /;
+/** Rankings: a pergunta da lista e os números dela. Presidente, um mandato ao lado do outro; nos outros cargos, quem está nas pontas. */
+async function telaRankings(d, q) {
+  const [geral, textoGeral, topo, desenho] = FIXAS.rankings;
   const cargo = nomeado(CARGOS, q.get("cargo"));
-  const uf = nomeado(NOME_UF, q.get("uf"));
-  if (!cargo) return { titulo, texto, imagem: { tipo: "texto", topo, titulo, desenho } };
-  const nome = `Rankings: ${CARGOS[cargo].varios.toLocaleLowerCase("pt-BR")}${uf ? `, ${NOME_UF[uf]}` : ""}`;
-  return { titulo: nome, texto, imagem: { tipo: "texto", topo, titulo: nome, desenho } };
+  if (!cargo) return { titulo: geral, texto: textoGeral, imagem: { tipo: "texto", topo, titulo: geral, desenho } };
+  const uf = cargo === "presidente" || cargo === "governador" ? "" : nomeado(NOME_UF, q.get("uf"));
+  const cidade = cargo === "vereador" ? (q.get("cidade") || "").slice(0, 60) : "";
+  const pedida = q.get("lista");
+  // Sem o estado (ou a cidade, no caso de vereador) não dá para saber quem comparar: vai só a pergunta.
+  const comGente = !CARGOS[cargo].porEstado || cargo === "prefeito" || (uf && (cargo !== "vereador" || cidade));
+  const { pessoas: todas, listas } = comGente ? await paraRankings(d, cargo, uf) : { pessoas: [], listas: LISTAS[cargo] };
+  const pessoas = cidade ? todas.filter((p) => mesmaCidade(p.municipio, cidade)) : todas;
+  const chave = nomeado(listas, pedida) || Object.keys(listas).find((k) => serve(listas[k], pessoas)) || Object.keys(listas)[0];
+  const cfg = listas[chave];
+  const { itens, periodo } = ordenar(cfg, uf && ehCongresso(cargo) ? pessoas.filter((p) => p.uf === uf) : pessoas);
+  const lugar = cidade && pessoas.length ? `${pessoas[0].municipio}, ${uf}` : uf ? NOME_UF[uf] : cargo === "prefeito" ? "capitais" : "";
+  const sub = cfg.sub.replace(NAO_DEPENDE, "");
+  const explica = sub.split(/(?<=\.) /)[0];
+  const quando = cargo === "presidente" ? "" : periodo ? `Dados de ${periodo}` : pessoas[0]?.tse ? `Eleição de ${pessoas[0].ano}` : ehCongresso(cargo) ? await d.periodo() : "";
+  const quem = cargo === "presidente" ? "Presidentes, mandato por mandato" : `${CARGOS[cargo].varios}${lugar ? `, ${lugar}` : ""}`;
+  const base = { topo: [quem, quando].filter(Boolean).join(". "), titulo: cfg.titulo, linha: explica };
+  const tela = { titulo: cfg.titulo, texto: `${base.topo}. ${cfg.sub}`.trim() };
+  if (itens.length < 2 || !serve(cfg, pessoas)) return { ...tela, imagem: { ...base, tipo: "texto", desenho: "barras" } };
+  if (cargo === "presidente") {
+    const barras = [...itens].sort((a, b) => a.d.ano - b.d.ano).map(({ d: p }) => ({ foto: p, nome: p.nome, quando: p.mandato || String(p.ano), v: p.m[cfg.chave] }));
+    // Nas listas de mudança o sinal diz se subiu ou caiu; "caiu 12%" não cabe em cima da barra.
+    const muda = /^(caiu|subiu|ficou)/.test(cfg.val(itens[0].d));
+    const pontos = /ponto/.test(cfg.val(itens[0].d));
+    for (const b of barras) b.valor = `${muda && b.v > 0 ? "+" : ""}${fmtDec(b.v)}${pontos ? "" : "%"}`;
+    return { ...tela, imagem: { ...base, tipo: "barras", linha: `${explica}${pontos ? " Em pontos." : ""}`, barras, aviso: NAO_DEPENDE.test(cfg.sub) && "O resultado não depende só de quem governa." } };
+  }
+  const cartao = ({ d: p, pos }) => ({ foto: p, nome: `${pos}º ${p.nome}`, linha: siglas(p), valor: cfg.val(p) });
+  const grupos = cfg.pontas && itens.length > 3 ? [[cfg.pontas[0], itens.slice(0, 2).map(cartao)], [cfg.pontas[1], itens.slice(-2).map(cartao)]] : [["", itens.slice(0, 4).map(cartao)]];
+  return { ...tela, imagem: { ...base, tipo: "pontas", grupos } };
 }
 /** O início: a capa é só a logo e o nome. */
 const INICIO = {
@@ -346,7 +408,7 @@ export async function telaDe(endereco, origem) {
         return /^\d{4}$/.test(ano) && nomeado(CARGOS, cargo) && !ehCongresso(cargo) ? telaPessoa(d, await d.pessoa(cargo, `${uf}-${id}`, ano)) : null;
       }
       case "comparar": return telaComparar(d, q);
-      case "rankings": return telaRankings(q);
+      case "rankings": return telaRankings(d, q);
       case "jogos": return telaJogos(q);
       case "proposta": return numero ? telaProposta(d, resto[0]) : null;
       default: {
