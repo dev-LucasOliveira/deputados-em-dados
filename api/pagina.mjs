@@ -1,6 +1,7 @@
 // Página inteira para buscadores e robôs de IA, que não executam JavaScript: o index.html do site com o título,
 // a descrição, o canonical, os dados estruturados e o conteúdo da tela pedida. Separado de previa.mjs porque a
 // CDN guarda por URL, não por user-agent. Quem entra aqui é decidido em vercel.json.
+import { ARQUIVO, CASAS, daCasa, explica, GRUPOS, textos } from "../web/renovacao-regras.js";
 import { canonico, CARGOS_DE_LISTA, DOMINIO } from "../web/canonico.js";
 import { jaComecou, legivel, mandatoAcabou, tituloSituacao } from "../web/eleitos-regras.js";
 import { DE_UF, fmtBRL, fmtInt, fmtPct, milhar, NOME_UF, reais } from "../web/formato.js";
@@ -424,6 +425,26 @@ async function deFixa(d, rota, q) {
   return tela;
 }
 
+/** Quem chega, quem fica e quem sai, com todos os nomes. */
+async function deRenovacao(d) {
+  const [dados, { legislatura }] = await Promise.all([d.json(ARQUIVO), d.json("meta.json")]);
+  const { titulo, abertura, quando } = textos(dados);
+  const link = ([cargo, id, leg], nome) => a(`/${cargo}/${id}${leg === legislatura ? "" : `?leg=${leg}`}`, nome);
+  const item = (x) => `${x.perfil ? link(x.perfil, x.nome) : esc(x.nome)}${esc(`, ${[x.partido, x.uf, x.detalhe, x.etiqueta].filter(Boolean).join(", ")}`)}`;
+  const daVez = Object.keys(CASAS).map((casa) => {
+    const c = daCasa(dados, casa);
+    return h2(CASAS[casa].nome) + p(c.frase) + (c.nota ? p(c.nota) : "")
+      + Object.entries(GRUPOS).map(([g, rot]) => `<h3>${esc(`${rot} ${CASAS[casa].na}: ${c[g].length}`)}</h3>${p(explica(g, casa))}${ul(c[g].map(item))}`).join("");
+  });
+  return {
+    titulo: caber(`${titulo} | ${SITE}`, titulo), h1: titulo, migalhas: [inicio, politicos, ["Quem chega e quem sai"]],
+    descricao: `${abertura} Veja, nome por nome, quem chega, quem fica e quem sai da Câmara e do Senado.`,
+    corpo: p(abertura) + daVez.join("") + p(quando) + ul([a("/politicos", "Políticos"), a("/metodologia", "De onde vêm os números")]),
+    dados: { "@type": "Dataset", name: titulo, description: `${abertura} Lista de quem chega, quem fica e quem sai da Câmara dos Deputados e do Senado Federal.`, dateModified: dados.gerado_em,
+      isBasedOn: ["https://dadosabertos.tse.jus.br/", "https://dadosabertos.camara.leg.br/", "https://www12.senado.leg.br/dados-abertos"] },
+  };
+}
+
 /** A tela do endereço; lança NaoExiste se não há, e qualquer outro erro é falha de leitura. */
 async function telaPagina(d, url) {
   const [rota, ...resto] = url.pathname.split("/").filter(Boolean);
@@ -442,6 +463,7 @@ async function telaPagina(d, url) {
       // Arquivo que não existe (ex.: prefeito do DF) é endereço errado, não falha.
       return deEleito(d, ano, cargo, uf, sq).catch((e) => (e.message.startsWith("404 eleitos/2") || e.message.startsWith("404 eleitos/1") ? naoExiste() : Promise.reject(e)));
     }
+    case "renovacao": return deRenovacao(d);
     case "proposta": return numero ? deProposta(d, resto[0]) : naoExiste();
     default: return Object.hasOwn(FIXAS, rota) ? deFixa(d, rota, q) : naoExiste();
   }

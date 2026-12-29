@@ -19,6 +19,7 @@ Câmara dos Deputados, Senado Federal, Portal da Transparência, Tesouro Naciona
 - [Pautas na Câmara](https://republicatransparente.com.br/pautas)
 - [Comparar](https://republicatransparente.com.br/comparar)
 - [Rankings](https://republicatransparente.com.br/rankings)
+- [Quem chega e quem sai do Congresso](https://republicatransparente.com.br/renovacao)
 - [Teste de afinidade](https://republicatransparente.com.br/afinidade)
 - [Jogos](https://republicatransparente.com.br/jogos)
 - [De onde vêm os números](https://republicatransparente.com.br/metodologia)

@@ -3141,7 +3141,7 @@ a.pt-linha:hover { background: var(--bg-suave); }
 a.pt-chip { display: inline-flex; align-items: center; }
 .estado-cargo > .pt-filtros { margin-block-start: 1rem; }
 /* As fotos do TSE têm fundo próprio, algumas em preto e branco: sem o tom de areia por cima. */
-:is(.dep-photo-frame, .profile-portrait, .rosto) img[src^="data/eleitos/"] { mix-blend-mode: normal; }
+:is(.dep-photo-frame, .profile-portrait, .rosto) img:is([src^="data/eleitos/"], [src^="data/renovacao/"]) { mix-blend-mode: normal; }
 /* Blocos lado a lado têm a mesma altura: a fonte fica sempre no pé, sem um vazio solto embaixo. */
 
 .profile-hero > .perfil-acoes { margin-block-start: 0.85rem; }
@@ -3451,3 +3451,10 @@ button.no-tempo-mandato[aria-pressed="true"] { background: var(--areia); }
   .rank-lado { display: flex; flex-direction: column; max-block-size: calc(100vh - var(--header-h) - 3rem); }
   .rank-menu { overflow-y: auto; scrollbar-width: thin; }
 }
+
+/* ---------- Quem chega e quem sai ---------- */
+.renova-resumo { max-inline-size: 46rem; margin-block: 0.25rem 1.5rem; }
+.renova-escolha { display: flex; flex-wrap: wrap; align-items: end; gap: 0.75rem 1.5rem; margin-block-end: 0.75rem; }
+.dep-grid-4.compacta .dep-photo-frame:has(~ .renova-detalhe) { grid-row-end: span 3; }
+.renova-detalhe { margin: 0; color: var(--ink-soft); font-size: 0.875rem; }
+@media (max-width: 480px) { .renova-escolha { inline-size: 100%; } .renova-escolha .pt-filtros { gap: 0.4rem; } .renova-escolha .pt-chip { padding-inline: 0.7rem; } .renova-escolha .filter-field { flex: 1 1 100%; } }

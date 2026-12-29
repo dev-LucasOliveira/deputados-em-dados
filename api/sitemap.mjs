@@ -20,7 +20,7 @@ const PARTES = {
     const noCargo = {};
     for (const c of ["deputado", "senador"]) noCargo[c] = new Set((await d.lista(c)).filter((x) => x.noCargo).map((x) => x.uf));
     return [
-      ...["/", "/politicos", "/pautas", "/afinidade", "/comparar", "/jogos", "/rankings", "/metodologia"].map((e) => url(e)),
+      ...["/", "/politicos", "/pautas", "/afinidade", "/comparar", "/jogos", "/rankings", "/renovacao", "/metodologia"].map((e) => url(e)),
       ...Object.keys(NOME_UF).map((uf) => url(`/estado/${uf}`, gerado_em)),
       ...CARGOS_DE_LISTA.map((c) => url(`/politicos?cargo=${c}`)),
       ...CARGOS_DE_LISTA.filter((c) => c !== "presidente").flatMap((c) => Object.keys(NOME_UF)

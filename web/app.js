@@ -5,6 +5,8 @@
 import { botaoEnviar, linkFora, paginaPautas, secaoVotosDe } from "./pautas.js";
 import { paginaProposta } from "./proposta.js";
 import { NOME_UF } from "./formato.js";
+import { paginaRenovacao } from "./renovacao.js";
+import { emCartaz } from "./renovacao-regras.js";
 import { ir, real, telaAgora, trocarEndereco, marcarCanonico, primeiraTelaPronta } from "./rotas.js";
 import { milhar } from "./formato.js";
 import { textoDaMetodologia } from "./metodologia.js";
@@ -848,6 +850,7 @@ async function paginaHome() {
   const secMais = h("section", { class: "container secao-caminhos" },
     h("h2", { class: "titulo-bloco" }, "Descubra mais"),
     caminhos([
+      emCartaz() && ["#/renovacao", "Quem chega e quem sai do Congresso", "A nova turma da Câmara e do Senado, nome por nome"],
       temTeste() && ["#/afinidade", "Quem vota como você?", "Responda cinco perguntas e veja os nomes"],
       ["#/comparar", "Compare dois políticos", "Do mesmo cargo, com os mesmos números"],
       ["#/jogos", "Jogue e aprenda", "Adivinhe quem votou o quê"],
@@ -2983,6 +2986,7 @@ async function rotear() {
     afinidade: "afinidade",
     jogos: "jogos",
     rankings: "politicos",
+    renovacao: "politicos",
     metodologia: "metodologia",
   };
   const navAtiva = mapaNav[rotaRaiz] || (cargoPorRota(rotaRaiz) || cargoPorRotaAntiga(rotaRaiz) ? "politicos" : "home");
@@ -3014,6 +3018,7 @@ async function rotear() {
     else if (partes[0] === "afinidade") view = await paginaAfinidade(params);
     else if (partes[0] === "jogos") view = await paginaJogos(params);
     else if (partes[0] === "rankings") view = await paginaRankings(params);
+    else if (partes[0] === "renovacao") view = await paginaRenovacao(params);
     else if (partes[0] === "metodologia") view = await paginaMetodologia();
     else view = await paginaHome();
 

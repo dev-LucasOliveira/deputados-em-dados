@@ -1,5 +1,6 @@
 // O que a prévia de cada link do site diz e mostra. Recebe o endereço (/politicos?cargo=presidente&leg=55) e devolve
 // { titulo, texto, imagem, ok }. Vale sozinho para mandato, eleição ou pessoa nova: tudo sai dos dados do site.
+import { ARQUIVO, CASAS, daCasa, GRUPOS, textos } from "../web/renovacao-regras.js";
 import { DE_UF, fmtBRL, fmtDec, fmtInt, fmtPct, fmtPct0, NOME_UF } from "../web/formato.js";
 import { anosDosMandatos, anosNoGoverno, contagensDoSenado, somarCarreira } from "../web/carreira.js";
 import { conhecidosPrimeiro } from "../web/conhecidos.js";
@@ -381,6 +382,19 @@ async function telaRankings(d, q) {
   return { ...tela, imagem: { ...base, tipo: "pontas", grupos } };
 }
 /** O início: a capa é só a logo e o nome. */
+async function telaRenovacao(d, q) {
+  const dados = await d.json(ARQUIVO);
+  const casa = nomeado(CASAS, q.get("cargo")) || "deputado";
+  const { titulo, abertura } = textos(dados);
+  const ver = nomeado(GRUPOS, q.get("ver")) || "chegam";
+  const uf = nomeado(NOME_UF, q.get("uf"));
+  const c = daCasa(dados, casa);
+  const gente = c[ver].filter((p) => (!uf || p.uf === uf) && p.fotos.length).slice(0, 6);
+  const texto = `${abertura} ${c.frase}`;
+  if (!gente.length) return { titulo, texto, imagem: { tipo: "texto", topo: CASAS[casa].nome, titulo } };
+  return { titulo, texto, imagem: { tipo: "lista", topo: `${GRUPOS[ver]} ${CASAS[casa].na}${uf ? `, ${NOME_UF[uf]}` : ""}`, gente } };
+}
+
 const INICIO = {
   titulo: SITE,
   texto: `Como os políticos votam, o que propõem, quanto gastam e quem os elegeu: de presidente a vereador. ${LEMA}`,
@@ -409,6 +423,7 @@ export async function telaDe(endereco, origem) {
       }
       case "comparar": return telaComparar(d, q);
       case "rankings": return telaRankings(d, q);
+      case "renovacao": return telaRenovacao(d, q);
       case "jogos": return telaJogos(q);
       case "proposta": return numero ? telaProposta(d, resto[0]) : null;
       default: {

@@ -77,6 +77,13 @@ jobs:
         timeout-minutes: 60
         run: python3 collector/eleitos.py && pip install --quiet pillow && python3 collector/fotos.py && python3 collector/posicoes.py
 
+      - name: Ver quem chega e quem sai do Congresso
+        id: renovacao
+        # Só faz algo entre o resultado da eleição geral e a posse.
+        continue-on-error: true
+        timeout-minutes: 10
+        run: pip install --quiet pillow && python3 collector/renovacao.py
+
       - name: Buscar o dinheiro das campanhas dos eleitos
         id: campanha
         # Refaz só a eleição mais nova, porque as contas são corrigidas ao longo do ano seguinte.
@@ -126,6 +133,7 @@ jobs:
             Senado=${{ steps.senado.outcome }}
             Senado, equipes e moradia=${{ steps.recursos.outcome }}
             Justiça Eleitoral, outros cargos=${{ steps.eleitos.outcome }}
+            Justiça Eleitoral, quem chega e quem sai=${{ steps.renovacao.outcome }}
             Justiça Eleitoral, dinheiro das campanhas=${{ steps.campanha.outcome }}
             Justiça Eleitoral, programas de governo=${{ steps.propostas.outcome }}
             Presidentes, Congresso e Banco Central=${{ steps.presidentes.outcome }}
