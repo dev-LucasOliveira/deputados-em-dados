@@ -63,6 +63,13 @@ jobs:
         timeout-minutes: 15
         run: python3 collector/senado.py
 
+      - name: Buscar equipe, moradia e gastos fora da cota dos senadores
+        id: recursos
+        # Um pedido por segundo. Só o ano corrente e o anterior são refeitos.
+        continue-on-error: true
+        timeout-minutes: 20
+        run: python3 collector/recursos_senado.py
+
       - name: Buscar presidente, governadores, estaduais, prefeitos e vereadores
         id: eleitos
         # Só baixa quando sai o resultado de uma eleição ou entra parlamentar novo.
@@ -76,6 +83,13 @@ jobs:
         continue-on-error: true
         timeout-minutes: 20
         run: python3 collector/campanha.py
+
+      - name: Ver quem registrou programa de governo
+        id: propostas
+        # Lê só o índice dos arquivos do TSE. Refaz a eleição mais nova até o fim do ano seguinte.
+        continue-on-error: true
+        timeout-minutes: 10
+        run: python3 collector/propostas.py
 
       - name: Buscar o que cada presidente fez no cargo
         id: presidentes
@@ -93,10 +107,10 @@ jobs:
 
       - name: Buscar projetos e leis das casas que publicam por autor
         id: casas
-        # Um pedido por segundo. Refaz os dois últimos mandatos.
+        # Um pedido por segundo. Refaz os dois últimos mandatos. As outras oito assembleias ficam em casas.yml.
         continue-on-error: true
         timeout-minutes: 20
-        run: python3 collector/casas.py
+        run: python3 collector/casas.py MG SP
 
       - name: Contar pessoas e votações da base inteira
         continue-on-error: true
@@ -110,8 +124,10 @@ jobs:
             Câmara, salários e equipes=${{ steps.custo.outcome }}
             Câmara, contato dos gabinetes=${{ steps.gabinete.outcome }}
             Senado=${{ steps.senado.outcome }}
+            Senado, equipes e moradia=${{ steps.recursos.outcome }}
             Justiça Eleitoral, outros cargos=${{ steps.eleitos.outcome }}
             Justiça Eleitoral, dinheiro das campanhas=${{ steps.campanha.outcome }}
+            Justiça Eleitoral, programas de governo=${{ steps.propostas.outcome }}
             Presidentes, Congresso e Banco Central=${{ steps.presidentes.outcome }}
             Saúde, Inep, IBGE, Inpe, Trabalho e Tesouro, resultados=${{ steps.resultados.outcome }}
             Assembleia de Minas e Câmara de São Paulo=${{ steps.casas.outcome }}

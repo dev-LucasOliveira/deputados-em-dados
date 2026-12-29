@@ -8,6 +8,8 @@ import { cargosComDados, eleicaoDoMandato, eleicaoEmTela, eleicoesDe, jaComecou,
 import { enderecoDe, legislaturas, periodoPorExtenso } from "./legislatura.js";
 import { blocoCasa, lerCasa } from "./casas.js";
 import { blocoContas, lerContas } from "./contas.js";
+import { blocoPropostas, lerPropostas } from "./propostas.js";
+import { blocoReceitas, lerReceitas } from "./receitas.js";
 import { blocosDoGoverno, lerGovernos } from "./governo.js";
 import { blocoGastoFederal, blocoResultados, lerResultados } from "./resultados.js";
 import { ir, telaAgora, trocarEndereco } from "./rotas.js";
@@ -157,7 +159,7 @@ async function perfilDoEleito(pedida) {
   const { ano, m } = x;
   const futura = eleicoes.find((e) => !jaComecou(cargo, e.ano));
   const pais = cargo === "presidente";
-  const [comum, ligacoes, vencedores, cargos, credito, governos, contas, resultados, casas] = await Promise.all([
+  const [comum, ligacoes, vencedores, cargos, credito, governos, contas, resultados, casas, propostas, receitas] = await Promise.all([
     info.porEstado || cargo === "governador" ? info.lerComum(ano, x.uf, false) : {},
     blocoLigacoes([...new Map(eleicoes.flatMap((e) => e.tambem).map((l) => [l.join(), l])).values()]
       .filter((l) => !eleicoes.some((e) => l[0] === e.ano && l[1] === cargo && e.id === `${l[2]}-${l[3]}`))),
@@ -167,7 +169,9 @@ async function perfilDoEleito(pedida) {
     pais ? lerGovernos() : {},
     lerContas(cargo, x.uf),
     lerResultados(cargo, x.uf),
-    Promise.all(eleicoes.map((e) => lerCasa(cargo, e, e.ano))),
+    Promise.all(eleicoes.map((e) => lerCasa(cargo, e, e.ano, true))),
+    pais || cargo === "governador" ? lerPropostas() : {},
+    lerReceitas(cargo),
     Promise.all(eleicoes.map(lerCampanha)),
   ]);
   const grupo = cargo === "governador" ? `os governadores eleitos em ${ano}` : `os ${info.varios} eleitos ${x.uf === "DF" ? "no" : `no estado ${DE_UF[x.uf]}`} ${NOME_UF[x.uf]} em ${ano}`;
@@ -210,8 +214,8 @@ async function perfilDoEleito(pedida) {
         h("a", { class: "btn-dark btn-sm", href: `#/comparar?cargo=${cargo}&a=${x.id}.${ano}` }, "Comparar com outro"),
         h("a", { class: "btn-outline btn-sm", href: lista }, `Ver todos os ${info.varios}`))),
     corpoDoPerfil({ telas: {},
-      atalhos: [["governo", "Governo"], ["economia", "Economia"], ["leis", "Leis"], ["mudancas", "O que mudou"], ["gastos", "Gastos"], ["eleicao", "Eleição"], ["bens", "Bens"], ["vencedores", "Quem já venceu"]],
-      resumo: () => h("div", null, h("div", { class: "perguntas" }, pais && blocosDoGoverno(eleicoes, governos), blocoCasa(casas), blocoResultados(eleicoes, resultados, contas), pais && blocoGastoFederal(eleicoes, resultados), blocoContas(eleicoes, contas), chegada, bens, ligacoes, faz), outrosEleitos) }));
+      atalhos: [["promessas", "Promessas"], ["governo", "Governo"], ["economia", "Economia"], ["leis", "Leis"], ["mudancas", "O que mudou"], ["gastos", "Gastos"], ["receitas", "Receitas"], ["eleicao", "Eleição"], ["bens", "Bens"], ["vencedores", "Quem já venceu"]],
+      resumo: () => h("div", null, h("div", { class: "perguntas" }, pais && blocosDoGoverno(eleicoes, governos), blocoPropostas(eleicoes, propostas), blocoCasa(casas), blocoResultados(eleicoes, resultados, contas), pais && blocoGastoFederal(eleicoes, resultados), blocoContas(eleicoes, contas), blocoReceitas(eleicoes, contas, receitas), chegada, bens, ligacoes, faz), outrosEleitos) }));
 }
 
 function blocoVencedores(vencedores, eleicoes, x) {

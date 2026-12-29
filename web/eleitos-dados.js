@@ -21,6 +21,8 @@ function ler(arquivo) {
 export const lerEleitos = () => ler("meta");
 /** { "deputado/ID": [...], "senador/ID": [...] }: a mesma pessoa em outras eleições. */
 export const lerLigacoes = () => ler("ligacoes").then((x) => x || {});
+/** { ano: { eleicao, com: [número], sem: [número] } }: quem registrou programa de governo. */
+export const lerPropostas = () => ler("propostas").then((x) => x || {});
 
 /** Eleições com dados do cargo, da mais nova para a mais antiga. */
 export async function eleicoesDe(cargo) {

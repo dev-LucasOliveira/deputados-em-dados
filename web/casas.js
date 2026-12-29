@@ -9,17 +9,26 @@ import { folhas, numeroGrande } from "./visual.js";
 
 const CASAS = {
   "estadual-MG": { nome: "Assembleia Legislativa de Minas Gerais", curto: "na Assembleia de Minas Gerais", desde: 2014, da: "da Assembleia" },
+  // Só no perfil: o comparador ainda não trata casa sem número de leis.
+  "estadual-AC": { nome: "Assembleia Legislativa do Acre", curto: "na Assembleia do Acre", desde: 2018, da: "da Assembleia", soPerfil: true },
+  "estadual-AL": { nome: "Assembleia Legislativa de Alagoas", curto: "na Assembleia de Alagoas", desde: 2014, da: "da Assembleia", soPerfil: true },
+  "estadual-AM": { nome: "Assembleia Legislativa do Amazonas", curto: "na Assembleia do Amazonas", desde: 2018, da: "da Assembleia", soPerfil: true },
+  "estadual-PB": { nome: "Assembleia Legislativa da Paraíba", curto: "na Assembleia da Paraíba", desde: 2014, da: "da Assembleia", soPerfil: true },
+  "estadual-PI": { nome: "Assembleia Legislativa do Piauí", curto: "na Assembleia do Piauí", desde: 2014, da: "da Assembleia", soPerfil: true },
+  "estadual-RO": { nome: "Assembleia Legislativa de Rondônia", curto: "na Assembleia de Rondônia", desde: 2018, da: "da Assembleia", soPerfil: true },
+  "estadual-RR": { nome: "Assembleia Legislativa de Roraima", curto: "na Assembleia de Roraima", desde: 2014, da: "da Assembleia", soPerfil: true },
+  "estadual-TO": { nome: "Assembleia Legislativa do Tocantins", curto: "na Assembleia do Tocantins", desde: 2022, da: "da Assembleia", soPerfil: true },
   "vereador-SP": { nome: "Câmara Municipal de São Paulo", curto: "na Câmara Municipal de São Paulo", desde: 2016, da: "da Câmara Municipal", cidade: "SÃO PAULO" },
 };
-const daPessoa = (cargo, p) => {
+const daPessoa = (cargo, p, noPerfil = false) => {
   const casa = CASAS[`${cargo}-${p.uf}`];
-  return casa && (!casa.cidade || String(p.municipio).toLocaleUpperCase("pt-BR") === casa.cidade) ? casa : null;
+  return casa && (noPerfil || !casa.soPerfil) && (!casa.cidade || String(p.municipio).toLocaleUpperCase("pt-BR") === casa.cidade) ? casa : null;
 };
 
 const guardados = new Map();
 /** {casa, n, comum, ate, pessoa} da eleição, ou null quando a casa não publica, a eleição é antiga ou o arquivo não abre. */
-export async function lerCasa(cargo, p, ano) {
-  const casa = daPessoa(cargo, p);
+export async function lerCasa(cargo, p, ano, noPerfil = false) {
+  const casa = daPessoa(cargo, p, noPerfil);
   if (!casa || ano < casa.desde || !jaComecou(cargo, ano)) return null;
   const arquivo = `data/casas/${cargo}-${p.uf}-${ano}.json`;
   if (!guardados.has(arquivo)) guardados.set(arquivo, fetch(arquivo).then((r) => (r.ok ? r.json() : null)).catch(() => null));
@@ -37,12 +46,22 @@ function umMandato(c, varios) {
   const { pessoa: x, comum, ano } = c;
   const periodo = `${ano + 1} a ${ano + 4}`;
   if (!x) return [varios && h("h3", null, periodo), h("p", null, `Não achamos esta pessoa com certeza na lista ${c.casa.da} deste mandato. O nome pode ser outro, ou ela pode não ter assumido.`)];
+  // Zero no registro da casa pode ser falta de registro: não vira número.
+  if (c.casa.soPerfil && !x.projetos) return [varios && h("h3", null, periodo), h("p", null, `Não encontramos projeto de lei no nome desta pessoa nos registros ${c.casa.da}. Quem preside a casa, por exemplo, costuma apresentar poucos.`)];
+  if (x.leis == null) {
+    return [
+      varios && h("h3", null, periodo),
+      numeroGrande(fmtInt(x.projetos), x.projetos === 1 ? "projeto de lei assinado" : "projetos de lei assinados"),
+      h("p", null, `O comum na casa é ${fmtInt(comum.projetos)}. Falta o dado de quantos viraram lei: a Assembleia não publica essa informação completa deste mandato.`),
+    ];
+  }
   return [
     varios && h("h3", null, periodo),
     x.leis ? numeroGrande(fmtInt(x.leis), x.leis === 1 ? "projeto seu virou lei" : "projetos seus viraram lei") : h("p", { class: "pergunta-resposta" }, "Nenhum projeto seu virou lei."),
     folhas(x.projetos, x.leis),
     h("p", null, x.projetos != null && `Assinou ${fmtInt(x.projetos)} projetos de lei; o comum na casa é ${fmtInt(comum.projetos)}. `, `O comum são ${fmtInt(comum.leis)} leis.`),
-    x.homenagens > 0 && h("p", null, `${x.homenagens === x.leis ? "Todas" : `Das ${fmtInt(x.leis)} leis, ${fmtInt(x.homenagens)}`} dão nome a lugares, criam datas ou eventos ou reconhecem entidades.`),
+    x.homenagens > 0 && h("p", null, `${x.homenagens === x.leis ? (x.leis === 1 ? "Ela" : "Todas") : `Das ${fmtInt(x.leis)} leis, ${fmtInt(x.homenagens)}`} ${x.homenagens === 1
+      ? "dá nome a um lugar, cria data ou evento ou reconhece uma entidade" : "dão nome a lugares, criam datas ou eventos ou reconhecem entidades"}.`),
     x.lista.length > 0 && detalhes(outras(x) > x.lista.length ? `Ver as ${x.lista.length} mais recentes entre as outras ${fmtInt(outras(x))}` : x.homenagens ? `Ver ${x.lista.length > 1 ? `as outras ${x.lista.length}` : "a outra"}` : "Ver as leis",
       h("ul", null, x.lista.map(([lei, quando, ementa, link]) => h("li", null,
         lei && link ? linkFora(link, lei) : lei || "Lei", quando && ` (${quando.length > 4 ? fmtData(quando) : quando})`, `: ${ementa}`)))),
