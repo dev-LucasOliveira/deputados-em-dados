@@ -2,11 +2,57 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "node montar.mjs",
   "headers": [
-    { "source": "/", "headers": [{ "key": "Link", "value": "<https://republicatransparente.com.br/>; rel=\"canonical\"" }] },
-    { "source": "/montado/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] },
-    { "source": "/data/(.*)\\.json", "has": [{ "type": "query", "key": "v" }], "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }] },
-    { "source": "/data/(.*)\\.webp", "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }] },
-    { "source": "/(logo\\.svg|favicon\\.svg|apple-touch-icon\\.png)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400" }] }
+    {
+      "source": "/",
+      "headers": [
+        {
+          "key": "Link",
+          "value": "<https://republicatransparente.com.br/>; rel=\"canonical\""
+        }
+      ]
+    },
+    {
+      "source": "/montado/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/data/(.*)\\.json",
+      "has": [
+        {
+          "type": "query",
+          "key": "v"
+        }
+      ],
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=604800"
+        }
+      ]
+    },
+    {
+      "source": "/data/(.*)\\.webp",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=604800"
+        }
+      ]
+    },
+    {
+      "source": "/(logo\\.svg|favicon\\.svg|apple-touch-icon\\.png)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400"
+        }
+      ]
+    }
   ],
   "outputDirectory": "web",
   "cleanUrls": true,
@@ -53,7 +99,7 @@
         {
           "type": "header",
           "key": "user-agent",
-          "value": ".*(WhatsApp|whatsapp|facebookexternalhit|Facebot|meta-externalagent|Twitterbot|TelegramBot|Slackbot|Slack-ImgProxy|Discordbot|LinkedInBot|Pinterest|SkypeUriPreview|redditbot|Mastodon|Bluesky|Cardyb|Viber|Iframely|Embedly).*"
+          "value": ".*(WhatsApp|whatsapp|facebookexternalhit|Facebot|Twitterbot|TelegramBot|Slackbot|Slack-ImgProxy|Discordbot|LinkedInBot|Pinterest|SkypeUriPreview|redditbot|Mastodon|Bluesky|Cardyb|Viber|Iframely|Embedly).*"
         }
       ],
       "destination": "/api/previa?rota=:rota"
@@ -64,10 +110,54 @@
         {
           "type": "header",
           "key": "user-agent",
-          "value": ".*(WhatsApp|whatsapp|facebookexternalhit|Facebot|meta-externalagent|Twitterbot|TelegramBot|Slackbot|Slack-ImgProxy|Discordbot|LinkedInBot|Pinterest|SkypeUriPreview|redditbot|Mastodon|Bluesky|Cardyb|Viber|Iframely|Embedly).*"
+          "value": ".*(WhatsApp|whatsapp|facebookexternalhit|Facebot|Twitterbot|TelegramBot|Slackbot|Slack-ImgProxy|Discordbot|LinkedInBot|Pinterest|SkypeUriPreview|redditbot|Mastodon|Bluesky|Cardyb|Viber|Iframely|Embedly).*"
         }
       ],
       "destination": "/api/previa?rota=:rota&resto=:resto"
+    },
+    {
+      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|jogos|rankings|metodologia)",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*([^Uu][Bb]ot|[Cc]rawl|[Ss]pider|[Ff]etcher|[Ii]ndexer|[Ss]craper|meta-external|-ai|AI-|-User|Google-|Deep-Research|compatible; ).*"
+        }
+      ],
+      "destination": "/api/pagina?rota=:rota"
+    },
+    {
+      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|jogos|rankings|metodologia)",
+      "missing": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*Mozilla/.*"
+        }
+      ],
+      "destination": "/api/pagina?rota=:rota"
+    },
+    {
+      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|jogos|rankings|metodologia)/:resto(.*)",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*([^Uu][Bb]ot|[Cc]rawl|[Ss]pider|[Ff]etcher|[Ii]ndexer|[Ss]craper|meta-external|-ai|AI-|-User|Google-|Deep-Research|compatible; ).*"
+        }
+      ],
+      "destination": "/api/pagina?rota=:rota&resto=:resto"
+    },
+    {
+      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|jogos|rankings|metodologia)/:resto(.*)",
+      "missing": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*Mozilla/.*"
+        }
+      ],
+      "destination": "/api/pagina?rota=:rota&resto=:resto"
     },
     {
       "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|jogos|rankings|metodologia)",
