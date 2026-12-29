@@ -3,7 +3,7 @@
   "buildCommand": "node montar.mjs",
   "headers": [
     { "source": "/montado/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] },
-    { "source": "/data/(.*)\\.json", "has": [{ "type": "query", "key": "v" }], "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] },
+    { "source": "/data/(.*)\\.json", "has": [{ "type": "query", "key": "v" }], "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }] },
     { "source": "/data/(.*)\\.webp", "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }] },
     { "source": "/(logo\\.svg|favicon\\.svg|apple-touch-icon\\.png)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400" }] }
   ],

@@ -2,7 +2,7 @@
 import { telaAgora } from "./rotas.js";
 import {
   botaoEnviar,
-  aviso, carregarDeputados, diaLegivel, get, h, linhaMeuVoto, linhaPasso, linkFora, linkOficial, listaVotos, placar, seletorDeputado, semear,
+  aviso, avisoDeCopia, carregarDeputados, diaLegivel, get, h, linhaMeuVoto, linhaPasso, linkFora, linkOficial, listaVotos, placar, seletorDeputado, semear,
 } from "./pautas.js";
 import { chaveMateria, citacao, classificar, norm, placarDe, tituloSimples } from "./pautas-regras.js";
 import { getJSON } from "./cargos.js";
@@ -262,6 +262,7 @@ export async function paginaProposta(id) {
 
     const blocos = [
       voltar,
+      avisoDeCopia(`/proposicoes/${id}`),
       h("p", { class: "pt-texto" }, [codigo, tipo?.nome].filter(Boolean).join(", ")),
       h("h1", { class: "pt-ementa" }, titulo || codigo),
       altera ? h("p", { class: "pt-resumo" }, `Altera: ${altera}`) : null,

@@ -9,6 +9,8 @@ import {
 const CAMARA = "https://dadosabertos.camara.leg.br/api/v2";
 const SIMULTANEAS = 4;
 const PRAZO = 6000;
+const PRAZO_COM_COPIA = 3500; // havendo cópia, ninguém espera mais que isso
+const PRAZO_TELA = 9000; // limite de uma tela, ou de uma leitura sem cópia, contando a fila
 const GUARDAR = 7 * 86_400; // s: quanto a cópia sobrevive com a Câmara fora do ar
 const MAIOR_ITEM = 2 * 1024 * 1024; // limite do Runtime Cache
 
@@ -43,7 +45,7 @@ export function normalizar(caminho) {
   const [, formas] = ROTAS.find(([re]) => re.test(rota)) || [];
   const nomes = [...q.keys()];
   const forma = formas?.find((f) => nomes.length === Object.keys(f).length && Object.entries(f).every(([k, vale]) => q.has(k) && vale(q.get(k), q)));
-  if (!forma) return null;
+  if (!forma || (corte >= 0 && !nomes.length)) return null;
   const partes = Object.keys(forma).map((k) => `${k}=${q.get(k)}`);
   return partes.length ? `${rota}?${partes.join("&")}` : rota;
 }
@@ -75,9 +77,15 @@ async function noCache(usar) {
 // ---------- Câmara ----------
 let livres = SIMULTANEAS;
 const fila = [];
-let pausaAte = 0; // Retry-After longo: ninguém pergunta de novo antes disso
+let pausaAte = 0; // Retry-After longo ou Câmara muda: ninguém pergunta de novo antes disso
+let mudas = 0; // leituras seguidas que estouraram o prazo
 const falha = (texto, extra) => Object.assign(new Error(texto), extra);
 const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
+/** O resultado da promessa ou, passado o prazo, `senao`. */
+function noPrazo(promessa, ms, senao) {
+  let relogio;
+  return Promise.race([promessa, new Promise((ok) => { relogio = setTimeout(ok, ms, senao); })]).finally(() => clearTimeout(relogio));
+}
 
 async function umaVez(caminho) {
   const r = await fetch(`${CAMARA}${caminho}`, { headers: { Accept: "application/json", "User-Agent": "Mozilla/5.0 (compatible; dados-abertos)" }, signal: AbortSignal.timeout(PRAZO) });
@@ -99,8 +107,15 @@ async function naCamara(caminho) {
     for (let tentativa = 0; ; tentativa++) {
       if (Date.now() < pausaAte) throw falha(`Câmara pediu para esperar (${caminho})`);
       try {
-        return await umaVez(caminho);
+        const dados = await umaVez(caminho);
+        mudas = 0;
+        return dados;
       } catch (e) {
+        if (e.name === "TimeoutError") {
+          // Duas seguidas sem resposta: a fila inteira falha já, em vez de cada uma gastar o seu prazo.
+          if (++mudas >= 2) pausaAte = Date.now() + 30_000;
+          throw e;
+        }
         if (e.naoExiste || tentativa >= 1 || e.depois > 3) throw e; // espera longa: não segura a função
         await espera(e.depois ? e.depois * 1000 : 700);
       }
@@ -119,16 +134,24 @@ export function ler(caminho) {
     emAndamento.set(caminho, (async () => {
       const guardada = await noCache((c) => c.get(caminho));
       if (guardada && Date.now() - guardada.quando < frescor(caminho, guardada.dados) * 1000) return { ...guardada, velha: false };
-      try {
-        const nova = { quando: Date.now(), dados: await naCamara(caminho) };
+      const buscar = async () => {
+        const dados = await naCamara(caminho);
+        const nova = { quando: Date.now(), dados };
         // O grátis dá 200 mil gravações por mês: a leitura de 60 s só regrava a cópia a cada 10 min.
         const recente = guardada && nova.quando - guardada.quando < 600_000;
         if (!recente && Buffer.byteLength(JSON.stringify(nova)) <= MAIOR_ITEM) await noCache((c) => c.set(caminho, nova, { ttl: GUARDAR }));
         return { ...nova, velha: false };
-      } catch (e) {
-        if (e.naoExiste || !guardada) throw e;
-        return { ...guardada, velha: true };
+      };
+      if (!guardada) {
+        const nova = await noPrazo(buscar(), PRAZO_TELA, null);
+        if (!nova) throw falha(`Câmara demorou demais em ${caminho}`);
+        return nova;
       }
+      const copia = { ...guardada, velha: true };
+      return noPrazo(buscar().catch((e) => {
+        if (e.naoExiste) throw e;
+        return copia;
+      }), PRAZO_COM_COPIA, copia);
     })().finally(() => emAndamento.delete(caminho)));
   }
   return emAndamento.get(caminho);
@@ -197,7 +220,8 @@ export async function lerTela(nome, id) {
       throw e;
     }
   };
-  await opcional((nome === "pautas" ? telaPautas : telaProposta)(get, id));
+  const inteira = await noPrazo(opcional((nome === "pautas" ? telaPautas : telaProposta)(get, id)).then(() => true), PRAZO_TELA, false);
+  if (!inteira) tela.faltou = true;
   if (!Object.keys(tela.mapa).length) throw erro || new Error("tela sem dados");
   return tela;
 }

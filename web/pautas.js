@@ -80,14 +80,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // /api/camara, ou null. Sem a API (servidor simples, 404 em HTML), não pergunta de novo na visita.
 let semApi = false;
+let semApiAte = 0; // falhou ou demorou: por 30 s vai direto na Câmara
 async function nossaApi(consulta) {
-  if (semApi) return null;
+  if (semApi || Date.now() < semApiAte) return null;
   try {
-    const res = await fetch(`api/camara?${consulta}`, { signal: AbortSignal.timeout(20_000) });
+    const res = await fetch(`api/camara?${consulta}`, { signal: AbortSignal.timeout(14_000) });
     const json = res.headers.get("content-type")?.includes("json");
     if (res.status === 404 && !json) semApi = true;
+    if (res.status >= 500 && consulta.startsWith("tela=")) semApiAte = Date.now() + 30_000;
     return res.ok && json ? await res.json() : null;
   } catch {
+    semApiAte = Date.now() + 30_000;
     return null;
   }
 }
@@ -103,9 +106,20 @@ export function semear(consulta) {
   semeando = pedido.catch(() => {});
 }
 
-/** Hora dos dados de `path`; se algo na tela veio de cópia antiga, a mais antiga delas. */
-const horaDosDados = (path) =>
-  Math.min(memCache.get(path)?.quando ?? Date.now(), ...[...memCache.values()].filter((x) => x.velha).map((x) => x.quando));
+const horaDosDados = (path) => memCache.get(path)?.quando ?? Date.now();
+
+/** "às 12:17", com o dia quando não é hoje. */
+function horaLegivel(quando) {
+  const dia = (t) => new Date(t).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+  const hora = new Date(quando).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  return `às ${hora}${dia(quando) === dia(Date.now()) ? "" : ` de ${dia(quando)}`}`;
+}
+
+/** Frase com a hora dos dados se `inicio`, ou algo abaixo dele, veio de cópia porque a Câmara falhou; senão, null. */
+export function avisoDeCopia(inicio) {
+  const velhas = [...memCache].filter(([path, x]) => x.velha && (path === inicio || path.startsWith(`${inicio}/`) || path.startsWith(`${inicio}?`))).map(([, x]) => x.quando);
+  return velhas.length ? h("p", { class: "pt-nota" }, `A Câmara não respondeu agora. Estes dados foram consultados ${horaLegivel(Math.min(...velhas))}.`) : null;
+}
 
 async function fetchCamara(path, { retries = 3, ttl = 20_000, direto = false } = {}) {
   await semeando;
@@ -125,7 +139,7 @@ async function fetchCamara(path, { retries = 3, ttl = 20_000, direto = false } =
       let waitMs = 600 * (attempt + 1);
       await acquireSlot();
       try {
-        const res = await fetch(`${CAMARA_API}${path}`);
+        const res = await fetch(`${CAMARA_API}${path}`, { signal: AbortSignal.timeout(10_000) });
         if (res.status === 429 || res.status === 503) {
           const ra = Number(res.headers.get("retry-after"));
           waitMs = (Number.isFinite(ra) && ra > 0 ? Math.min(ra, 10) : 1.5 * (attempt + 1)) * 1000;
@@ -137,6 +151,7 @@ async function fetchCamara(path, { retries = 3, ttl = 20_000, direto = false } =
         return data;
       } catch (err) {
         lastErr = err;
+        if (err.name === "TimeoutError") attempt = retries; // já esperou demais
       } finally {
         releaseSlot();
       }
@@ -683,7 +698,9 @@ export function secaoDecididos() {
 
   function desenhar() {
     const ordenados = [...assuntos.values()].sort(maisRecente);
+    const copia = avisoDeCopia("/votacoes");
     lista.replaceChildren(
+      ...(copia ? [copia] : []),
       ...ordenados.map(cartaoDecisao),
       ...(semAssunto
         ? [h("p", { class: "pt-nota" }, foraDaLista(semAssunto))]
@@ -780,10 +797,7 @@ export async function paginaPautas() {
         .filter((e) => isDeliberativo(e) && !terminou(e))
         .sort((a, b) => a.dataHoraInicio.localeCompare(b.dataHoraInicio));
 
-      const hora = new Date(quando).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-      const dia = new Date(quando).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
-      const hoje = new Date().toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
-      rodape.textContent = `Dados oficiais da Câmara, consultados às ${hora}${dia === hoje ? "" : ` de ${dia}`}. Um assunto na pauta pode ser adiado.`;
+      rodape.textContent = `Dados oficiais da Câmara, consultados ${horaLegivel(quando)}. Um assunto na pauta pode ser adiado.`;
 
       const nova = JSON.stringify(eventos.map((e) => [e.id, e.situacao, e.dataHoraInicio]));
       if (nova === assinatura) return;
