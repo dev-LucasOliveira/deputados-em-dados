@@ -7,7 +7,7 @@ import { paginaProposta } from "./proposta.js";
 import { NOME_UF } from "./formato.js";
 import { ir, real, telaAgora, trocarEndereco } from "./rotas.js";
 import { enderecoDe, legislaturas, mandatoAcabou, outrosMandatos, periodoDe, compararMandatos } from "./legislatura.js";
-import { CARGOS, cargoPadrao, cargoPorRota, cargoPorRotaAntiga, fmtBRL, fmtDec, fmtInt, fmtPct, fmtPct0, getJSON, juntarLista, lerTotais, METRICAS_CAMARA, textoLeis, VOTO_CAMARA } from "./cargos.js";
+import { CARGOS, cargoPadrao, cargoPorRota, cargoPorRotaAntiga, fmtBRL, fmtDec, fmtInt, fmtPct, fmtPct0, getJSON, juntarLista, lerTotais, METRICAS_CAMARA, projetosTxt, textoLeis, VOTO_CAMARA } from "./cargos.js";
 import { ehConhecido } from "./conhecidos.js";
 import { paginaSenador } from "./senado.js";
 import { blocoLigacoes, paginaEleito } from "./eleitos.js";
@@ -1045,7 +1045,7 @@ export function barrasDeBens(pares) {
     h("div", { class: "bens-linha" },
       h("span", {}, String(ano)),
       h("span", { class: "bens-trilho" }, h("span", { class: "bens-barra", style: `inline-size:${(100 * v) / maior}%` })),
-      h("strong", {}, v ? milhar(v) : "nenhum")
+      h("strong", {}, v ? milhar(v) : "nada declarado")
     )
   ));
 }
@@ -1254,6 +1254,7 @@ function perguntasDoPerfil(d, vots, abrir, { tse, emendas, custo, presenca, rela
     temPresenca && barraComum("Presença nas sessões", m.presenca_plenario, medianas.presenca_plenario),
     temVotou && barraComum("Votações em que votou", m.participacao_votos, medianas.participacao_votos),
     comuns ? nota(`O risco preto é o comum entre os deputados: ${comuns}.`) : nota(semBarras),
+    temVotou && m.presidiu >= m.votos / 10 && linha(`Presidiu a sessão em ${fmtInt(m.presidiu)} das ${fmtInt(m.votos)} votações em que aparece. Quem preside em regra não vota; aqui, conta como participação.`),
     !semVotos && semHistorico() && linha("Não calculamos a porcentagem, porque a Câmara não publica as datas em que cada um estava no cargo."),
     dias ? detalhes("Faltas com e sem justificativa", linhasDoPlenario(dias, presenca.comum)) : fonteCamara()
   );
@@ -1698,7 +1699,7 @@ async function paginaJogos(params) {
     {
       id: "duelo",
       titulo: "Duelo",
-      desc: "Dois políticos do mesmo cargo frente a frente: quem votou mais, assinou mais leis ou gastou menos da cota?",
+      desc: "Dois políticos do mesmo cargo frente a frente: quem votou mais, é o primeiro autor de mais leis ou gastou menos da cota?",
       render: () => jogoDueloTrabalho(mesas),
     },
     {
@@ -2362,9 +2363,9 @@ function jogoTriviaInfinita(mesas) {
         8: { cat: "Cota", k: chaveCota(), maior: false, p: `Entre estes 4 deputados, quem ${fraseCota("menor")}?`, fmt: (d) => textoCota(d.m) },
         9: { cat: "Participação em votações", k: "participacao_votos", maior: false, p: "Entre estes 4 deputados, quem participou de menos votações com voto registrado enquanto estava em exercício?", fmt: (d) => `${fmtPct(d.m.participacao_votos)} de participação` },
         10: { cat: "Presença no Plenário", k: "presenca_plenario", maior: false, p: "Qual destes 4 deputados teve a menor presença nas sessões de votação do Plenário?", fmt: (d) => `${fmtPct(d.m.presenca_plenario)} de presença` },
-        12: { cat: "Projetos por ano", k: "projetos_peso_por_ano", maior: true, p: "Qual destes 4 deputados apresentou mais projetos de lei ou de mudança na Constituição por ano de mandato?", fmt: (d) => `${fmtDec(d.m.projetos_peso_por_ano)} por ano` },
+        12: { cat: "Projetos por ano", k: "projetos_principal_por_ano", maior: true, p: "Qual destes 4 deputados é primeiro autor de mais projetos de lei ou de mudança na Constituição por ano de mandato?", fmt: (d) => `${fmtDec(d.m.projetos_principal_por_ano)} por ano` },
         13: { cat: "Leis", k: "leis_principal", maior: true, p: "Entre estes 4 deputados, quem é primeiro autor de mais leis?", fmt: (d) => textoLeis(d) },
-        14: { cat: "Leis", k: "leis_principal", maior: false, p: "Qual destes 4 deputados é primeiro autor de menos leis neste mandato?", fmt: (d) => `${textoLeis(d)} (${fmtInt(d.m.projetos_peso)} projetos)` },
+        14: { cat: "Leis", k: "leis_principal", maior: false, p: "Qual destes 4 deputados é primeiro autor de menos leis neste mandato?", fmt: (d) => `${textoLeis(d)} (primeiro autor de ${projetosTxt(d.m.projetos_peso_autor_principal)})` },
       }[fmt];
 
       const grupo = embaralhar(elenco.filter((d) => d.m[specs.k] != null)).slice(0, 4);
@@ -2456,7 +2457,7 @@ function jogoTriviaInfinita(mesas) {
         op: ["Verdadeiro", "Falso"],
         c: verdade ? 0 : 1,
         dep: alvo,
-        exp: `${verdade ? "Verdadeiro" : "Falso"}: ${alvo.nome} apresentou ${fmtInt(alvo.m.projetos_peso)} projetos. Leis: ${textoLeis(alvo)}.`,
+        exp: `${verdade ? "Verdadeiro" : "Falso"}: ${alvo.nome} é primeiro autor de ${projetosTxt(alvo.m.projetos_peso_autor_principal)}. Leis: ${textoLeis(alvo)}.`,
       };
     }
 
@@ -2516,7 +2517,7 @@ function jogoTriviaInfinita(mesas) {
         op: ops,
         c: ops.indexOf(alvo.siglaPartido),
         dep: alvo,
-        exp: `Nos registros da Câmara, ${alvo.nome} aparece no ${alvo.siglaPartido} (${alvo.siglaUf}), com ${fmtPct(alvo.m.presenca_plenario)} de presença em Plenário e ${fmtInt(alvo.m.projetos_peso)} projetos.`,
+        exp: `Nos registros da Câmara, ${alvo.nome} aparece no ${alvo.siglaPartido} (${alvo.siglaUf}), com ${fmtPct(alvo.m.presenca_plenario)} de presença em Plenário e ${projetosTxt(alvo.m.projetos_peso_autor_principal)} como primeiro autor.`,
       };
     }
 
@@ -2525,7 +2526,7 @@ function jogoTriviaInfinita(mesas) {
         { k: "leis_principal", maior: true, txt: "é primeiro autor de mais leis", fmt: (d) => textoLeis(d) },
         { k: "presenca_plenario", maior: true, txt: "registrou a maior presença no Plenário", fmt: (d) => fmtPct(d.m.presenca_plenario) },
         { k: chaveCota(), maior: false, txt: fraseCota("menor"), fmt: (d) => textoCota(d.m) },
-        { k: "projetos_peso", maior: true, txt: "apresentou mais projetos de lei ou de mudança na Constituição", fmt: (d) => `${fmtInt(d.m.projetos_peso)} projetos` },
+        { k: "projetos_peso_autor_principal", maior: true, txt: "é primeiro autor de mais projetos de lei ou de mudança na Constituição", fmt: (d) => projetosTxt(d.m.projetos_peso_autor_principal) },
       ];
       const crit = criterios[Math.floor(Math.random() * criterios.length)];
       const grupo = embaralhar(pool.filter((d) => d.m[crit.k] != null)).slice(0, 4);
@@ -3092,9 +3093,12 @@ async function paginaMetodologia() {
         ] : [
           h("li", {}, "Para este mandato, não temos as faltas justificadas separadas das não justificadas."),
         ]),
+        meta.min_na_lista && h("li", {}, `Na presença, deixamos de fora as sessões em que a lista publicada pela Câmara tem menos de ${meta.min_na_lista} nomes. A sessão só abre com um décimo dos deputados: uma lista menor está incompleta, e contaria como falta de todos.`),
+        !semHistorico() && h("li", {}, "Quem preside a sessão em regra não vota. Na Câmara, essas votações contam como participação, e o perfil avisa quando são muitas."),
+        h("li", {}, `Quem ficou menos de 90 dias no cargo não tem média mensal de gasto${semHistorico() ? "" : ", e quem teve menos de 20 votos com pedido do governo ou do partido não tem essa porcentagem"}. Com tão pouco, um caso só mudaria tudo.`),
         medianas.cota_teto_pct != null && h("li", {}, "O limite mensal da Cota Parlamentar varia de estado para estado, conforme o custo das passagens aéreas até Brasília. Por isso comparamos quanto cada um usou do limite do próprio estado, contando só os dias em exercício (anexo do Ato da Mesa 43/2009 e, desde março de 2026, o reajuste do Ato 244/2026). O limite não inclui o adicional de líderes e presidentes de comissão nem as passagens reembolsadas à parte: por isso alguns passam de 100%."),
         h("li", {}, "Alguns deputados aparecem mais por escolha nossa: os cartões da página inicial, o exemplo do comparador e os jogos usam uma lista de 30 nomes conhecidos no país, de partidos diferentes. Estar na lista não é elogio nem crítica, e ela não muda nenhum número nem a ordem dos rankings. Na página inicial só entra quem está no cargo (num mandato encerrado, quem estava no fim dele ou, sem essa data, quem passou pelo cargo); quando alguém sai, entra o próximo da lista. Os senadores da página inicial são sorteados."),
-        h("li", {}, "Uma lei pode ter muitos autores. Separamos quem assina primeiro de quem assinou junto."),
+        h("li", {}, "Uma lei pode ter muitos autores. Separamos quem assina primeiro de quem assinou junto. Conta o que virou lei ou mudou a Constituição; regras internas da Câmara e decretos legislativos não contam."),
         relatorias && h("li", {}, "O relator analisa uma proposta de outra pessoa e escreve o texto que vai a voto. A Câmara publica só o relator mais recente de cada proposta: quem relatou antes e passou adiante não aparece. Contamos as propostas numeradas neste mandato, e quantidade não mede qualidade.")
       ),
       ...(custo ? [
@@ -3150,6 +3154,8 @@ async function paginaMetodologia() {
         h("li", {}, "O valor de cada ano é dividido pela população que o Tesouro usa e corrigido pela inflação (IPCA). O site mostra a média dos anos do mandato."),
         h("li", {}, "As contas são do governo inteiro. Se quem venceu a eleição saiu antes do fim, os anos de quem ficou no lugar também entram."),
         h("li", {}, "Quando a soma das áreas não bate com o total declarado, o ano fica de fora e a tela avisa."),
+        h("li", {}, "Quando o total de um ano foge muito do normal do próprio lugar, comparamos com outro relatório oficial do Tesouro. Se ele não confirma, o ano fica de fora e a tela avisa. Não corrigimos o valor por nossa conta."),
+        h("li", {}, "Quando uma área não aparece nas contas de um ano, a média dela usa só os outros anos. Não dá para saber se o gasto foi zero ou se faltou informar."),
         h("li", {}, "O Tesouro responde um lugar e um ano por vez. Por isso as cidades entram aos poucos, das maiores para as menores, e a tela avisa quando ainda falta algum ano.")),
       h("p", {}, "O que mudou em cada lugar compara o antes e o depois da posse. Não é nota de quem governou: outros governos, a pandemia e o que já vinha de antes também pesam."),
       h("ul", {},

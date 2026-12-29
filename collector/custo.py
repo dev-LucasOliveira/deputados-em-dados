@@ -16,7 +16,7 @@ from legislatura import HOJE, LEG
 from tse import OUT
 
 URL = "https://www.camara.leg.br/deputados/{}?ano={}"
-MIN_DIAS = 30  # o mesmo da cota média mensal (build.py)
+MIN_DIAS = min(90, (HOJE - date(2023 + 4 * (LEG - 57), 2, 1)).days // 2)  # o mesmo da cota média mensal (build.py)
 NOMES_MES = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"]
 
 
