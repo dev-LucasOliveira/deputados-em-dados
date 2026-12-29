@@ -88,6 +88,14 @@ const quadro = (topo, meio, lado) => caixa({ width: 1200, height: 630 }, [
 ]);
 
 const CARTOES = {
+  /** Só a logo e o nome do site, em duas linhas. */
+  marca() {
+    const linha = (t) => texto(112, t, { fontWeight: 700, letterSpacing: -4, lineHeight: 1.05 });
+    return caixa({ width: 1200, height: 630, alignItems: "center", justifyContent: "center" }, [
+      { type: "img", props: { src: logo, width: 172, height: 270, style: { marginRight: 64 } } },
+      coluna({}, SITE.split(" ").map(linha)),
+    ]);
+  },
   async pessoa(i, origem) {
     const [principal, ...outros] = i.numeros;
     const util = 1200 - LADO - 96;

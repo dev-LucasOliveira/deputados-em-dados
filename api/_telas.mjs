@@ -318,15 +318,11 @@ function telaRankings(q) {
   const nome = `Rankings: ${CARGOS[cargo].varios.toLocaleLowerCase("pt-BR")}${uf ? `, ${NOME_UF[uf]}` : ""}`;
   return { titulo: nome, texto, imagem: { tipo: "texto", topo, titulo: nome, desenho } };
 }
-/** O início, com o rosto de quem está no cargo; sem os dados, só o texto. */
-async function telaInicio(d) {
-  const { imagem } = await telaPoliticos(d, new URLSearchParams());
-  return imagem.gente.length ? { ...INICIO, imagem: { ...imagem, topo: INICIO.imagem.topo, titulo: INICIO.imagem.titulo } } : INICIO;
-}
+/** O início: a capa é só a logo e o nome. */
 const INICIO = {
   titulo: SITE,
   texto: `Como os políticos votam, o que propõem, quanto gastam e quem os elegeu: de presidente a vereador. ${LEMA}`,
-  imagem: { tipo: "texto", topo: "De presidente a vereador", titulo: "O que os seus políticos fizeram?", linha: "Votos, projetos, gastos e bens, de fontes oficiais." },
+  imagem: { tipo: "marca" },
 };
 
 /** A prévia de um endereço do site. Nunca falha: sem dados, vem a do início com ok = false. */
@@ -338,7 +334,7 @@ export async function telaDe(endereco, origem) {
   const numero = /^\d{1,12}$/.test(resto[0] || "");
   const tela = async () => {
     switch (rota) {
-      case undefined: return telaInicio(d);
+      case undefined: return INICIO;
       case "politicos": return telaPoliticos(d, q);
       case "deputados": return telaPoliticos(d, q, "deputado");
       case "senadores": return telaPoliticos(d, q, "senador");
