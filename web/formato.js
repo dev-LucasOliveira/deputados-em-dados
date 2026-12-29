@@ -4,6 +4,7 @@ export const fmtDec = (n) => (n == null ? "—" : n.toLocaleString("pt-BR", { ma
 export const fmtPct = (n) => (n == null ? "—" : `${n.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`);
 export const fmtPct0 = (n) => (n == null ? "—" : `${Math.round(n)}%`);
 export const fmtBRL = (n) => (n == null ? "—" : n.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 }));
+export const nBens = (v) => (v == null ? "—" : v ? fmtBRL(v) : "nada declarado");
 const inteiro = (n) => Math.round(n).toLocaleString("pt-BR");
 /** "R$ 214 mil", "R$ 3,2 milhões": o valor exato fica no detalhe. */
 export function reais(n) {

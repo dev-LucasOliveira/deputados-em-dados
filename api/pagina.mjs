@@ -475,7 +475,7 @@ function montar(html, tela, { url, endereco, origem, previa }) {
     meta("description", tela.descricao);
     meta("og:title", previa.titulo);
     meta("og:description", previa.texto);
-    meta("og:image", `${origem}/api/og?v=6&l=${encodeURIComponent(endereco)}`);
+    meta("og:image", `${origem}/api/og?v=7&l=${encodeURIComponent(endereco)}`);
     extras.push(`<meta property="og:url" content="${esc(url)}">`, `<link rel="canonical" href="${esc(url)}">`,
       jsonLd({ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: tela.migalhas.map(([name, href], i) => ({ "@type": "ListItem", position: i + 1, name, item: href ? `${DOMINIO}${href}` : url })) }));
     if (tela.pessoa) {

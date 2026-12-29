@@ -74,6 +74,7 @@ function plenario() {
 }
 function desenhoDe(nome) {
   if (nome === "votos") return caixa({ gap: 34 }, [caixa({ width: 150, height: 150, borderRadius: 75, background: "#fff" }, []), caixa({ width: 150, height: 150, borderRadius: 20, background: TINTA }, [])]);
+  if (nome === "barras") return caixa({ gap: 22, alignItems: "flex-end", height: 260 }, [110, 180, 140, 250].map((height, k) => caixa({ width: 58, height, borderRadius: 8, background: k === 3 ? TINTA : "#fff" }, [])));
   if (!TRACOS[nome]) return plenario();
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${TRACOS[nome]}</svg>`;
   return { type: "img", props: { src: `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`, width: 300, height: 300 } };
@@ -87,6 +88,11 @@ const quadro = (topo, meio, lado) => caixa({ width: 1200, height: 630 }, [
   lado,
 ]);
 
+/** Dois nomes; se não couberem embaixo da barra, o primeiro vira inicial: "F. Henrique". */
+const nomeCurto = (nome, w) => {
+  const [a, b] = nome.split(" ");
+  return !b ? a : `${a} ${b}`.length * 11.5 <= w ? `${a} ${b}` : `${a[0]}. ${b}`;
+};
 const CARTOES = {
   /** Só a logo e o nome do site, em duas linhas. */
   marca() {
@@ -153,6 +159,63 @@ const CARTOES = {
       texto(28, i.topo, { color: APOIO, textAlign: "center", justifyContent: "center" }), coluna({ gap: i.aviso ? 14 : 26 }, linhas.length ? linhas : [texto(54, "Lado a lado", { fontWeight: 700 })]),
       i.aviso && texto(21, i.aviso, { color: APOIO, textAlign: "center", justifyContent: "center" }), marca(),
     ]), b]);
+  },
+  /** Um mandato ao lado do outro, na ordem do tempo: a barra desce quando o número é negativo. */
+  async barras(i, origem) {
+    const n = i.barras.length;
+    const vao = 14;
+    const w = Math.min(200, Math.floor((1088 - vao * (n - 1)) / n));
+    const alto = Math.max(0, ...i.barras.map((b) => b.v)), baixo = Math.max(0, ...i.barras.map((b) => -b.v));
+    const letra = 32; // altura reservada para o valor, fora da barra
+    const area = 250;
+    const util = area - 2 - (alto ? letra : 0) - (baixo ? letra : 0);
+    const px = (v) => Math.max(4, Math.round((util * Math.abs(v)) / (alto + baixo || 1)));
+    const cima = alto ? px(alto) + letra : 0;
+    const colunas = await Promise.all(i.barras.map(async (b) => {
+      const src = await foto(b.foto, origem, 120, 120);
+      const valor = texto(27, b.valor, { fontWeight: 700, height: letra, alignItems: "center" });
+      const barra = caixa({ width: w - 18, height: px(b.v), background: DOURADO, borderRadius: b.v < 0 ? "0 0 6px 6px" : "6px 6px 0 0" }, []);
+      return coluna({ width: w, alignItems: "center" }, [
+        coluna({ height: area, width: w, alignItems: "center" }, [
+          coluna({ height: cima, flexShrink: 0, justifyContent: "flex-end", alignItems: "center" }, b.v >= 0 ? [valor, barra] : []),
+          caixa({ width: w + vao, height: 2, flexShrink: 0, background: APOIO }, []),
+          coluna({ alignItems: "center" }, b.v < 0 ? [barra, valor] : []),
+        ]),
+        src ? { type: "img", props: { src, width: 60, height: 60, style: { borderRadius: 30, marginTop: 10 } } }
+          : caixa({ width: 60, height: 60, borderRadius: 30, marginTop: 10, background: CARTAO, alignItems: "center", justifyContent: "center", fontSize: 24, fontWeight: 700, color: APOIO }, letrasDe(b.nome)),
+        texto(20, nomeCurto(b.nome, w), { fontWeight: 700, marginTop: 6, textAlign: "center", justifyContent: "center", whiteSpace: "nowrap" }),
+        texto(19, b.quando, { color: APOIO }),
+      ]);
+    }));
+    return coluna({ width: 1200, height: 630, boxSizing: "border-box", padding: "36px 56px 30px", justifyContent: "space-between" }, [
+      caixa({ justifyContent: "space-between", alignItems: "center" }, [texto(28, i.topo, { color: APOIO }), marca()]),
+      coluna({}, [
+        texto(tamanhoDe(i.titulo, [34, 56], [40, 48], [46, 43], [99, 38]), i.titulo, { fontWeight: 700, lineHeight: 1.08 }),
+        texto(i.linha.length > 88 ? 23 : 26, i.linha, { color: APOIO, marginTop: 8 }),
+      ]),
+      caixa({ gap: vao, justifyContent: "center" }, colunas),
+      i.aviso && texto(20, i.aviso, { color: APOIO, justifyContent: "center" }),
+    ]);
+  },
+  /** Quem está nas pontas da lista, com o número em cima da foto. */
+  async pontas(i, origem) {
+    const total = i.grupos.reduce((s, [, g]) => s + g.length, 0);
+    const vao = 6;
+    const w = Math.floor((1200 - vao * (total - 1)) / total);
+    const comRotulo = i.grupos.some(([r]) => r);
+    const h = comRotulo ? 330 : 380;
+    const grupos = await Promise.all(i.grupos.map(async ([rotulo, g]) => coluna({}, [
+      rotulo && texto(27, rotulo, { fontWeight: 700, padding: "0 0 10px 16px" }),
+      caixa({ gap: vao }, await Promise.all(g.map((p) => fotoCheia(p.foto, origem, w, h, [p.valor, p.nome.length > 26 ? `${p.nome.slice(0, 24).trimEnd()}...` : p.nome, p.linha], p.valor.length > 13 ? 34 : 44)))),
+    ])));
+    return coluna({ width: 1200, height: 630, justifyContent: "space-between" }, [
+      coluna({ padding: "32px 56px 0" }, [
+        caixa({ justifyContent: "space-between", alignItems: "center" }, [texto(i.topo.length > 44 ? 23 : 28, i.topo, { color: APOIO }), marca()]),
+        texto(tamanhoDe(i.titulo, [30, 68], [36, 60], [44, 52], [52, 46], [99, 38]), i.titulo, { fontWeight: 700, lineHeight: 1.06, marginTop: 8 }),
+        texto(i.linha.length > 88 ? 22 : 26, i.linha, { color: APOIO, marginTop: 6 }),
+      ]),
+      caixa({ gap: vao }, grupos),
+    ]);
   },
   texto(i) {
     const t = i.titulo;
