@@ -90,7 +90,24 @@ const MEDIDAS_SENADO = [
 ];
 
 /** Medidas do comparador na carreira toda, com os mesmos nomes do mandato. O limite da cota fica de fora: só existe no mandato atual. */
-const medidasCarreira = (medidas, ks) => ks.map((k) => medidas.find((m) => m.k === k) || { k, rot: "Leis que assinou junto", fmt: fmtInt });
+const SO_CARREIRA = [
+  { k: "leis_coautor", rot: "Leis que assinou junto", fmt: fmtInt },
+  { k: "equipe_mensal", rot: "Custo da equipe por mês", fmt: fmtBRL },
+  // Sem "por ano": o pagamento sai depois da escolha, até com a pessoa já fora do cargo.
+  { k: "emendas_total", rot: "Emendas pagas, dinheiro que escolheu onde aplicar", fmt: fmtBRL, semPorAno: true },
+];
+const medidasCarreira = (medidas, ks) => ks.map((k) => [...medidas, ...SO_CARREIRA].find((m) => m.k === k));
+
+export const MORADIA_SENADO = {
+  imovel: "usou um imóvel do Senado para morar em Brasília", auxilio: "recebeu auxílio-moradia",
+  ambos: "usou um imóvel do Senado e também recebeu auxílio-moradia; o Senado não informa em que meses", nenhum: "não usou imóvel do Senado nem auxílio-moradia",
+};
+/** [ano, dados] do ano mais recente com a equipe e os gastos fora da cota publicados; vazio sem nenhum. */
+function recursosDoSenador(l) {
+  const anos = l.recursos.equipe?.pessoas[l.p.id] || {};
+  const ano = Object.keys(anos).sort().pop();
+  return ano ? [ano, anos[ano]] : [];
+}
 
 // Sorteio determinístico por data da coleta, para vitrine sem viés.
 function sorteioDeterministico(lista, n, semente = "") {
@@ -100,6 +117,19 @@ function sorteioDeterministico(lista, n, semente = "") {
     .sort((a, b) => a[0] - b[0])
     .slice(0, n)
     .map(([, x]) => x);
+}
+
+/** Emendas do período, só com os anos em que quem foi eleito já escolhia o destino; null no mandato que não tem. */
+const lerEmendas = (url, n) => getJSON(url, n).catch(() => null).then((e) => (e?.anos[0] > 2023 + 4 * (n - 57) ? e : null));
+/** A linha das emendas no comparador. Em períodos diferentes, por ano: os arquivos têm números diferentes de anos. */
+function linhaDeEmendas(lados, emendasDe, pessoasDe, periodosDiferentes, comumDe) {
+  const total = (l) => (p) => {
+    const v = pessoasDe(emendasDe(l) || {})?.[p.id]?.total;
+    return v == null ? null : periodosDiferentes ? v / emendasDe(l).anos.length : v;
+  };
+  const periodos = [...new Set(lados.map(emendasDe).filter(Boolean).map(({ anos }) => `${anos[0]} a ${anos.at(-1)}`))].sort();
+  return periodos.length > 0 && [`Emendas pagas${periodosDiferentes ? " por ano" : ""}, dinheiro que escolheu onde aplicar`, fmtBRL, false, lados.map((l) => total(l)(l.p)),
+    lados.map((l) => comumDe(l.lista, total(l))), `De ${periodos.join(" e de ")}`];
 }
 
 const comFotoSenado = (s) => ({ ...s, urlFoto: `data/senado/fotos/${s.id}.webp`, urlFotoReserva: `https://legis.senado.leg.br/senadores/fotos-oficiais/${s.id}` });
@@ -137,9 +167,14 @@ export const CARGOS = {
         return [];
       }
     },
-    // `emendas` = o arquivo todo, para o comparador; null no mandato que não tem.
-    lerPerfil: (id, n) => Promise.all([getJSON(`data/senado/senadores/${id}.json`, n), getJSON("data/senado/emendas.json", n).catch(() => null)])
-      .then(([d, emendas]) => ({ ...d, emendas: emendas?.anos[0] > 2023 + 4 * (n - 57) ? emendas : null })),
+    lerPerfil: (id, n) => getJSON(`data/senado/senadores/${id}.json`, n),
+    /** Só para o comparador: { emendas, equipe }, cada um o arquivo todo ou null no período que não tem. */
+    lerRecursos: (n) => Promise.all([lerEmendas("data/senado/emendas.json", n), getJSON("data/senado/recursos.json", n).catch(() => null)])
+      .then(([emendas, equipe]) => ({ emendas, equipe: equipe?.legislatura === n ? equipe : null })),
+    moradiaDe(l) {
+      const [ano, x] = recursosDoSenador(l);
+      return x?.moradia && `Em ${ano}, ${MORADIA_SENADO[x.moradia]}.`;
+    },
     lerComum: (n) => getJSON("data/senado/meta.json", n).then((m) => m.comum),
     lerMeta: (n) => getJSON("data/senado/meta.json", n).catch(() => null),
     async lerVotacoes(n) {
@@ -173,16 +208,25 @@ export const CARGOS = {
     },
     medidasComparar(lados, periodosDiferentes, comumDe) {
       const diasDe = (p) => p.dias ?? p.m.dias;
-      const total = (l) => (p) => l.d.emendas?.senadores[p.id]?.total;
-      const anos = lados.find((l) => l.d.emendas)?.d.emendas.anos;
-      const emendas = anos && ["Emendas pagas, dinheiro que escolheu onde aplicar", fmtBRL, false, lados.map((l) => total(l)(l.p)),
-        lados.map((l) => comumDe(l.lista, total(l))), `De ${anos[0]} a ${anos[anos.length - 1]}`];
+      const emendas = linhaDeEmendas(lados, (l) => l.recursos.emendas, (e) => e.senadores, periodosDiferentes, comumDe);
+      const ultimos = lados.map(recursosDoSenador);
+      const somaFora = (x) => x.fora.reduce((s, [, v]) => s + v, 0);
+      const doAno = (l, ano) => Number(ano) === l.recursos.equipe.ano;
+      const daEquipe = lados.some((l) => l.recursos.equipe) ? [
+        ["Pessoas na equipe", fmtInt, false, ultimos.map(([, x]) => (x ? x.gabinete + x.escritorios || null : null)), lados.map((l) => l.recursos.equipe?.comum.equipe),
+          "No gabinete e nos escritórios do estado", ultimos.map(([ano]) => ano && `Em ${ano}`)],
+        ["Gasto fora da cota em um ano", fmtBRL, false, ultimos.map(([, x]) => (x ? somaFora(x) : null)), lados.map((l) => l.recursos.equipe?.comum.fora),
+          "Viagens oficiais, correios, material, passagens e anúncios", lados.map((l, i) => {
+            const [ano] = ultimos[i];
+            return ano && (!doAno(l, ano) ? `Em ${ano}` : l.recursos.equipe.inteiros.includes(l.p.id) ? `Em ${ano}` : `Em ${ano}, sem estar no cargo o ano todo`);
+          })],
+      ] : [];
       const medidas = MEDIDAS_SENADO.map((m) => {
         if (!(periodosDiferentes && m.total)) return [m.rot, m.fmt, m.pct, lados.map((l) => l.d.m[m.k]), lados.map((l) => l.comum[m.k])];
         const porAno = (p) => (diasDe(p) && p.m[m.k] != null ? (p.m[m.k] * 365) / diasDe(p) : null);
         return [`${m.rot}, por ano`, fmtDec, false, lados.map((l) => porAno(l.p)), lados.map((l) => comumDe(l.lista, porAno))];
       });
-      return emendas ? [...medidas, emendas] : medidas;
+      return [...medidas, ...daEquipe, emendas].filter(Boolean);
     },
     medidasJogos(desde) {
       return [
@@ -237,6 +281,9 @@ export const CARGOS = {
       return lista.map((d) => ({ ...d, m: { ...d.m, semGoverno: falta }, cargo: "deputado", noCargo: d.no_cargo ?? (!ultimoDia || d.m.fim === ultimoDia), dias: d.m.dias, semDatas: !d.m.inicio }));
     },
     lerPerfil: (id, n) => getJSON(`data/deputados/${id}.json`, n),
+    /** Só para o comparador: { emendas, custo }, cada um o arquivo todo ou null no mandato que não tem. */
+    lerRecursos: (n) => Promise.all([lerEmendas("data/emendas.json", n), getJSON("data/custo.json", n).catch(() => null)]).then(([emendas, custo]) => ({ emendas, custo })),
+    moradiaDe: (l) => ({ imovel: "Usou apartamento funcional da Câmara, em todo o mandato ou em parte dele.", auxilio: "Recebeu auxílio-moradia, em todo o mandato ou em parte dele." })[l.recursos.custo?.deputados[l.p.id]?.moradia],
     lerComum: (n) => getJSON("data/medianas.json", n),
     lerMeta: (n) => getJSON("data/meta.json", n).catch(() => null),
     async lerVotacoes(n) {
@@ -278,12 +325,25 @@ export const CARGOS = {
         h("small", { class: "celula-nota" }, `${sigla} ${numero}/${ano}. ${v.descricao.slice(0, 140)}`),
       ];
     },
-    medidasCarreira: medidasCarreira(METRICAS_CAMARA, ["participacao_votos", "presenca_plenario", "alinhamento_governo", "alinhamento_partido", "projetos_peso_autor_principal", "projetos_peso", "leis_principal", "leis_coautor", "cota_mensal"]),
-    lerNumeros: async (p) => p.m,
-    medidasComparar(lados, periodosDiferentes) {
-      return METRICAS_CAMARA
+    medidasCarreira: medidasCarreira(METRICAS_CAMARA, ["participacao_votos", "presenca_plenario", "alinhamento_governo", "alinhamento_partido", "projetos_peso_autor_principal", "projetos_peso", "leis_principal", "leis_coautor", "cota_mensal", "equipe_mensal", "emendas_total"]),
+    /** Os números do mandato, com as emendas e o custo da equipe onde a fonte tem. */
+    async lerNumeros(p, n) {
+      const { emendas, custo } = await this.lerRecursos(n);
+      return { ...p.m, emendas_total: emendas?.deputados[p.id]?.total, equipe_mensal: custo?.deputados[p.id]?.mensal || null };
+    },
+    medidasComparar(lados, periodosDiferentes, comumDe) {
+      const doCusto = (l, p) => l.recursos.custo?.deputados[p.id];
+      // O número de pessoas só vale no mandato em curso: nos guardados, a fonte não é confiável e o arquivo não traz.
+      const pessoas = (l) => (p) => (mandatoAcabou(l.n) ? null : doCusto(l, p)?.pessoas || null);
+      const equipe = [
+        ["Custo da equipe por mês", fmtBRL, false, lados.map((l) => doCusto(l, l.p)?.mensal || null), lados.map((l) => l.recursos.custo?.mediana_gabinete), "Salários de quem trabalha no gabinete, em média"],
+        !periodosDiferentes && ["Pessoas na equipe hoje", fmtInt, false, lados.map((l) => pessoas(l)(l.p)), lados.map((l) => comumDe(l.lista, pessoas(l)))],
+        linhaDeEmendas(lados, (l) => l.recursos.emendas, (e) => e.deputados, periodosDiferentes, comumDe),
+      ].filter(Boolean);
+      const medidas = METRICAS_CAMARA
         .filter((m) => !(periodosDiferentes && ["projetos_peso", "projetos_peso_autor_principal"].includes(m.k)))
         .map((m) => [m.rot, m.fmt, m.pct, lados.map((l) => l.d.m[m.k]), lados.map((l) => l.comum[m.k])]);
+      return [...medidas, ...equipe];
     },
     medidasJogos(desde, pessoas) {
       const teto = pessoas.some((d) => d.m.cota_teto_pct != null);

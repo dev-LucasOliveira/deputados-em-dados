@@ -12,6 +12,7 @@ import { carreiraNasCasas, compararCasas, lerCasa } from "./casas.js";
 import { carreiraNasContas, compararContas, lerContas } from "./contas.js";
 import { carreiraNoGoverno, compararGovernos, lerGovernos } from "./governo.js";
 import { carreiraNoGasto, carreiraNosResultados, compararGastoFederal, compararResultados, lerResultados, tituloResultados } from "./resultados.js";
+import { carreiraNasReceitas, compararReceitas, lerReceitas } from "./receitas.js";
 import { trocarEndereco } from "./rotas.js";
 import { lerPessoas, linkDe, opcoesDeEstado, partidoDe, rolarAteMarcado, ufDe } from "./politicos.js";
 import { avisoLicencas, criarTabela, fmtData, fmtInt, imgDeputado, NOME_UF, norm } from "./app.js";
@@ -246,6 +247,10 @@ function linhaDeBarras({ titulo, rot, fmt, pct, valores, comuns = [], rotulos, n
       apoios[i] && h("span", { class: "comp-bar-apoio" }, apoios[i]))));
 }
 
+/** Uma medida que não é número: uma frase para cada lado. */
+const linhaDeTexto = (rot, textos, rotulos) => h("div", { class: "comp-row" }, h("div", { class: "comp-row-head" }, h("h2", null, rot)),
+  textos.map((t, i) => h("div", { class: "comp-bar-line" }, h("span", { class: "comp-bar-name" }, rotulos[i]), h("span", { class: "comp-bar-apoio" }, t || "sem dado"))));
+
 /** 0,04 por ano não pode virar "0 por ano". */
 const fmtPorAno = (v) => v.toLocaleString("pt-BR", { maximumFractionDigits: v < 1 ? 2 : 1 });
 
@@ -255,8 +260,8 @@ function confrontoDeCarreira(cargo, lados, atual) {
   const medidas = CARGOS[cargo].medidasCarreira;
   const somas = lados.map((l) => somarCarreira(cargo, l.numeros));
   const temDado = ({ k }) => somas.some((s) => s[k]);
-  const apoio = (l, feito) => feito && [
-    feito.porAno > 0 && `${fmtPorAno(feito.porAno)} por ano`,
+  const apoio = (l, feito, semPorAno) => feito && [
+    !semPorAno && feito.porAno > 0 && `${fmtPorAno(feito.porAno)} por ano`,
     feito.de.length < l.mandatos.length && `só ${anosDosMandatos(feito.de)}`, // o mandato que falta nunca vira zero
   ].filter(Boolean).join(", ");
   const faltam = medidas.filter((m) => !temDado(m)).map((m) => m.rot);
@@ -266,11 +271,12 @@ function confrontoDeCarreira(cargo, lados, atual) {
   return h("div", null, topo(cargo, lados, atual),
     h("div", { class: "notice-banner", role: "note" }, h("strong", null, `É a soma de tudo o que cada um fez como ${CARGOS[cargo].um}. `),
       "Quem ficou mais tempo tende a ter totais maiores: veja também o valor por ano. As porcentagens foram refeitas com todos os votos, e os gastos estão em valores da época, sem corrigir a inflação."),
-    medidas.filter(temDado).map(({ k, rot, fmt, pct }) => linhaDeBarras({
-      titulo: "h2", rot, fmt, pct, rotulos, valores: somas.map((s) => s[k]?.valor), notas: [/governo/.test(k) && "O governo de cada época"], apoios: lados.map((l, i) => apoio(l, somas[i][k])) })),
+    medidas.filter(temDado).map(({ k, rot, fmt, pct, semPorAno }) => linhaDeBarras({
+      titulo: "h2", rot, fmt, pct, rotulos, valores: somas.map((s) => s[k]?.valor), notas: [/governo/.test(k) && "O governo de cada época"], apoios: lados.map((l, i) => apoio(l, somas[i][k], semPorAno)) })),
     [parcial && "Onde aparece “só” e os anos, a fonte oficial não tem o dado dos outros mandatos, e eles ficaram fora da conta.",
       semDatas.length > 0 && `Onde falta o valor por ano de ${semDatas.join(" e ")}, a fonte não informa as datas de todos os mandatos.`,
-      `${cargo === "senador" ? "As emendas" : "O limite da cota"} só ${cargo === "senador" ? "aparecem" : "aparece"} na comparação por ${cargo === "senador" ? "período" : "mandato"}: não há dados dos mais antigos.`,
+      cargo === "senador" ? "As emendas, a equipe, a moradia e os gastos fora da cota só aparecem na comparação por período: não há dados dos mais antigos."
+        : "O limite da cota, o tamanho da equipe e a moradia só aparecem na comparação por mandato.",
       primeiro && "Os dados do site começam em 1991: o que veio antes não entra.",
       faltam.length > 0 && `Sem dados suficientes na fonte oficial: ${faltam.join("; ")}.`]
       .filter(Boolean).map((t) => h("p", { class: "quiz-meta" }, t)));
@@ -295,7 +301,7 @@ function avisosDosMandatos(cargo, lados) {
 const NAO_SE_SOMA = () => h("p", { class: "quiz-meta" }, "Votos recebidos e bens declarados são de cada eleição e não se somam. Para comparar, escolha “Um mandato”.");
 
 /** A carreira toda de quem governa: nada de soma única, cada mandato aparece separado. `lados` = [{ nome, p, mandatos, futuros, resultados, contas }]. */
-function confrontoDeGoverno(cargo, lados, atual) {
+function confrontoDeGoverno(cargo, lados, atual, receitas) {
   const doPais = cargo === "presidente";
   const governo = doPais && carreiraNoGoverno(lados);
   const avisos = avisosDosMandatos(cargo, lados);
@@ -303,6 +309,7 @@ function confrontoDeGoverno(cargo, lados, atual) {
   const resultados = carreiraNosResultados(cargo, lados);
   const gasto = doPais && carreiraNoGasto(lados);
   const contas = carreiraNasContas(cargo, lados);
+  const dinheiro = carreiraNasReceitas(cargo, lados, receitas);
   return h("div", null, topo(cargo, lados, atual),
     h("div", { class: "notice-banner", role: "note" }, h("p", null, h("strong", null, "Cada mandato aparece separado, do primeiro ao último. "), doPais ? "Só entra o tempo em que a pessoa governou." : "Sabemos quem venceu cada eleição, mas não quem saiu antes do fim. Por isso, os números são sempre do mandato inteiro."),
       [...avisos, ...(governo?.avisos || [])].map((t) => h("p", null, t))),
@@ -312,6 +319,7 @@ function confrontoDeGoverno(cargo, lados, atual) {
       h("p", { class: "nota-pequena" }, "No alto de cada cartão está a soma. Quem governou por mais tempo tende a ter totais maiores: veja também o valor por ano."),
       governo.atos, governo.fonte),
     contas && grupo(contas.titulo, contas.conteudo),
+    dinheiro && grupo("De onde veio o dinheiro e quanto virou obra", dinheiro),
     !governo && !resultados && !contas && h("p", { class: "quiz-meta" }, "Ainda não temos dados do que aconteceu nestes mandatos."),
     gasto && grupo("O gasto do governo federal", gasto),
     NAO_SE_SOMA());
@@ -327,7 +335,14 @@ function confrontoDeCasa(cargo, lados, atual) {
     cartoes, fonte, NAO_SE_SOMA());
 }
 
-function confronto(cargo, lados, votacoes, atual, governos, contas, resultados, casas) {
+/** As contas do mandato e, junto delas, o que veio de impostos próprios e o que virou obra. */
+function contasEReceitas(cargo, lados, rotulos, contas, receitas) {
+  const [a, b] = [compararContas(cargo, lados, rotulos, contas), compararReceitas(cargo, lados, rotulos, contas, receitas)];
+  return a && b ? { ...a, titulo: a.titulo || `As contas ${cargo === "governador" ? "do governo" : "da prefeitura"} no mandato`, avisos: [...a.avisos, ...b.avisos], linhas: [...a.linhas, ...b.linhas],
+    antes: [a.antes, h("details", { class: "notice-banner" }, h("summary", null, "Impostos próprios e obras: como ler?"), b.explicacao)], fonte: [a.fonte, b.fonte] } : a;
+}
+
+function confronto(cargo, lados, votacoes, atual, governos, contas, resultados, casas, receitas) {
   const info = CARGOS[cargo];
   const daEleicao = ehTse(cargo);
   const outroPeriodo = lados[0].n !== lados[1].n;
@@ -345,7 +360,7 @@ function confronto(cargo, lados, votacoes, atual, governos, contas, resultados, 
   const todas = medidas(cargo, lados, outroPeriodo);
   const linhas = todas.filter(completa);
   const faltam = daEleicao ? [] : todas.filter((l) => !completa(l)).map(([rot]) => rot);
-  const governo = governos ? compararGovernos(lados, rotulos, governos) : compararCasas(cargo, lados, casas) || compararContas(cargo, lados, rotulos, contas);
+  const governo = governos ? compararGovernos(lados, rotulos, governos) : compararCasas(cargo, lados, casas) || contasEReceitas(cargo, lados, rotulos, contas, receitas);
   // Vêm primeiro, em tabelas sem barras: o que não depende só de quem governa, e o gasto federal.
   const separadas = [
     ["A economia no período", governo?.economia],
@@ -355,11 +370,12 @@ function confronto(cargo, lados, votacoes, atual, governos, contas, resultados, 
   const comBarras = governo?.linhas.length > 0;
   const comTitulos = comBarras || separadas.length > 0;
   const oComumDe = (comuns, fmt) => (comuns.every((v) => v == null) ? "" : outroGrupo ? lados.map((l, i) => comuns[i] != null && `${fmt(comuns[i])} (${grupoDe(l)})`).filter(Boolean).join(", ") : fmt(comuns[0]));
-  const barra = ([rot, fmt, pct, valores, comuns, nota]) => {
+  const barra = ([rot, fmt, pct, valores, comuns, nota, apoios]) => {
     const oComum = oComumDe(comuns, fmt);
-    return linhaDeBarras({ titulo: comTitulos ? "h3" : "h2", rot, fmt, pct, valores, comuns, rotulos, notas: [nota, oComum && `O comum: ${oComum}`] });
+    return linhaDeBarras({ titulo: comTitulos ? "h3" : "h2", rot, fmt, pct, valores, comuns, rotulos, notas: [nota, oComum && `O comum: ${oComum}`], apoios });
   };
 
+  const moradia = info.moradiaDe && lados.map((l) => info.moradiaDe(l));
   const tem = (re) => linhas.some(([rot]) => re.test(rot));
 
   return h("div", null, topo(cargo, lados, atual), avisos,
@@ -370,7 +386,7 @@ function confronto(cargo, lados, votacoes, atual, governos, contas, resultados, 
     daEleicao && h("div", { class: "notice-banner", role: "note" }, comTitulos ? "Dados do TSE. " : "A comparação é só da eleição, com dados do TSE. ", "O número de votos depende de quantos eleitores há em cada lugar, e os bens são os que a própria pessoa informou, sem corrigir a inflação."),
     outroPeriodo && !daEleicao && h("div", { class: "notice-banner", role: "note" }, h("strong", null, "São períodos diferentes. "),
       `Por isso não há votações em comum${tem(/por ano/i) ? ", e os projetos aparecem por ano no cargo" : ""}. O governo de cada período pode ser outro. ${tem(/cota|gast/i) ? "Os gastos estão em valores da época, sem corrigir a inflação. " : ""}Uma lei leva anos para sair: o período mais antigo teve mais tempo.`),
-    resumo, linhas.map(barra), faltam.length > 0 && h("p", { class: "quiz-meta" }, `Sem dados suficientes na fonte oficial${outroPeriodo ? ", em pelo menos um dos períodos" : ""}: ${faltam.join("; ")}.`), tabela);
+    resumo, linhas.map(barra), moradia?.some(Boolean) && linhaDeTexto("Onde mora em Brasília", moradia, rotulos), faltam.length > 0 && h("p", { class: "quiz-meta" }, `Sem dados suficientes na fonte oficial${outroPeriodo ? ", em pelo menos um dos períodos" : ""}: ${faltam.join("; ")}.`), tabela);
 }
 
 // ---------- Página ----------
@@ -499,12 +515,13 @@ export async function paginaComparar(params) {
           const [quem, resultados, contas] = await Promise.all([carreiraDoLado(l), lerResultados(cargo, uf), lerContas(cargo, uf)]);
           return quem && { ...quem, nome: quem.p.nome, resultados, contas, casas: await Promise.all(quem.mandatos.map((m) => lerCasa(cargo, m.p, m.n))) };
         }));
+        const receitas = await lerReceitas(cargo);
         if (minha !== vez) return;
         if (completos.some((l) => !l)) return vazio(h("p", { class: "lead-copy" }, "Não achamos uma das pessoas. Escolha de novo."));
         const semMandato = completos.find((l) => !l.mandatos.length);
         if (semMandato) return vazio(h("p", { class: "lead-copy" }, `${semMandato.nome} venceu a eleição de ${semMandato.futuros[0]}, e o mandato ainda não começou. Escolha outra pessoa ou compare “Um mandato”.`));
         if (completos[0].eleicoes.some((e) => e.id === completos[1].p.id && e.ano === completos[1].p.ano)) return vazio(h("p", { class: "lead-copy" }, "É a mesma pessoa dos dois lados. Troque uma delas ou compare um mandato com outro."));
-        saida.replaceChildren((governa() ? confrontoDeGoverno : confrontoDeCasa)(cargo, completos, atual));
+        saida.replaceChildren(governa() ? confrontoDeGoverno(cargo, completos, atual, receitas) : confrontoDeCasa(cargo, completos, atual));
         return;
       }
       if (carreira) {
@@ -517,18 +534,19 @@ export async function paginaComparar(params) {
         return;
       }
       const info = CARGOS[cargo];
-      const [completos, votacoes, governos, contas, resultados] = await Promise.all([
+      const [completos, votacoes, governos, contas, resultados, receitas] = await Promise.all([
         Promise.all(lados.map(async (l) => {
-          const [lista, d, comum] = await Promise.all([pessoasDe(l), info.lerPerfil(l.id, l.n), info.lerComum(l.n, l.uf)]);
-          return { n: l.n, lista, d, comum, p: lista.find((p) => p.id === l.id) };
+          const [lista, d, comum, recursos] = await Promise.all([pessoasDe(l), info.lerPerfil(l.id, l.n), info.lerComum(l.n, l.uf), info.lerRecursos?.(l.n)]);
+          return { n: l.n, lista, d, comum, recursos, p: lista.find((p) => p.id === l.id) };
         })),
         lados[0].n === lados[1].n && info.lerVotacoes ? info.lerVotacoes(lados[0].n) : null,
         cargo === "presidente" ? lerGovernos() : null,
         Promise.all(lados.map((l) => lerContas(cargo, String(l.id).split("-")[0]))),
         Promise.all(lados.map((l) => lerResultados(cargo, String(l.id).split("-")[0]))),
+        lerReceitas(cargo),
       ]);
       const casas = await Promise.all(completos.map((l) => lerCasa(cargo, l.p, l.n)));
-      if (minha === vez) saida.replaceChildren(confronto(cargo, completos, votacoes, atual, governos, contas, resultados, casas));
+      if (minha === vez) saida.replaceChildren(confronto(cargo, completos, votacoes, atual, governos, contas, resultados, casas, receitas));
     } catch (e) {
       if (minha === vez) vazio(h("p", { class: "notice-banner" }, `Não foi possível carregar a comparação: ${e.message}`));
     }

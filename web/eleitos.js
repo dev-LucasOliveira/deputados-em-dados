@@ -169,7 +169,7 @@ async function perfilDoEleito(pedida) {
     pais ? lerGovernos() : {},
     lerContas(cargo, x.uf),
     lerResultados(cargo, x.uf),
-    Promise.all(eleicoes.map((e) => lerCasa(cargo, e, e.ano, true))),
+    Promise.all(eleicoes.map((e) => lerCasa(cargo, e, e.ano))),
     pais || cargo === "governador" ? lerPropostas() : {},
     lerReceitas(cargo),
     Promise.all(eleicoes.map(lerCampanha)),

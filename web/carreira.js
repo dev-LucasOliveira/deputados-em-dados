@@ -34,6 +34,8 @@ const CONTAS = {
     leis_principal: total(),
     leis_coautor: total(),
     cota_mensal: media((dias) => Math.max(1, Math.round(dias / 30.4))),
+    equipe_mensal: media((dias) => dias),
+    emendas_total: total(),
   },
   // As contagens do Senado vêm do arquivo de cada senador, em `contagens`: ver contagensDoSenado.
   senador: {
