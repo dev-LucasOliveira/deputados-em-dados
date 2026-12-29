@@ -14,6 +14,7 @@ import { blocoLigacoes, paginaEleito } from "./eleitos.js";
 import { eleicaoDoMandato, iniciais, lerLigacoes } from "./eleitos-dados.js";
 import "./estado.js";
 import { barraNaRota, paginaComparar } from "./comparar.js";
+import { paginaRankings } from "./rankings.js";
 import { ligarMovimento, trocarPagina } from "./movimento.js";
 import { avisoSituacao, contar, lerPoliticos, linkDe, paginaEstado, paginaPoliticos, partidoDe, ufDe, voltarAoEstado } from "./politicos.js";
 import { tituloSimples } from "./pautas-regras.js";
@@ -154,7 +155,7 @@ async function carregarBase() {
 /** O que politicos.js precisa da base da Câmara. */
 export async function baseCamara() {
   await carregarBase();
-  return { indice, metricas: METRICAS, minDias, rotuloMinimo, noCargo: ativosAgora };
+  return { indice, metricas: METRICAS, minDias, rotuloMinimo, noCargo: ativosAgora, semDatas: semHistorico() };
 }
 
 // ---------- Componentes Reutilizáveis ----------
@@ -678,128 +679,6 @@ function renderResultadoCompletoAfinidade(res, respostas, nivel, reiniciar) {
 // ============================================================================
 // PÁGINA 1: HOME EDITORIAL (Fiel às 5 referências enviadas)
 // ============================================================================
-// Rankings em página própria: o início fica para quem só quer achar o seu político.
-async function paginaRankings() {
-  await carregarBase();
-  const politicos = await lerPoliticos();
-  const cargos = Object.keys(CARGOS).filter((c) => !CARGOS[c].tse && politicos.some((p) => p.cargo === c));
-  const cargosRank = cargos.filter((c) => CARGOS[c].rankings);
-  const pessoasDoRank = Object.fromEntries(cargosRank.map((c) => [c, politicos.filter((p) => p.cargo === c && p.dias >= minDias(365))]));
-  const rankingsDe = Object.fromEntries(cargosRank.map((c) => [c, CARGOS[c].rankings(pessoasDoRank[c])]));
-  // Ranking que a fonte não permite em nenhum cargo deste mandato sai do menu.
-  // Também sai aquele em que gente demais empata na ponta: os três primeiros seriam só ordem alfabética.
-  const rankServe = (c, k) => {
-    const cfg = rankingsDe[c][k];
-    const v = cfg ? pessoasDoRank[c].map((p) => p.m[cfg.chave]).filter((x) => x != null).sort((a, b) => b - a) : [];
-    const empate = (x) => v.filter((y) => y === x).length > Math.max(10, v.length / 10);
-    return v.length > 0 && v[0] !== v.at(-1) && !empate(v[0]) && !(cfg.pontas && empate(v.at(-1)));
-  };
-  const temNoRank = (k) => cargosRank.some((c) => rankServe(c, k));
-  let rankCargo = cargosRank.includes(cargoPadrao()) ? cargoPadrao() : cargosRank[0];
-  const rankTemDado = (k) => rankServe(rankCargo, k);
-  let rankAtivo = Object.keys(rankingsDe[rankCargo]).find(rankTemDado) || Object.keys(rankingsDe[rankCargo])[0];
-  const tituloRank = h("h2", { class: "rank-panel-title" });
-  const subRank = h("p", { class: "rank-panel-sub" });
-  const listaRank = h("div", { class: "rank-listas" });
-  const painelRank = h("div", { role: "tabpanel", id: "painel-rank", tabindex: "0" }, tituloRank, subRank, listaRank);
-  const menuRank = h("div", { class: "rank-menu", role: "tablist", "aria-label": "Categorias de ranking" });
-
-  const notaRank = h("span");
-
-  function renderRanking() {
-    const mapa = rankingsDe[rankCargo];
-    if (!mapa[rankAtivo] || !rankTemDado(rankAtivo)) rankAtivo = Object.keys(mapa).find(rankTemDado) || Object.keys(mapa)[0];
-    for (const b of menuRank.children) b.hidden = !mapa[b.dataset.k] || !rankTemDado(b.dataset.k);
-    notaRank.textContent = semHistorico() && rankCargo === "deputado"
-      ? `A Câmara não publica as datas deste mandato: só entra quem tem pelo menos ${rotuloMinimo()} entre a primeira e a última votação. Os números não são notas. `
-      : `Só entra quem ficou pelo menos ${rotuloMinimo()} no cargo. Os números não são notas: viagens oficiais, por exemplo, também reduzem a participação. `;
-    const cfg = mapa[rankAtivo];
-    tituloRank.textContent = cfg.titulo;
-    const avisoGasto = rankCargo === "deputado" && rankAtivo === "gastos" && avisoGastoRecente(legislatura());
-    subRank.textContent = avisoGasto ? `${cfg.sub} ${avisoGasto}` : cfg.sub;
-
-    const ordenados = pessoasDoRank[rankCargo]
-      .filter((d) => d.m[cfg.chave] != null)
-      .sort((a, b) => b.m[cfg.chave] - a.m[cfg.chave])
-      .map((d, i, l) => ({ d, pos: l.findIndex((x) => x.m[cfg.chave] === d.m[cfg.chave]) + 1 })); // empate divide a posição
-
-    const maxVal = Math.max(ordenados[0]?.d.m[cfg.chave] ?? 0, 1);
-    const linhas = (itens) =>
-      itens.map(({ d, pos }) =>
-        h(
-          "li",
-          { class: "rank-row" },
-          h(
-            "a",
-            { href: linkDe(d) },
-            h("span", { class: "rank-num" }, `${pos}º`),
-            imgDeputado(d),
-            h("div", {}, h("span", { class: "rank-name" }, d.nome), h("span", { class: "rank-party" }, `${partidoDe(d)}, ${ufDe(d)}`), d.etiqueta && h("span", { class: "etiqueta" }, d.etiqueta)),
-            h("div", { class: "rank-val" }, h("strong", {}, cfg.val(d)), h("small", {}, cfg.unid(d))),
-            h("div", { class: "rank-bar-track" }, h("div", { class: "rank-bar-fill", style: `inline-size:${Math.max(4, (100 * d.m[cfg.chave]) / maxVal).toFixed(1)}%` }))
-          )
-        )
-      );
-    const lista = (itens, rotulo) => [rotulo && h("p", { class: "rank-ponta" }, rotulo), h("ol", { class: "rank-list", "aria-label": rotulo || cfg.titulo }, linhas(itens))];
-
-    if (!ordenados.length) {
-      listaRank.replaceChildren(dadoNaoPublicado());
-    } else {
-      listaRank.replaceChildren(
-        ...(cfg.pontas
-          ? [...lista(ordenados.slice(0, 3), cfg.pontas[0]), ...lista(ordenados.slice(-3), cfg.pontas[1])]
-          : lista(ordenados.slice(0, 6))
-        ).filter(Boolean)
-      );
-    }
-
-    const aba = menuRank.querySelector(`[data-k="${rankAtivo}"]`);
-    if (aba) {
-      marcarAba(menuRank, aba);
-      painelRank.setAttribute("aria-labelledby", aba.id);
-    }
-    linkRank.href = real(`#/politicos?cargo=${rankCargo}&ord=${cfg.chave}`);
-    linkRank.textContent = `Ver a lista completa de ${CARGOS[rankCargo].varios}`;
-    for (const b of trocaRank.children) b.setAttribute("aria-pressed", String(b.dataset.cargo === rankCargo));
-  }
-  const linkRank = h("a", { class: "link" });
-  const trocaRank = h("div", { class: "pt-filtros rank-cargos", role: "group", "aria-label": "Cargo" }, cargosRank.map((c) =>
-    h("button", { type: "button", class: "pt-chip", "data-cargo": c, onclick: () => { rankCargo = c; renderRanking(); } }, CARGOS[c].titulo)));
-
-  for (const [k, cfg] of Object.entries(rankingsDe[rankCargo]).filter(([k]) => temNoRank(k))) {
-    menuRank.append(
-      h(
-        "button",
-        {
-          type: "button",
-          role: "tab",
-          class: "rank-tab",
-          id: `aba-rank-${k}`,
-          "aria-controls": "painel-rank",
-          "data-k": k,
-          onclick: () => {
-            rankAtivo = k;
-            renderRanking();
-          },
-        },
-        cfg.aba
-      )
-    );
-  }
-  teclasDeAbas(menuRank);
-  renderRanking();
-
-  return h("section", { class: "container section-pad" },
-    h("h1", { class: "titulo-lg" }, "O que os números mostram"),
-    h("p", { class: "lead-copy" }, "Quem está nas pontas de cada lista. Cada cargo é comparado só com ele mesmo."),
-    h("div", { class: "rank-grade" },
-      h("div", { class: "rank-lado" },
-        cargosRank.length > 1 && trocaRank,
-        menuRank,
-        h("p", { class: "rank-nota" }, notaRank, h("a", { href: "#/metodologia" }, "Entenda as contas"))),
-      h("div", {}, painelRank, h("p", {}, linkRank))));
-}
-
 async function paginaHome() {
   await carregarBase();
   const [votacao, politicos, custo, base, temGovernador] = await Promise.all([
@@ -3266,7 +3145,7 @@ async function rotear() {
     else if (partes[0] === "comparar") view = await paginaComparar(params);
     else if (partes[0] === "afinidade") view = await paginaAfinidade(params);
     else if (partes[0] === "jogos") view = await paginaJogos(params);
-    else if (partes[0] === "rankings") view = await paginaRankings();
+    else if (partes[0] === "rankings") view = await paginaRankings(params);
     else if (partes[0] === "metodologia") view = await paginaMetodologia();
     else view = await paginaHome();
 

@@ -134,6 +134,23 @@ function linhaDeEmendas(lados, emendasDe, pessoasDe, periodosDiferentes, comumDe
 
 const comFotoSenado = (s) => ({ ...s, urlFoto: `data/senado/fotos/${s.id}.webp`, urlFotoReserva: `https://legis.senado.leg.br/senadores/fotos-oficiais/${s.id}` });
 
+// ---------- Rankings iguais nas duas Casas ----------
+const RANK_RELATORIAS = { aba: "Relatorias", titulo: "Quem foi relator de mais propostas?", sub: "O relator estuda a proposta e recomenda aprovar, mudar ou rejeitar. Quem escolhe o relator é o presidente da comissão ou da Casa.", chave: "relatorias", val: (p) => fmtInt(p.m.relatorias), unid: (p) => (p.m.relatorias === 1 ? "proposta" : "propostas") };
+const RANKS_EMENDAS = {
+  emendas: { aba: "Emendas", titulo: "Quem teve mais dinheiro de emendas pago?", sub: "Dinheiro do orçamento federal que a pessoa escolheu onde aplicar e que já foi pago. O limite por ano é igual para todos da mesma Casa, por isso os primeiros ficam quase empatados.", chave: "emendas_total", val: (p) => fmtBRL(p.m.emendas_total), unid: () => "pagos" },
+  cidades: { aba: "Cidades", titulo: "Quem mandou emendas para mais cidades?", sub: "Cidades que receberam dinheiro de emendas da pessoa. Atender mais cidades espalha o dinheiro; atender menos concentra. Nenhum dos dois é melhor.", chave: "emendas_cidades", val: (p) => fmtInt(p.m.emendas_cidades), unid: (p) => (p.m.emendas_cidades === 1 ? "cidade" : "cidades") },
+};
+/** O que só os rankings leem, junto dos números de cada pessoa: emendas, relatorias e equipe. */
+export async function comRecursos(cargo, pessoas, n) {
+  const { emendas, custo } = await CARGOS[cargo].lerRecursos(n);
+  const relatorias = cargo === "deputado" ? await getJSON("data/relatorias.json", n).catch(() => null) : null;
+  return pessoas.map((p) => {
+    const e = (emendas?.deputados || emendas?.senadores)?.[p.id];
+    return { ...p, m: { ...p.m, emendas_total: e?.total, emendas_cidades: e?.n_cidades,
+      relatorias: relatorias ? relatorias.deputados[p.id]?.total : p.m.relatorias, equipe_mensal: custo?.deputados[p.id]?.mensal || null } };
+  });
+}
+
 // ---------- Cadastro dos cargos ----------
 // Mandato em que a fonte não diz o que o governo pediu: a linha sai, em vez de um traço em todos.
 const semGoverno = (m, comum, chave) => m.semGoverno || (Object.keys(comum).length > 0 && comum[chave] == null);
@@ -250,6 +267,8 @@ export const CARGOS = {
       projetos: { aba: "Projetos", titulo: "Quem mais apresentou projetos?", sub: "Projetos de lei em que o senador é o primeiro a assinar. Quantidade não mede qualidade.", chave: "projetos_principal", val: (s) => fmtInt(s.m.projetos_principal), unid: (s) => `como primeiro autor; assinou ${fmtInt(s.m.projetos)} ao todo` },
       gastos: { aba: "Gastos", titulo: "Quem mais gastou da cota por mês?", sub: "Média por mês. A cota paga passagens, escritório e divulgação, e o limite muda conforme o estado.", chave: "cota_mensal", val: (s) => fmtBRL(s.m.cota_mensal), unid: () => "por mês" },
       leis: { aba: "Leis", titulo: "Quem é o primeiro autor de mais leis?", sub: "Leis em que o senador é o primeiro a assinar. Aprovar uma lei costuma levar anos.", chave: "leis_principal", val: (s) => fmtInt(s.m.leis_principal), unid: () => "como primeiro autor" },
+      relatorias: { ...RANK_RELATORIAS, sub: `${RANK_RELATORIAS.sub} Entram as das comissões.` },
+      ...RANKS_EMENDAS,
     }),
     vitrine(noCargo, meta) {
       return { pessoas: sorteioDeterministico(noCargo, 4, meta?.gerado_em || ""), nota: "Quatro nomes sorteados. O sorteio muda quando os dados são atualizados." };
@@ -379,6 +398,11 @@ export const CARGOS = {
           ? { aba: "Gastos", titulo: "Quem mais usou do limite da cota?", sub: "A cota paga passagens, combustível, escritório e divulgação. O limite é maior para quem mora longe de Brasília.", chave: "cota_teto_pct", val: (d) => fmtPct(d.m.cota_teto_pct), unid: () => "do limite" }
           : { aba: "Gastos", titulo: "Quem mais gastou da cota por mês?", sub: "Média por mês. A cota paga passagens, combustível, escritório e divulgação, e o limite muda conforme o estado.", chave: "cota_mensal", val: (d) => fmtBRL(d.m.cota_mensal), unid: () => "por mês" },
         leis: { aba: "Leis", titulo: "Quem é o primeiro autor de mais leis?", sub: "Leis em que o deputado é o primeiro a assinar. A maioria não tem nenhuma: aprovar uma lei costuma levar anos.", chave: "leis_principal", val: (d) => fmtInt(d.m.leis_principal), unid: (d) => `como primeiro autor; ${textoCoautor(d.m)}` },
+        presenca: { aba: "Presença", titulo: "Quem mais e quem menos vai às sessões?", sub: "Em quantas das sessões de votação do Plenário cada um registrou presença. Licenças não contam como falta.", chave: "presenca_plenario", pontas: ["Foram a mais sessões", "Foram a menos sessões"], val: (d) => fmtPct(d.m.presenca_plenario), unid: () => "das sessões" },
+        partido: { aba: "Partido", titulo: "Quem mais e quem menos vota com o próprio partido?", sub: "Quantos votos foram iguais ao que o líder do partido pediu. Mostra posição, não qualidade.", chave: "alinhamento_partido", pontas: ["Mais votos iguais", "Menos votos iguais"], val: (d) => fmtPct(d.m.alinhamento_partido), unid: () => "dos votos iguais" },
+        relatorias: { ...RANK_RELATORIAS, sub: `${RANK_RELATORIAS.sub} Só contam propostas deste mandato, para o relator mais recente.` },
+        ...RANKS_EMENDAS,
+        equipe: { aba: "Equipe", titulo: "Quem tem a equipe que custa mais e a que custa menos?", sub: "Salários de quem trabalha no gabinete, em média por mês. O limite é igual para todos os deputados.", chave: "equipe_mensal", pontas: ["Custam mais", "Custam menos"], val: (d) => fmtBRL(d.m.equipe_mensal), unid: () => "por mês" },
       };
     },
     vitrine(noCargo) {

@@ -12,7 +12,12 @@ export function doLugar(e, resultados, contas) {
 }
 
 /** Código da cidade no IBGE, pelo nome que ela tem no TSE. */
-export const codigoDaCidade = (p, nomes) => nomes?.[Object.keys(nomes).find((n) => norm(n) === norm(p.municipio))];
+const codigos = new WeakMap();
+export function codigoDaCidade(p, nomes) {
+  if (!nomes) return undefined;
+  if (!codigos.has(nomes)) codigos.set(nomes, new Map(Object.entries(nomes).reverse().map(([n, codigo]) => [norm(n), codigo])));
+  return codigos.get(nomes).get(norm(p.municipio));
+}
 
 export const faixa = (a, b) => (a === b ? String(a) : `${a} a ${b}`);
 const MINIMO = { nascidos: 500, populacao: 100000 }; // abaixo disso, poucos casos mudam a conta inteira

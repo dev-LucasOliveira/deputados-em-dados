@@ -3433,3 +3433,14 @@ button.no-tempo-mandato[aria-pressed="true"] { background: var(--areia); }
 @keyframes subir-coluna { from { clip-path: inset(100% 0 0 0); } }
 @keyframes aparecer-leitura { from { opacity: 0; transform: translateY(4px); } }
 .comp-bar-line .track-fill-b { background: var(--dourado); }
+.rank-lugar { display: flex; flex-wrap: wrap; gap: 1rem; margin-block-end: 1.5rem; }
+.rank-lugar:not(:has(> :not([hidden]))) { display: none; }
+.rank-estado { flex: 0 1 260px; }
+[aria-busy="true"] > .rank-listas { opacity: .45; }
+.rank-estado[hidden] { display: none; }
+.rank-listas > .btn-outline { margin-block-start: 1.25rem; }
+/* São muitas listas: no computador o menu rola dentro da tela, em vez de sumir embaixo. */
+@media (min-width: 860px) {
+  .rank-lado { display: flex; flex-direction: column; max-block-size: calc(100vh - var(--header-h) - 3rem); }
+  .rank-menu { overflow-y: auto; scrollbar-width: thin; }
+}

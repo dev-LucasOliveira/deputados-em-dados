@@ -79,6 +79,9 @@ function resumir(lugar, eleicao, contas) {
   };
 }
 
+/** O mandato de uma pessoa, para os rankings; null antes da posse. */
+export const contasDoMandato = (p, contas) => (contas && jaComecou(p.cargo, p.ano) ? resumir(lugarDe(p, contas), p.ano, contas) : null);
+
 const periodo = (anos) => (anos.length === 1 ? String(anos[0]) : anos.at(-1) - anos[0] === anos.length - 1 ? `${anos[0]} a ${anos.at(-1)}` : `${anos.slice(0, -1).join(", ")} e ${anos.at(-1)}`);
 const meio = (valores) => {
   const v = valores.filter((x) => x != null).sort((a, b) => a - b);

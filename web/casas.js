@@ -21,6 +21,8 @@ const CASAS = {
   "estadual-TO": { nome: "Assembleia Legislativa do Tocantins", curto: "na Assembleia do Tocantins", desde: 2022, da: "da Assembleia", zeroIncerto: true },
   "vereador-SP": { nome: "Câmara Municipal de São Paulo", curto: "na Câmara Municipal de São Paulo", desde: 2016, da: "da Câmara Municipal", cidade: "SÃO PAULO" },
 };
+/** Estados em que temos projetos e leis do cargo. */
+export const casasDe = (cargo) => Object.keys(CASAS).filter((k) => k.startsWith(`${cargo}-`)).map((k) => k.split("-")[1]);
 const daPessoa = (cargo, p) => {
   const casa = CASAS[`${cargo}-${p.uf}`];
   return casa && (!casa.cidade || String(p.municipio).toLocaleUpperCase("pt-BR") === casa.cidade) ? casa : null;
