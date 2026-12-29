@@ -3,9 +3,10 @@
 import { h, linkFora } from "./pautas.js";
 import { fmtData } from "./app.js";
 import { fmtInt } from "./formato.js";
-import { jaComecou } from "./eleitos-dados.js";
+import { anosNoGoverno, pontosNoTempo } from "./carreira.js";
+import { jaComecou, posseDe } from "./eleitos-dados.js";
 import { bloco, detalhes } from "./perfil.js";
-import { folhas, numeroGrande } from "./visual.js";
+import { cartaoNoTempo, folhas, numeroGrande } from "./visual.js";
 
 const CASAS = {
   "estadual-MG": { nome: "Assembleia Legislativa de Minas Gerais", curto: "na Assembleia de Minas Gerais", desde: 2014, da: "da Assembleia" },
@@ -59,14 +60,20 @@ export function blocoCasa(casas) {
     h("p", { class: "pergunta-fonte" }, `Fonte: ${lidas[0].casa.nome}, até ${fmtData(lidas[0].ate)}.`));
 }
 
+/** O que dizer quando não dá para comparar os trabalhos: `a` e `b` são as casas de cada um, ou nada. Null quando dá. */
+function avisoDeFora(cargo, a, b) {
+  const onde = cargo === "estadual" ? "de Minas Gerais, desde a eleição de 2014" : "da cidade de São Paulo, desde a eleição de 2016";
+  if (!a && !b) return `Não existe uma fonte única no país com o que cada um fez no cargo. Por enquanto, temos projetos e leis só ${cargo === "estadual" ? "dos deputados" : "dos vereadores"} ${onde}.`;
+  return a === b ? null : `Projetos e leis só aparecem quando os dois são ${onde}: cada casa conta do seu jeito.`;
+}
+
 /** No comparador: barras quando os dois são da mesma casa. Senão, só o aviso do que falta. */
 export function compararCasas(cargo, lados, casas) {
   if (!["estadual", "vereador"].includes(cargo)) return null;
   const [a, b] = casas;
   const nada = (aviso) => ({ linhas: [], avisos: [aviso] });
-  const onde = cargo === "estadual" ? "de Minas Gerais, desde a eleição de 2014" : "da cidade de São Paulo, desde a eleição de 2016";
-  if (!a && !b) return nada(`Não existe uma fonte única no país com o que cada um fez no cargo. Por enquanto, temos projetos e leis só ${cargo === "estadual" ? "dos deputados" : "dos vereadores"} ${onde}.`);
-  if (!a || !b || a.casa !== b.casa) return nada(`Projetos e leis só aparecem quando os dois são ${onde}: cada casa conta do seu jeito.`);
+  const deFora = avisoDeFora(cargo, a?.casa, b?.casa);
+  if (deFora) return nada(deFora);
   if (!a.pessoa || !b.pessoa) return nada(`Não achamos ${[a, b].map((c, i) => !c.pessoa && lados[i].d.nome).filter(Boolean).join(" nem ")} com certeza na lista ${a.casa.da}. Por isso não dá para comparar projetos e leis.`);
   const medida = (rot, ver, comum) => [rot, fmtInt, false, casas.map((c) => ver(c.pessoa)), casas.map((c) => comum(c))];
   return {
@@ -78,5 +85,55 @@ export function compararCasas(cargo, lados, casas) {
       medida("Leis sem contar nomes de lugares, datas e homenagens", outras, () => null),
     ].filter(Boolean),
     fonte: h("p", { class: "quiz-meta" }, `${CONTA} ${SAIU} Fonte: ${a.casa.nome}, até ${fmtData(a.ate)}.`),
+  };
+}
+
+/** Quantos anos do mandato já passaram até a data dos dados: o que está em curso conta só a parte dele. */
+const anosPassados = (cargo, ano, ate) => (Math.min(new Date(`${ate}T00:00:00`), posseDe(cargo, ano + 4)) - posseDe(cargo, ano)) / (365.25 * 864e5);
+
+/** A carreira toda na mesma casa: { avisos, linhas: [[rótulo, somas]], cartoes, fonte }. `lados` = [{ nome, p, mandatos: [{ n, p }], casas }], com `casas` na ordem dos mandatos. */
+export function carreiraNasCasas(cargo, lados) {
+  const [casa, outra] = lados.map((l) => daPessoa(cargo, l.p));
+  const deFora = avisoDeFora(cargo, casa, outra);
+  if (deFora) return { avisos: [deFora], linhas: [] };
+  const todas = [["Projetos de lei que assinou", (x) => x.projetos], ["Projetos que viraram lei", (x) => x.leis], ["Leis sem contar nomes de lugares, datas e homenagens", outras]]
+    .map(([rot, ver]) => [rot, ver, lados.map((l) => {
+      const com = l.mandatos.map((m, i) => ({ m, c: l.casas[i] })).filter(({ c }) => c?.pessoa && ver(c.pessoa) != null);
+      if (!com.length) return null;
+      const valor = com.reduce((t, { c }) => t + ver(c.pessoa), 0);
+      const anos = com.reduce((t, { m, c }) => t + anosPassados(cargo, m.n, c.ate), 0);
+      return { valor, porAno: anos >= 1 ? valor / anos : null, de: com.map(({ m, c }) => ({ ...m, g: { fim: `${m.n + 4}-12-31`, ate: c.ate } })) }; // com `g`, o mandato em curso sai como "a hoje"
+    })]);
+  const feitas = todas.filter(([, , somas]) => somas.some(Boolean));
+  const somaDe = (k, i) => todas[k][2][i];
+  const lidas = lados.flatMap((l) => l.casas).filter(Boolean);
+  const avisos = [
+    lados.some((l) => l.mandatos.some((m) => m.n < casa.desde)) && `Os dados ${casa.da} começam no mandato de ${casa.desde + 1}: o que veio antes fica sem dado.`,
+    ...lados.map((l) => {
+      const sem = l.mandatos.filter((_, i) => l.casas[i] && !l.casas[i].pessoa);
+      return sem.length > 0 && `Não achamos ${l.nome} com certeza na lista ${casa.da} de ${anosNoGoverno(sem)}. O nome pode ser outro, ou a pessoa pode não ter assumido.`;
+    }),
+  ].filter(Boolean);
+  const porAno = (v) => `${v.toLocaleString("pt-BR", { maximumFractionDigits: v < 1 ? 2 : 1 })} por ano`; // 0,04 não pode virar "0 por ano"
+  const cartao = (textos, k, ver) => cartaoNoTempo({ ...textos, fmt: fmtInt,
+    resumo: lados.map((l, i) => {
+      const s = somaDe(k, i);
+      const resto = k === 1 && somaDe(2, i);
+      return s ? [l.nome, fmtInt(s.valor), [[k ? "leis" : "projetos", s.porAno > 0 && porAno(s.porAno), s.de.length < l.mandatos.length && `só ${anosNoGoverno(s.de)}`].filter(Boolean).join(", "), resto && `${fmtInt(resto.valor)} sem contar nomes de lugares, datas e homenagens`]] : [l.nome, "sem dado"];
+    }),
+    pontos: pontosNoTempo(lados, (_, i, j) => {
+      const c = lados[i].casas[j];
+      return c?.pessoa && ver(c.pessoa, c);
+    }) });
+  return {
+    avisos,
+    linhas: feitas.map(([rot, , somas]) => [rot, somas]),
+    cartoes: feitas.length > 0 && h("div", { class: "no-tempo-grade" }, [
+      cartao({ pergunta: "Quantos projetos de lei assinou?", medida: "Sozinho ou com outros, na mesma casa" }, 0, (x, c) => x.projetos != null && { valores: [x.projetos], numero: `${fmtInt(x.projetos)} ${x.projetos === 1 ? "projeto" : "projetos"}`,
+        frase: `O comum na casa, neste mandato, é ${fmtInt(c.comum.projetos)}.` }),
+      cartao({ pergunta: "Quantos projetos viraram lei?", medida: "Leis que a pessoa ajudou a fazer", legenda: "Em cada mandato, a coluna clara são todas as leis. A escura deixa de fora nomes de lugares, datas e homenagens." }, 1, (x, c) => ({ valores: [x.leis, outras(x)], numero: `${fmtInt(x.leis)} ${x.leis === 1 ? "lei" : "leis"}`,
+        frase: `O comum na casa, neste mandato, é ${fmtInt(c.comum.leis)}.${x.leis ? ` Das ${x.leis === 1 ? "leis da pessoa" : `${fmtInt(x.leis)} da pessoa`}, sem contar nomes de lugares, datas e homenagens, ${outras(x) === 1 ? "sobra 1" : outras(x) ? `sobram ${fmtInt(outras(x))}` : "não sobra nenhuma"}.` : ""}` })),
+    ]),
+    fonte: lidas.length > 0 && h("p", { class: "quiz-meta" }, `${CONTA} ${SAIU}${lidas.some((c) => emAndamento(c.ano)) ? ` ${TEMPO}` : ""} Fonte: ${casa.nome}, até ${fmtData(lidas.map((c) => c.ate).sort().at(-1))}.`),
   };
 }

@@ -5,7 +5,7 @@ import { legislaturas, periodoPorExtenso } from "./legislatura.js";
 import { fmtBRL, fmtInt, fmtPct } from "./formato.js";
 import { anoDaEleicao, jaComecou, marcarTrocas, MUNICIPAIS, pessoaDe, TSE_COMPLETO } from "./eleitos-regras.js";
 
-export { anoDaEleicao, iniciais, jaComecou, legivel, siglaLegivel, TSE_COMPLETO } from "./eleitos-regras.js";
+export { anoDaEleicao, iniciais, jaComecou, legivel, mesmaCidade, posseDe, siglaLegivel, TSE_COMPLETO } from "./eleitos-regras.js";
 
 // ---------- Leitura ----------
 const guardados = new Map();

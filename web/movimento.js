@@ -2,7 +2,7 @@
 // Com "reduzir movimento" ligado no aparelho, nada daqui roda e tudo já aparece no lugar.
 const parado = matchMedia("(prefers-reduced-motion: reduce)");
 
-const BARRAS = ".rank-bar-fill, .track-fill-a, .track-fill-b, .trilho > i, .bens-barra, .numeros-topo .tem-barra, .dep-card-metrics .tem-barra";
+const BARRAS = ".rank-bar-fill, .track-fill-a, .track-fill-b, .trilho > i, .bens-barra, .no-tempo-colunas, .numeros-topo .tem-barra, .dep-card-metrics .tem-barra";
 const BLOCOS = ".dep-item, .dep-grid-4 > .dep-card, .rank-row, .uf-cell, .editorial-box, .titulo-lg:not(h1), .hero-rostos > li";
 
 const visor = new IntersectionObserver((entradas) => {

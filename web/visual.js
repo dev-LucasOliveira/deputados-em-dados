@@ -29,6 +29,63 @@ export const listaDeBarras = (itens) => h("ul", { class: "cidades-barras" }, ite
   h("p", null, h("span", null, rotulo), h("strong", null, texto)),
   h("div", { class: "trilho", "aria-hidden": "true" }, h("i", { style: `inline-size:${lado(parte)}%` })))));
 
+/** Uma pergunta respondida em colunas, uma por mandato, na ordem do tempo. Tocar num mandato troca o número e a frase.
+ *  `pontos` = [{ nome, lado: 0 ou 1, anos, valores: [um número, ou dois], numero, frase, quando }]; sem `valores` é "sem dado", ou o que `sem` disser.
+ *  Valor null num par deixa a vaga vazia. `resumo` = [[nome, valor, [linhas de apoio]]], a soma de cada pessoa, só para o que se soma. */
+export function cartaoNoTempo({ pergunta, medida, pontos, fmt, legenda, resumo }) {
+  const cheios = pontos.filter((p) => p.valores);
+  if (!cheios.length) return null;
+  const todos = cheios.flatMap((p) => p.valores).filter((v) => v != null);
+  const [alto, baixo] = [Math.max(0, ...todos), Math.max(0, ...todos.map((v) => -v))];
+  const parte = (v) => (100 * Math.abs(v)) / (alto + baixo || 1);
+  const chao = parte(baixo);
+  const leitura = h("div", { class: "no-tempo-leitura", "aria-live": "polite" });
+  const botoes = new Map();
+  const ver = (p) => {
+    leitura.replaceChildren(...[
+      h("p", { class: `no-tempo-quem lado-${p.lado}` }, h("i", { "aria-hidden": "true" }), `${p.nome}, ${p.anos}`),
+      h("p", { class: "numero-grande" }, p.numero), h("p", { class: "no-tempo-frase" }, p.frase), p.quando && h("p", { class: "nota-pequena" }, p.quando)].filter(Boolean));
+    botoes.forEach((b, q) => b.setAttribute("aria-pressed", String(q === p)));
+  };
+  const coluna = (v) => h("span", { class: `coluna${v < 0 ? " coluna-abaixo" : ""}`, style: `block-size:${parte(v).toFixed(1)}%;inset-block-end:${(v < 0 ? chao - parte(v) : chao).toFixed(1)}%` }, h("b", null, fmt(v)), h("i"));
+  // No celular cabem seis colunas: passando disso, os mandatos sem dado viram uma frase embaixo.
+  const fora = pontos.length > 6 ? pontos.filter((p) => !p.valores && !p.sem) : [];
+  const semDado = [...new Set(fora.map((p) => p.nome))].map((nome) => `${nome} (${fora.filter((p) => p.nome === nome).map((p) => p.anos).join(", ")})`);
+  const colunas = pontos.filter((p) => !fora.includes(p)).map((p) => {
+    const dentro = [h("span", { class: "no-tempo-area" }, p.valores ? p.valores.map((v) => h("span", { class: "no-tempo-vaga" }, v != null && coluna(v))) : h("span", { class: "no-tempo-sem" }, p.sem || "sem dado")),
+      h("span", { class: "no-tempo-pe" }, h("strong", null, p.nome), h("span", null, p.anos))];
+    const classe = `no-tempo-mandato lado-${p.lado}`;
+    if (!p.valores) return h("div", { class: classe }, dentro);
+    const b = h("button", { type: "button", class: classe, "aria-label": `${p.nome}, ${p.anos}: ${p.numero}`, onclick: () => ver(p) }, dentro);
+    botoes.set(p, b);
+    return b;
+  });
+  ver(cheios.at(-1));
+  const faixa = h("div", { class: `no-tempo-colunas${baixo ? " tem-abaixo" : ""}` }, colunas);
+  // Com mais mandatos do que cabem, começa pelo mais novo, que é o escolhido.
+  const quandoAparecer = new ResizeObserver(() => { if (faixa.clientWidth) { faixa.scrollLeft = faixa.scrollWidth; quandoAparecer.disconnect(); } });
+  quandoAparecer.observe(faixa);
+  return h("section", { class: "no-tempo" }, h("h3", null, pergunta), h("p", { class: "nota-pequena" }, medida),
+    resumo && h("dl", { class: "no-tempo-resumo" }, resumo.map(([nome, valor, apoio], i) => h("div", { class: `lado-${i}` }, h("dt", { class: "no-tempo-quem" }, h("i", { "aria-hidden": "true" }), nome),
+      h("dd", null, h("strong", null, valor), (apoio || []).filter(Boolean).map((t) => h("span", null, t)))))),
+    leitura,
+    faixa, legenda && h("p", { class: "nota-pequena" }, legenda),
+    fora.length > 0 && h("p", { class: "nota-pequena" }, `Sem dado: ${semDado.join(" e ")}.`));
+}
+
+/** "Saúde" vira "Quanto foi para saúde?"; nome próprio, como "Forças Armadas", fica como está. */
+export const quantoFoiPara = (assunto) => `Quanto foi para ${/ \p{Lu}/u.test(assunto) ? assunto : assunto[0].toLowerCase() + assunto.slice(1)}?`;
+
+/** Vários cartões no lugar de um: um botão por assunto troca o cartão. `itens` = [[assunto, cartão]]; com um só, não há o que escolher. */
+export function cartoesPorAssunto(itens) {
+  const com = itens.filter(([, cartao]) => cartao);
+  if (com.length < 2) return com.map(([, cartao]) => cartao);
+  const botoes = com.map(([assunto], i) => h("button", { type: "button", class: "pt-chip", onclick: () => ver(i) }, assunto));
+  const ver = (k) => com.forEach(([, cartao], i) => { cartao.hidden = i !== k; botoes[i].setAttribute("aria-pressed", String(i === k)); });
+  ver(0);
+  return h("div", { class: "por-assunto" }, h("div", { class: "por-assunto-botoes", role: "group", "aria-label": "Escolha um assunto" }, botoes), com.map(([, cartao]) => cartao));
+}
+
 /** Números soltos, sem barra: [[rótulo, valor, observações]]. Para o que não depende só da pessoa. */
 export const medidas = (itens) => h("dl", { class: "medidas" }, itens.map(([rotulo, valor, ...notas]) => h("div", null,
   h("dt", null, rotulo), h("dd", null, h("strong", null, valor), notas.filter(Boolean).map((n) => h("span", null, n))))));

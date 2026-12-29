@@ -5,6 +5,7 @@ import { h } from "./pautas.js";
 import { chaveMateria, classificar, tituloSimples } from "./pautas-regras.js";
 import { fmtBRL, fmtDec, fmtInt, fmtPct, fmtPct0 } from "./formato.js";
 import { CARGOS_TSE } from "./eleitos-dados.js";
+import { contagensDoSenado } from "./carreira.js";
 import { conhecidosPrimeiro, ehConhecido, elencoDosJogos, temConhecidos } from "./conhecidos.js";
 
 // ---------- Leitura de JSON com cache e normalização de nomes ----------
@@ -85,6 +86,9 @@ const MEDIDAS_SENADO = [
   { k: "cota_mensal", rot: "Gasto médio por mês com a cota", fmt: fmtBRL },
 ];
 
+/** Medidas do comparador na carreira toda, com os mesmos nomes do mandato. O limite da cota fica de fora: só existe no mandato atual. */
+const medidasCarreira = (medidas, ks) => ks.map((k) => medidas.find((m) => m.k === k) || { k, rot: "Leis que assinou junto", fmt: fmtInt });
+
 // Sorteio determinístico por data da coleta, para vitrine sem viés.
 function sorteioDeterministico(lista, n, semente = "") {
   const passo = [...semente].reduce((s, c) => (s * 31 + c.charCodeAt(0)) >>> 0, 1);
@@ -157,6 +161,12 @@ export const CARGOS = {
     celulaVotacao(v) {
       const titulo = tituloSimples(v.ementa, 160).titulo || v.id;
       return [v.url ? h("a", { class: "table-link", href: v.url, target: "_blank", rel: "noopener" }, titulo) : titulo, h("small", { class: "celula-nota" }, `${v.id}. ${v.o_que.slice(0, 140)}`)];
+    },
+    medidasCarreira: medidasCarreira(MEDIDAS_SENADO, ["votou_pct", "governo_pct", "projetos", "pecs", "leis_principal", "leis_coautor", "relatorias", "cota_mensal"]),
+    /** Os números de um mandato, com as contagens para refazer as porcentagens. */
+    lerNumeros: async (p, n) => {
+      const [d, vots] = await Promise.all([getJSON(`data/senado/senadores/${p.id}.json`, n), p.m.governo_pct == null ? null : getJSON("data/senado/votacoes.json", n)]);
+      return contagensDoSenado(d, vots);
     },
     medidasComparar(lados, periodosDiferentes, comumDe) {
       const diasDe = (p) => p.dias ?? p.m.dias;
@@ -265,6 +275,8 @@ export const CARGOS = {
         h("small", { class: "celula-nota" }, `${sigla} ${numero}/${ano}. ${v.descricao.slice(0, 140)}`),
       ];
     },
+    medidasCarreira: medidasCarreira(METRICAS_CAMARA, ["participacao_votos", "presenca_plenario", "alinhamento_governo", "alinhamento_partido", "projetos_peso", "leis_principal", "leis_coautor", "cota_mensal"]),
+    lerNumeros: async (p) => p.m,
     medidasComparar(lados, periodosDiferentes) {
       return METRICAS_CAMARA
         .filter((m) => !(periodosDiferentes && m.k === "projetos_peso"))
