@@ -95,12 +95,12 @@ function perguntas(s, votacoes, todos, meta, abrir, encerrado, comPerfil, { elei
   const trabalho = semProjetos
     ? bloco("projetos", "O que propôs?", {}, nota(SEM_DADO_OFICIAL), p("Neste período, os projetos de cada senador não aparecem na base do Senado."), relatou, fonte())
     : bloco("projetos", "O que propôs?", {},
-      numeroGrande(fmtInt(m.projetos), m.projetos === 1 ? "projeto de lei" : "projetos de lei"),
-      nota(`É o que assinou, sozinho ou com colegas. O comum é ${fmtInt(comum.projetos)}.`),
+      numeroGrande(fmtInt(m.projetos_principal), m.projetos_principal === 1 ? "projeto de lei próprio" : "projetos de lei próprios"),
+      nota(`São os que assinou como primeiro autor. O comum é ${fmtInt(comum.projetos_principal)}. Contando os de colegas, assinou ${fmtInt(m.projetos)} ao todo.`),
       p(m.leis ? `${fmtInt(m.leis)} ${m.leis === 1 ? "proposta virou" : "propostas viraram"} lei, ${m.leis_principal ? `${fmtInt(m.leis_principal)} como primeiro autor` : "nenhuma como primeiro autor"}.` : `Nenhuma das propostas virou lei${encerrado ? "" : " até agora"}.`),
       leis.length > 0 && h("ul", null, leis.map((x) => h("li", null, linkMateria(x), `: ${tituloSimples(x.ementa, 110).titulo}`))),
       detalhes("Mudanças na Constituição e propostas que analisou",
-        p(`Também assinou ${fmtInt(m.pecs)} ${m.pecs === 1 ? "proposta" : "propostas"} de mudança na Constituição (o comum: ${fmtInt(comum.pecs)}), que precisam da assinatura de 27 senadores para começar.`),
+        p(`É o primeiro autor de ${fmtInt(m.pecs_principal)} ${m.pecs_principal === 1 ? "proposta" : "propostas"} de mudança na Constituição (o comum: ${fmtInt(comum.pecs_principal)}). Contando as de colegas, assinou ${fmtInt(m.pecs)} ao todo: cada uma precisa da assinatura de 27 senadores para começar.`),
         relatou, fonte()));
 
   const total = s.gastos.reduce((soma, [, x]) => soma + x, 0);

@@ -43,7 +43,7 @@ export function getJSON(url, n) {
 
 export { fmtInt, fmtDec, fmtPct, fmtPct0, fmtBRL };
 
-const projetosTxt = (v) => `${fmtInt(v)} ${v === 1 ? "projeto" : "projetos"}`;
+export const projetosTxt = (v) => `${fmtInt(v)} ${v === 1 ? "projeto" : "projetos"}`;
 const leisTxt = (v) => `${fmtInt(v)} ${v === 1 ? "lei" : "leis"}`;
 export function textoCoautor(m) {
   const n = m.leis_coautor;
@@ -66,8 +66,9 @@ export const METRICAS_CAMARA = [
   { k: "presenca_plenario", rot: "Sessões em que esteve presente", dica: "De cada 100 sessões de votação do Plenário, em quantas registrou presença. O tempo de licença não conta.", fmt: fmtPct, pct: true },
   { k: "alinhamento_governo", rot: "Votou como o governo pediu", dica: "De cada 100 votos Sim ou Não, quantos foram iguais ao que o líder do governo pediu. Mostra posição, não qualidade.", fmt: fmtPct, pct: true },
   { k: "alinhamento_partido", rot: "Votou como o partido pediu", dica: "De cada 100 votos, quantos foram iguais ao que o partido (ou a federação) pediu no dia. Só aparece com pelo menos 20 votações desse tipo.", fmt: fmtPct, pct: true },
-  { k: "projetos_peso", rot: "Projetos que apresentou", dica: "Projetos de lei e propostas de mudança na Constituição que assinou, sozinho ou com outros deputados.", fmt: fmtInt },
-  { k: "projetos_peso_por_ano", rot: "Projetos por ano de mandato", dica: "O mesmo total dividido pelos anos em que esteve no cargo. O tempo de licença não conta.", fmt: fmtDec },
+  { k: "projetos_peso_autor_principal", rot: "Projetos em que é o primeiro autor", dica: "Projetos de lei e propostas de mudança na Constituição em que o deputado é o primeiro a assinar.", fmt: fmtInt },
+  { k: "projetos_principal_por_ano", rot: "Projetos por ano, como primeiro autor", dica: "Os projetos em que é o primeiro autor, divididos pelos anos em que esteve no cargo. O tempo de licença não conta.", fmt: fmtDec },
+  { k: "projetos_peso", rot: "Projetos que assinou, sozinho ou com colegas", dica: "Todos os projetos de lei e propostas de mudança na Constituição com a assinatura do deputado, mesmo sem ser o primeiro da lista.", fmt: fmtInt },
   { k: "leis_principal", rot: "Leis em que é o primeiro autor", dica: "Propostas que viraram lei e que têm o deputado como o primeiro a assinar.", fmt: fmtInt },
   { k: "leis_coautor", rot: "Leis que assinou junto", dica: "Outras leis em que assinou com colegas, sem ser o primeiro da lista.", fmt: fmtInt },
   { k: "cota_mensal", rot: "Gasto médio por mês com a cota", dica: "A cota é o dinheiro público para passagens, combustível, escritório e divulgação. O limite muda conforme o estado.", fmt: fmtBRL },
@@ -77,8 +78,10 @@ export const METRICAS_CAMARA = [
 const MEDIDAS_SENADO = [
   { k: "votou_pct", rot: "Votações em que votou", fmt: fmtPct, pct: true },
   { k: "governo_pct", rot: "Votou como o governo pediu", fmt: fmtPct, pct: true },
-  { k: "projetos", rot: "Projetos de lei que assinou", fmt: fmtInt, total: true },
-  { k: "pecs", rot: "Mudanças na Constituição que assinou", fmt: fmtInt, total: true },
+  { k: "projetos_principal", rot: "Projetos de lei em que é o primeiro autor", fmt: fmtInt, total: true },
+  { k: "projetos", rot: "Projetos de lei que assinou, sozinho ou com colegas", fmt: fmtInt, total: true },
+  { k: "pecs_principal", rot: "Mudanças na Constituição em que é o primeiro autor", fmt: fmtInt, total: true },
+  { k: "pecs", rot: "Mudanças na Constituição que assinou, sozinho ou com colegas", fmt: fmtInt, total: true },
   { k: "leis_principal", rot: "Leis em que é o primeiro autor", fmt: fmtInt },
   { k: "leis", rot: "Leis que assinou, sozinho ou com colegas", fmt: fmtInt },
   { k: "relatorias", rot: "Propostas que relatou", fmt: fmtInt, total: true },
@@ -117,8 +120,8 @@ export const CARGOS = {
     temAfinidade: false,
     temConhecidos: false,
     explica: "Cada estado tem três, com mandato de oito anos. Votam as leis do país e aprovam nomes para cargos como o de ministro do Supremo. Se um deles sai ou tira licença longa, o suplente assume.",
-    numeros: (m, c = {}) => [m.votou_pct == null && m.votou ? ["Votos registrados", fmtInt(m.votou)] : ["Votações em que votou", fmtPct0(m.votou_pct), c.votou_pct != null && fmtPct0(c.votou_pct)], ...(semGoverno(m, c, "governo_pct") ? [] : [["Votou com o governo", fmtPct0(m.governo_pct), c.governo_pct != null && fmtPct0(c.governo_pct)]]), ["Projetos de lei assinados", fmtInt(m.projetos), c.projetos > 0 && fmtInt(c.projetos)]],
-    ordens: () => [["votou_pct", "Votações em que votou"], ["governo_pct", "Votou como o governo pediu"], ["projetos", "Projetos de lei que assinou"], ["leis_principal", "Leis em que é o primeiro autor"], ["cota_mensal", "Gasto médio por mês com a cota"]],
+    numeros: (m, c = {}) => [m.votou_pct == null && m.votou ? ["Votos registrados", fmtInt(m.votou)] : ["Votações em que votou", fmtPct0(m.votou_pct), c.votou_pct != null && fmtPct0(c.votou_pct)], ...(semGoverno(m, c, "governo_pct") ? [] : [["Votou com o governo", fmtPct0(m.governo_pct), c.governo_pct != null && fmtPct0(c.governo_pct)]]), ["Projetos como 1º autor", fmtInt(m.projetos_principal), c.projetos_principal > 0 && fmtInt(c.projetos_principal)]],
+    ordens: () => [["votou_pct", "Votações em que votou"], ["governo_pct", "Votou como o governo pediu"], ["projetos_principal", "Projetos em que é o primeiro autor"], ["projetos", "Projetos de lei que assinou"], ["leis_principal", "Leis em que é o primeiro autor"], ["cota_mensal", "Gasto médio por mês com a cota"]],
     async lerLista(n) {
       try {
         const [lista, senado, camara] = await Promise.all(["senado/senadores", "senado/meta", "meta"].map((arq) => getJSON(`data/${arq}.json`, n)));
@@ -177,8 +180,8 @@ export const CARGOS = {
           tema: { id: "leis", rot: "Leis como 1º autor", titulo: "De quantas leis cada um é o primeiro autor?", sub: "Propostas que viraram lei em que o senador assina primeiro.", fmt: (s) => leisTxt(s.m.leis_principal) } },
         { k: "cota_mensal", rot: "Gasto da cota por mês", menor: true, dif: 1000, quem: "teve a menor média mensal de gasto da cota", txt: (s) => `${fmtBRL(s.m.cota_mensal)}/mês`,
           tema: { id: "cota_mensal", rot: "Uso da cota", titulo: "Quanto gastam da cota por mês?", sub: "Média mensal. A cota paga passagens, escritório e divulgação, e o limite muda conforme o estado.", fmt: (s) => fmtBRL(s.m.cota_mensal) } },
-        { k: "projetos", rot: "Projetos de lei que assinou", quem: "assinou mais projetos de lei", dif: 5, txt: (s) => projetosTxt(s.m.projetos),
-          tema: { id: "projetos", rot: "Projetos", titulo: "Quantos projetos de lei assinaram?", sub: `Projetos de lei assinados desde ${desde}, sozinho ou com colegas.` } },
+        { k: "projetos_principal", rot: "Projetos de lei como 1º autor", quem: "é primeiro autor de mais projetos de lei", dif: 5, txt: (s) => projetosTxt(s.m.projetos_principal),
+          tema: { id: "projetos", rot: "Projetos", titulo: "De quantos projetos de lei cada um é o primeiro autor?", sub: `Projetos de lei em que assina primeiro, desde ${desde}.` } },
         { k: "votou_pct", rot: "Participação em votações", quem: "participou de mais votações do Plenário", dif: 5, txt: (s) => fmtPct(s.m.votou_pct),
           tema: { id: "votos", rot: "Participação em votações", titulo: "Em que parte das votações eles votaram?", sub: "De cada 100 votações do Plenário, em quantas votou, contando as secretas." } },
         { k: "governo_pct", rot: "Votos com o governo", quem: "votou mais vezes como o governo pediu", dif: 5, txt: (s) => fmtPct(s.m.governo_pct),
@@ -190,7 +193,7 @@ export const CARGOS = {
     rankings: () => ({
       participacao: { aba: "Votações", titulo: "Quem mais e quem menos vota?", sub: "Em quantas votações do Plenário cada um votou, contando as secretas. Licenças não contam como falta.", chave: "votou_pct", pontas: ["Votaram mais", "Votaram menos"], val: (s) => fmtPct(s.m.votou_pct), unid: () => "das votações" },
       governo: { aba: "Governo", titulo: "Quem mais e quem menos vota com o governo?", sub: "Quantos votos foram iguais ao que o líder do governo pediu. Mostra posição, não qualidade.", chave: "governo_pct", pontas: ["Mais votos iguais", "Menos votos iguais"], val: (s) => fmtPct(s.m.governo_pct), unid: () => "dos votos iguais" },
-      projetos: { aba: "Projetos", titulo: "Quem mais apresentou projetos?", sub: "Projetos de lei que assinou, sozinho ou com colegas. Quantidade não mede qualidade.", chave: "projetos", val: (s) => fmtInt(s.m.projetos), unid: () => "projetos" },
+      projetos: { aba: "Projetos", titulo: "Quem mais apresentou projetos?", sub: "Projetos de lei em que o senador é o primeiro a assinar. Quantidade não mede qualidade.", chave: "projetos_principal", val: (s) => fmtInt(s.m.projetos_principal), unid: (s) => `como primeiro autor; assinou ${fmtInt(s.m.projetos)} ao todo` },
       gastos: { aba: "Gastos", titulo: "Quem mais gastou da cota por mês?", sub: "Média por mês. A cota paga passagens, escritório e divulgação, e o limite muda conforme o estado.", chave: "cota_mensal", val: (s) => fmtBRL(s.m.cota_mensal), unid: () => "por mês" },
       leis: { aba: "Leis", titulo: "Quem é o primeiro autor de mais leis?", sub: "Leis em que o senador é o primeiro a assinar. Aprovar uma lei costuma levar anos.", chave: "leis_principal", val: (s) => fmtInt(s.m.leis_principal), unid: () => "como primeiro autor" },
     }),
@@ -215,7 +218,7 @@ export const CARGOS = {
     temAfinidade: true,
     temConhecidos: true,
     explica: "Votam as leis do país e o orçamento, com mandato de quatro anos. Cada estado tem de 8 a 70, conforme a população.",
-    numeros: (m, c = {}) => [m.participacao_votos == null && m.votos ? ["Votos registrados", fmtInt(m.votos)] : ["Votações em que votou", fmtPct0(m.participacao_votos), c.participacao_votos != null && fmtPct0(c.participacao_votos)], ...(semGoverno(m, c, "alinhamento_governo") ? [] : [["Votou com o governo", fmtPct0(m.alinhamento_governo), c.alinhamento_governo != null && fmtPct0(c.alinhamento_governo)]]), ["Projetos assinados", fmtInt(m.projetos_peso), c.projetos_peso != null && fmtInt(c.projetos_peso)]],
+    numeros: (m, c = {}) => [m.participacao_votos == null && m.votos ? ["Votos registrados", fmtInt(m.votos)] : ["Votações em que votou", fmtPct0(m.participacao_votos), c.participacao_votos != null && fmtPct0(c.participacao_votos)], ...(semGoverno(m, c, "alinhamento_governo") ? [] : [["Votou com o governo", fmtPct0(m.alinhamento_governo), c.alinhamento_governo != null && fmtPct0(c.alinhamento_governo)]]), ["Projetos como 1º autor", fmtInt(m.projetos_peso_autor_principal), c.projetos_peso_autor_principal != null && fmtInt(c.projetos_peso_autor_principal)]],
     ordens: (camara) => camara.metricas.map((m) => [m.k, m.rot]),
     async lerLista(n) {
       const lista = await getJSON("data/deputados.json", n);
@@ -267,7 +270,7 @@ export const CARGOS = {
     },
     medidasComparar(lados, periodosDiferentes) {
       return METRICAS_CAMARA
-        .filter((m) => !(periodosDiferentes && m.k === "projetos_peso"))
+        .filter((m) => !(periodosDiferentes && ["projetos_peso", "projetos_peso_autor_principal"].includes(m.k)))
         .map((m) => [m.rot, m.fmt, m.pct, lados.map((l) => l.d.m[m.k]), lados.map((l) => l.comum[m.k])]);
     },
     medidasJogos(desde, pessoas) {
@@ -281,8 +284,8 @@ export const CARGOS = {
           tema: { id: "cota_mensal", rot: "Uso da cota", titulo: teto ? "Quanto do limite da cota eles usam?" : "Quanto gastam da cota por mês?", sub: teto ? "Parte usada do limite do estado de cada um, nos dias em exercício." : "Média mensal da Cota Parlamentar, nos meses em exercício.", fmt: (d) => (teto ? fmtPct(d.m.cota_teto_pct) : fmtBRL(d.m.cota_mensal)) } },
         { k: "presenca_plenario", rot: "Presença no Plenário", quem: "registrou a maior presença nas sessões de votação do Plenário", dif: 5, txt: (d) => fmtPct(d.m.presenca_plenario),
           tema: { id: "presenca", rot: "Presença no Plenário", titulo: "Qual a presença deles nas sessões?", sub: "De cada 100 sessões de votação do Plenário, em quantas esteve presente." } },
-        { k: "projetos_peso", rot: "Projetos apresentados", quem: "apresentou mais projetos de lei ou de mudança na Constituição", dif: 5, txt: (d) => projetosTxt(d.m.projetos_peso),
-          tema: { id: "projetos", rot: "Projetos", titulo: "Quantos projetos apresentaram?", sub: `Projetos de lei e de mudança na Constituição assinados desde ${desde}.` } },
+        { k: "projetos_peso_autor_principal", rot: "Projetos como 1º autor", quem: "é primeiro autor de mais projetos de lei ou de mudança na Constituição", dif: 5, txt: (d) => projetosTxt(d.m.projetos_peso_autor_principal),
+          tema: { id: "projetos", rot: "Projetos", titulo: "De quantos projetos cada um é o primeiro autor?", sub: `Projetos de lei e de mudança na Constituição em que assina primeiro, desde ${desde}.` } },
         { k: "participacao_votos", rot: "Participação em votações", quem: "participou de mais votações do Plenário", dif: 5, txt: (d) => fmtPct(d.m.participacao_votos),
           tema: { id: "votos", rot: "Participação em votações", titulo: "Em que parte das votações eles votaram?", sub: "De cada 100 votações do Plenário, em quantas votou." } },
         { k: "alinhamento_governo", rot: "Votos com o governo", quem: "votou mais vezes como o governo pediu", dif: 5, txt: (d) => fmtPct(d.m.alinhamento_governo),
@@ -290,7 +293,7 @@ export const CARGOS = {
         { k: "cota_total", soTema: true, txt: (d) => fmtBRL(d.m.cota_total),
           tema: { id: "cota_total", rot: "Cota no mandato todo", titulo: `Quanto gastaram da cota desde ${desde}?`, sub: "Tudo o que gastaram da cota no mandato, já com os descontos." } },
         { k: "alinhamento_partido", rot: "Votos com o partido", quem: "votou mais vezes como o próprio partido pediu", dif: 5, txt: (d) => fmtPct(d.m.alinhamento_partido) },
-        { k: "projetos_peso_por_ano", rot: "Projetos por ano de mandato", quem: "apresentou mais projetos por ano de mandato", dif: 5, txt: (d) => `${fmtDec(d.m.projetos_peso_por_ano)} por ano` },
+        { k: "projetos_principal_por_ano", rot: "Projetos por ano, como 1º autor", quem: "é primeiro autor de mais projetos por ano de mandato", dif: 2, txt: (d) => `${fmtDec(d.m.projetos_principal_por_ano)} por ano` },
       ];
     },
     rankings(pessoas) {
@@ -298,7 +301,7 @@ export const CARGOS = {
       return {
         participacao: { aba: "Votações", titulo: "Quem mais e quem menos vota?", sub: "Em quantas das votações com nome registrado cada um votou. Licenças não contam como falta.", chave: "participacao_votos", pontas: ["Votaram mais", "Votaram menos"], val: (d) => fmtPct(d.m.participacao_votos), unid: () => "das votações" },
         governo: { aba: "Governo", titulo: "Quem mais e quem menos vota com o governo?", sub: "Quantos votos foram iguais ao que o líder do governo pediu. Mostra posição, não qualidade.", chave: "alinhamento_governo", pontas: ["Mais votos iguais", "Menos votos iguais"], val: (d) => fmtPct(d.m.alinhamento_governo), unid: () => "dos votos iguais" },
-        projetos: { aba: "Projetos", titulo: "Quem mais apresentou projetos?", sub: "Projetos de lei e propostas de mudança na Constituição, sozinho ou com colegas. Quantidade não mede qualidade.", chave: "projetos_peso", val: (d) => fmtInt(d.m.projetos_peso), unid: () => "projetos" },
+        projetos: { aba: "Projetos", titulo: "Quem mais apresentou projetos?", sub: "Projetos de lei e de mudança na Constituição em que o deputado é o primeiro a assinar. Quantidade não mede qualidade.", chave: "projetos_peso_autor_principal", val: (d) => fmtInt(d.m.projetos_peso_autor_principal), unid: (d) => `como primeiro autor; assinou ${fmtInt(d.m.projetos_peso)} ao todo` },
         gastos: temTeto
           ? { aba: "Gastos", titulo: "Quem mais usou do limite da cota?", sub: "A cota paga passagens, combustível, escritório e divulgação. O limite é maior para quem mora longe de Brasília.", chave: "cota_teto_pct", val: (d) => fmtPct(d.m.cota_teto_pct), unid: () => "do limite" }
           : { aba: "Gastos", titulo: "Quem mais gastou da cota por mês?", sub: "Média por mês. A cota paga passagens, combustível, escritório e divulgação, e o limite muda conforme o estado.", chave: "cota_mensal", val: (d) => fmtBRL(d.m.cota_mensal), unid: () => "por mês" },

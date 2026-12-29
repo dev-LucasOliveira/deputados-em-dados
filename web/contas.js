@@ -34,17 +34,37 @@ const DO_CARGO = {
 };
 const PRIMEIRO = { governador: 2015, prefeito: 2017 }; // primeiro ano que o coletor busca
 
-const lugarDe = (p, contas) => contas.lugares[p.cargo === "governador" ? p.uf : codigoDaCidade(p, contas.nomes)] || {};
+const DUVIDOSO = "duvidoso"; // no lugar dos valores do ano: o próprio Tesouro traz outro total para o mesmo ano
+/** {ano: valores}, sem os anos que collector/contas.py conferiu e não confirmou. */
+function semDuvidosos(chave, contas) {
+  const conferidos = Object.entries(contas.conferidos?.[chave] || {}).filter(([, [, , bate]]) => !bate);
+  return { ...contas.lugares[chave], ...Object.fromEntries(conferidos.map(([ano]) => [ano, DUVIDOSO])) };
+}
+const lugarDe = (p, contas) => semDuvidosos(p.cargo === "governador" ? p.uf : codigoDaCidade(p, contas.nomes), contas);
 
 /** Médias por ano e por morador, a preços do último ano, dos anos do mandato que têm contas; `anos` vazio sem nenhum. */
 function resumir(lugar, eleicao, contas) {
   const i = Object.fromEntries(contas.campos.map((c, k) => [c, k]));
   const todos = [1, 2, 3, 4].map((k) => eleicao + k).filter((a) => a <= contas.ultimo);
   const anos = todos.filter((a) => Array.isArray(lugar[a]));
-  const porMorador = (campo) => {
-    if (!anos.some((a) => lugar[a][i[campo]] != null)) return null;
-    return anos.reduce((s, a) => s + ((lugar[a][i[campo]] || 0) * contas.inflacao[a]) / lugar[a][i.populacao], 0) / anos.length;
+  const porMorador = (campo, quais = anos) => {
+    const com = quais.filter((a) => lugar[a][i[campo]] != null);
+    return com.length ? com.reduce((s, a) => s + (lugar[a][i[campo]] * contas.inflacao[a]) / lugar[a][i.populacao], 0) / com.length : null;
   };
+  // Ano sem registro de uma área fica fora da média dela, e a parte do gasto usa só os mesmos anos.
+  // Ano sem área nenhuma ganha um aviso só, em ressalvas(); `so` marca a área que falta em outros anos.
+  const comAreas = anos.filter((a) => Object.keys(AREAS).some((k) => lugar[a][i[k]] != null));
+  const area = (campo) => {
+    const com = anos.filter((a) => lugar[a][i[campo]] != null);
+    return { valor: porMorador(campo), parte: com.length ? (100 * porMorador(campo)) / porMorador("total", com) : null, so: com.length && com.length < comAreas.length ? com : null };
+  };
+  const areas = Object.keys(AREAS).map((a) => [a, area(a)]);
+  // Área que dobra ou cai à metade de um ano para o outro, e pesa ao menos 10 reais em cada 100: em geral é registro, não gasto novo.
+  const parteEm = (a, campo) => (Array.isArray(lugar[a]) && lugar[a][i[campo]] != null ? (100 * lugar[a][i[campo]]) / lugar[a][i.total] : null);
+  const saltos = anos.flatMap((a) => Object.keys(AREAS).flatMap((k) => {
+    const [x, y] = [parteEm(a - 1, k), parteEm(a, k)];
+    return x != null && y != null && Math.abs(x - y) >= 10 && Math.max(x, y) >= 2 * Math.min(x, y) ? [[k, a, x, y]] : [];
+  }));
   const noFim = (campo) => {
     const a = i[campo] != null && anos.findLast((x) => lugar[x][i[campo]] != null);
     return a ? { ano: a, valor: lugar[a][i[campo]] } : null;
@@ -52,8 +72,8 @@ function resumir(lugar, eleicao, contas) {
   const antes = Array.isArray(lugar[eleicao]) && i.divida != null ? lugar[eleicao][i.divida] : null;
   return {
     anos, completo: anos.length === 4,
-    semPublicar: todos.filter((a) => typeof lugar[a] === "string"), semBuscar: todos.filter((a) => lugar[a] == null),
-    total: porMorador("total"), areas: Object.fromEntries(Object.keys(AREAS).map((a) => [a, porMorador(a)])),
+    duvidosos: todos.filter((a) => lugar[a] === DUVIDOSO), semPublicar: todos.filter((a) => typeof lugar[a] === "string" && lugar[a] !== DUVIDOSO), semBuscar: todos.filter((a) => lugar[a] == null),
+    total: porMorador("total"), areas: Object.fromEntries(areas.map(([a, x]) => [a, x.valor])), partes: Object.fromEntries(areas), semAreas: anos.filter((a) => !comAreas.includes(a)), saltos,
     folha: noFim("folha"), divida: noFim("divida"), dividaAntes: antes,
   };
 }
@@ -66,7 +86,7 @@ const meio = (valores) => {
 /** O comum entre os estados no mesmo mandato. Entre cidades não há: o tamanho varia demais e a base ainda se completa. */
 function comumDosEstados(cargo, eleicao, contas) {
   if (cargo !== "governador") return () => null;
-  const todos = Object.values(contas.lugares).map((l) => resumir(l, eleicao, contas)).filter((r) => r.anos.length);
+  const todos = Object.keys(contas.lugares).map((l) => resumir(semDuvidosos(l, contas), eleicao, contas)).filter((r) => r.anos.length);
   return (valor) => (todos.length > 20 ? meio(todos.map(valor)) : null);
 }
 
@@ -78,10 +98,13 @@ function ressalvas(cargo, quem) {
     if (!jaComecou(cargo, eleicao)) t.push(`${rotulo}: o mandato começa em janeiro de ${eleicao + 1}, então só há dados da eleição.`);
     else if (eleicao + 4 < PRIMEIRO[cargo]) t.push(`${rotulo}: o site só tem as contas de ${PRIMEIRO[cargo]} em diante.`);
     else if (r) {
+      if (r.duvidosos.length) t.push(`${rotulo}: não usamos as contas de ${periodo(r.duvidosos)}. O valor declarado foge muito do normal, e não há outro relatório oficial que o confirme.`);
+      if (r.semAreas.length) t.push(`${rotulo}: as contas de ${periodo(r.semAreas)} saíram sem a divisão por área. O valor de cada área é a média dos outros anos.`);
+      for (const [k, a, x, y] of r.saltos) t.push(`${rotulo}: a parte de “${AREAS[k]}” foi de ${fmtPct(x)} do gasto em ${a - 1} para ${fmtPct(y)} em ${a}. Uma mudança desse tamanho pode ser só outra forma de registrar as contas.`);
       if (r.semPublicar.length) t.push(`${rotulo}: as contas de ${periodo(r.semPublicar)} não estavam publicadas no Tesouro Nacional, ou não fechavam, quando buscamos.`);
       if (r.semBuscar.length) t.push(`${rotulo}: ainda não buscamos as contas de ${periodo(r.semBuscar)}. O site completa as cidades aos poucos, das maiores para as menores.`);
-      if (!r.semPublicar.length && !r.semBuscar.length && !r.anos.length) t.push(`${rotulo}: as contas do primeiro ano deste mandato ainda não saíram.`);
-      else if (r.anos.length && r.anos.length < 4 && !r.semPublicar.length && !r.semBuscar.length) t.push(`${rotulo}: ${r.anos.length === 1 ? "só há contas" : "a média é"} de ${periodo(r.anos)}, ${r.anos.length === 1 ? "o único ano" : "os anos"} do mandato com contas publicadas até agora.`);
+      if (!r.duvidosos.length && !r.semPublicar.length && !r.semBuscar.length && !r.anos.length) t.push(`${rotulo}: as contas do primeiro ano deste mandato ainda não saíram.`);
+      else if (r.anos.length && r.anos.length < 4 && !r.duvidosos.length && !r.semPublicar.length && !r.semBuscar.length) t.push(`${rotulo}: ${r.anos.length === 1 ? "só há contas" : "a média é"} de ${periodo(r.anos)}, ${r.anos.length === 1 ? "o único ano" : "os anos"} do mandato com contas publicadas até agora.`);
     }
     if (uf === "DF" && r?.anos.length) t.push("O Distrito Federal não tem prefeitos: o governo faz também o que seria das cidades, e por isso gasta mais por morador do que os estados. Parte da segurança, da saúde e da educação de lá é paga direto pelo governo federal (Fundo Constitucional) e pode não aparecer aqui.");
   }
@@ -98,7 +121,10 @@ const explicacao = (cargo, contas) => h("ul", null,
     cargo === "governador" && h("li", null, h("strong", null, "Salários e dívida: "), "comparados com a receita do estado em um ano. Pela lei, os salários do Executivo podem chegar a 49% da receita, e a dívida, a 200%. Ela já desconta o dinheiro em caixa: quando é negativa, o estado tem mais guardado do que deve. Pode saltar de um ano para outro quando o estado refaz a conta."));
 const FONTE = "Fonte: Tesouro Nacional (Siconfi), com as contas que cada governo declara. População usada pelo Tesouro. Inflação: IBGE, pelo Banco Central.";
 
-const parte = (r, area) => (r.total && r.areas[area] != null ? `${fmtPct((100 * r.areas[area]) / r.total)} do gasto` : "sem dado");
+const parte = (r, area) => {
+  const { parte: p, so } = r.partes[area];
+  return p == null ? "sem dado" : `${fmtPct(p)} do gasto${so ? `, só ${periodo(so)}` : ""}`;
+};
 const reais = (v) => fmtBRL(v);
 
 // ---------- Comparador ----------
@@ -154,7 +180,7 @@ export function blocoContas(eleicoes, contas) {
     numeroGrande(reais(r.total), "por morador"),
     comum != null && h("p", null, `O comum entre os estados: ${reais(comum)}.`),
     h("h3", null, "De cada R$ 100, para onde foram"),
-    listaDeBarras(areas.map((a) => [AREAS[a], (100 * r.areas[a]) / r.total, (100 * r.areas[a]) / r.total < 0.5 ? "menos de R$ 1" : `R$ ${Math.round((100 * r.areas[a]) / r.total)}`])),
+    listaDeBarras(areas.map((a) => [r.partes[a].so ? `${AREAS[a]} (só ${periodo(r.partes[a].so)})` : AREAS[a], r.partes[a].parte, r.partes[a].parte < 0.5 ? "menos de R$ 1" : `R$ ${Math.round(r.partes[a].parte)}`])),
     nota("O resto vai para áreas menores, para a administração e para a dívida. Gastar mais não quer dizer serviço melhor."),
     limites && (r.folha || r.divida) && h("h3", null, "Salários e dívida, perto do que o estado recebe em um ano"),
     limites && (r.folha || r.divida) && medidas([
