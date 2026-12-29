@@ -6,7 +6,7 @@ import { botaoEnviar, linkFora, paginaPautas, secaoVotosDe } from "./pautas.js";
 import { paginaProposta } from "./proposta.js";
 import { NOME_UF } from "./formato.js";
 import { ir, real, telaAgora, trocarEndereco } from "./rotas.js";
-import { enderecoDe, legislaturas, mandatoAcabou, outrosMandatos, periodoDe, compararMandatos } from "./legislatura.js";
+import { avisoGastoRecente, enderecoDe, legislaturas, mandatoAcabou, outrosMandatos, periodoDe, compararMandatos } from "./legislatura.js";
 import { CARGOS, cargoPadrao, cargoPorRota, cargoPorRotaAntiga, fmtBRL, fmtDec, fmtInt, fmtPct, fmtPct0, getJSON, juntarLista, lerTotais, METRICAS_CAMARA, projetosTxt, textoLeis, VOTO_CAMARA } from "./cargos.js";
 import { ehConhecido } from "./conhecidos.js";
 import { paginaSenador } from "./senado.js";
@@ -715,7 +715,8 @@ async function paginaRankings() {
       : `Só entra quem ficou pelo menos ${rotuloMinimo()} no cargo. Os números não são notas: viagens oficiais, por exemplo, também reduzem a participação. `;
     const cfg = mapa[rankAtivo];
     tituloRank.textContent = cfg.titulo;
-    subRank.textContent = cfg.sub;
+    const avisoGasto = rankCargo === "deputado" && rankAtivo === "gastos" && avisoGastoRecente(legislatura());
+    subRank.textContent = avisoGasto ? `${cfg.sub} ${avisoGasto}` : cfg.sub;
 
     const ordenados = pessoasDoRank[rankCargo]
       .filter((d) => d.m[cfg.chave] != null)
@@ -1166,6 +1167,7 @@ const perto = (valor, comum) => Math.abs(valor - comum) < comum * 0.05;
 
 function blocoCusto(m, c, custo) {
   const linha = (...t) => h("p", {}, ...t);
+  const avisoGasto = avisoGastoRecente(legislatura());
   const cobGastos = meta.cobertura?.gastos;
   if (cobGastos === "nao_publicado" || m.cota_total == null) {
     return bloco("custo", "Quanto gasta?", {}, nota(SEM_DADO_OFICIAL), linha("A Câmara dos Deputados só publica os gastos da cota a partir de 2008."));
@@ -1187,6 +1189,7 @@ function blocoCusto(m, c, custo) {
       cobGastos === "parcial"
         ? linha("A Câmara só publica os gastos da cota a partir de 2008. Sem todos os anos do mandato, não calculamos a média mensal.")
         : linha("É a cota, que paga despesas do mandato. Salário e equipe não entram nessa conta.", m.cota_mensal != null ? usoDaCota() : ""),
+      avisoGasto && nota(avisoGasto),
       fonteCamara(false));
   }
   const total = custo.salario + c.mensal + m.cota_mensal;
@@ -1196,6 +1199,7 @@ function blocoCusto(m, c, custo) {
     numeroGrande(reais(total)),
     comum && nota(perto(total, comum) ? `Perto do comum, que é ${reais(comum)}.` : `${total > comum ? "Mais" : "Menos"} que o comum, que é ${reais(comum)}.`),
     barraEmPartes([["Equipe do gabinete", c.mensal], ["Salário", custo.salario], ["Viagens, aluguel e outras despesas", m.cota_mensal]]),
+    avisoGasto && nota(avisoGasto),
     detalhes("Entenda cada parte",
       h("ul", {},
         parte("Equipe do gabinete", `${fmtBRL(c.mensal)} em média.${comparado(c.mensal, custo.mediana_gabinete)}`, c.pessoas > 0 && !acabou ? ` Hoje são ${fmtInt(c.pessoas)} pessoas.` : ""),
@@ -1553,6 +1557,7 @@ function renderAbaGastos(d, c) {
   if (meta.cobertura?.gastos === "nao_publicado" || total == null) {
     return dadoNaoPublicado("A Câmara dos Deputados só publica os gastos da cota a partir de 2008.");
   }
+  const avisoGasto = avisoGastoRecente(legislatura());
   return h(
     "div",
     { style: "display:grid; gap:2rem;" },
@@ -1564,6 +1569,7 @@ function renderAbaGastos(d, c) {
       `, já com os descontos.${d.m.cota_mensal != null ? ` Média de ${fmtBRL(d.m.cota_mensal)} por mês (o comum: ${fmtBRL(medianas.cota_mensal)}).` : ""}`,
       d.m.cota_teto_pct != null ? ` Usou ${fmtPct(d.m.cota_teto_pct)} do limite do seu estado (o comum: ${fmtPct(medianas.cota_teto_pct)}).` : null
     ),
+    avisoGasto && h("p", { class: "cota-nota" }, avisoGasto),
     c?.total > 0 &&
       criarTabela({
         compacta: true,

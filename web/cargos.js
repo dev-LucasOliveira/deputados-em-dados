@@ -1,6 +1,6 @@
 // Cadastro de cargos do Quadro Político: tudo o que muda de um cargo para outro mora aqui.
 // Não importa app.js (evita ciclo). Cargo novo entra em CARGOS só quando tiver dados.
-import { arquivoDe, caminho, legislaturas, mandatoAcabou } from "./legislatura.js";
+import { arquivoDe, avisoGastoRecente, caminho, legislaturas, mandatoAcabou } from "./legislatura.js";
 import { h } from "./pautas.js";
 import { chaveMateria, classificar, tituloSimples } from "./pautas-regras.js";
 import { fmtBRL, fmtDec, fmtInt, fmtPct, fmtPct0 } from "./formato.js";
@@ -342,7 +342,8 @@ export const CARGOS = {
       ].filter(Boolean);
       const medidas = METRICAS_CAMARA
         .filter((m) => !(periodosDiferentes && ["projetos_peso", "projetos_peso_autor_principal"].includes(m.k)))
-        .map((m) => [m.rot, m.fmt, m.pct, lados.map((l) => l.d.m[m.k]), lados.map((l) => l.comum[m.k])]);
+        .map((m) => [m.rot, m.fmt, m.pct, lados.map((l) => l.d.m[m.k]), lados.map((l) => l.comum[m.k]),
+          m.k === "cota_mensal" && lados.map((l) => avisoGastoRecente(l.n)).find(Boolean)]);
       return [...medidas, ...equipe];
     },
     medidasJogos(desde, pessoas) {
