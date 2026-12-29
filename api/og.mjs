@@ -5,7 +5,7 @@ import sharp from "sharp";
 import { letrasDe } from "../web/eleitos-regras.js";
 import { TRACOS } from "../web/icones.js";
 import { SITE, telaDe } from "./_telas.mjs";
-import { cache } from "./previa.mjs";
+import { controleDe } from "./previa.mjs";
 
 const TINTA = "#141414", APOIO = "#3d3d3a", DOURADO = "#a87a26", AREIA = "#efe6d6", CARTAO = "#e2d5bd", SIM = "#1d5c8c", NAO = "#c24e14";
 const caixa = (style, children) => ({ type: "div", props: { style: { display: "flex", ...style }, children } });
@@ -189,5 +189,5 @@ export async function GET(request) {
   );
   // JPEG: com fotos, o PNG passa do tamanho que o WhatsApp aceita.
   const jpg = await sharp(Buffer.from(await desenho.arrayBuffer())).jpeg({ quality: 86, mozjpeg: true }).toBuffer();
-  return new Response(jpg, { headers: { "Content-Type": "image/jpeg", "Cache-Control": cache(ok) } });
+  return new Response(jpg, { headers: { "Content-Type": "image/jpeg", "Cache-Control": controleDe(pedido, ok) } });
 }

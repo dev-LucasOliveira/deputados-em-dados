@@ -1,3 +1,4 @@
+import { buscarDado } from "./dados.js";
 import {
   agrupar, aoVivo, chaveMateria, classificar, contagemDeVotos, diaHora, diaIso, diaLegivel, foraDaLista, horaDe, isDeliberativo, isPlenario,
   assuntosDaPauta, maisRecente, norm, principalDe, proximoPasso, resolverAssunto, resumoDaAgenda, terminou, tituloSimples,
@@ -47,6 +48,7 @@ export function botaoEnviar(tela, titulo, texto = "Compartilhar") {
 
 // ---------------------------------------------------------------------------
 // Cliente resiliente da API da Câmara
+// - Nossa API (/api/camara) primeiro, que tem cache e cópia para quando a Câmara cai; se falhar, direto nela.
 // - Requisições "simples" (sem headers customizados / sem cache:"no-store"):
 //   a Câmara responde 403 ao preflight CORS de qualquer header fora da lista
 //   segura, o que aparece no navegador como "Failed to fetch".
@@ -57,7 +59,7 @@ export function botaoEnviar(tela, titulo, texto = "Compartilhar") {
 const MAX_CONCURRENT = 2;
 let inFlight = 0;
 const waitQueue = [];
-const memCache = new Map(); // path -> { ts, data }
+const memCache = new Map(); // path -> { ts, data, quando, velha }: ts é daqui; quando, a hora dos dados
 const pending = new Map(); // path -> Promise
 
 function acquireSlot() {
@@ -76,12 +78,48 @@ function releaseSlot() {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function fetchCamara(path, { retries = 3, ttl = 20_000 } = {}) {
+// /api/camara, ou null. Sem a API (servidor simples, 404 em HTML), não pergunta de novo na visita.
+let semApi = false;
+async function nossaApi(consulta) {
+  if (semApi) return null;
+  try {
+    const res = await fetch(`api/camara?${consulta}`, { signal: AbortSignal.timeout(20_000) });
+    const json = res.headers.get("content-type")?.includes("json");
+    if (res.status === 404 && !json) semApi = true;
+    return res.ok && json ? await res.json() : null;
+  } catch {
+    return null;
+  }
+}
+
+const guardar = (path, dados, quando, velha) => memCache.set(path, { ts: Date.now(), data: { dados }, quando, velha });
+
+/** Pede de uma vez o que a tela vai ler; o que não vier segue o caminho normal. */
+let semeando = null;
+export function semear(consulta) {
+  const pedido = nossaApi(consulta).then((t) => {
+    for (const [path, dados] of Object.entries(t?.mapa || {})) guardar(path, dados, t.quando[path], t.velhas.includes(path));
+  });
+  semeando = pedido.catch(() => {});
+}
+
+/** Hora dos dados de `path`; se algo na tela veio de cópia antiga, a mais antiga delas. */
+const horaDosDados = (path) =>
+  Math.min(memCache.get(path)?.quando ?? Date.now(), ...[...memCache.values()].filter((x) => x.velha).map((x) => x.quando));
+
+async function fetchCamara(path, { retries = 3, ttl = 20_000, direto = false } = {}) {
+  await semeando;
   const cached = memCache.get(path);
   if (cached && Date.now() - cached.ts < ttl) return cached.data;
   if (pending.has(path)) return pending.get(path);
 
   const task = (async () => {
+    // /deputados fica fora da nossa API.
+    const nossa = !direto && !path.startsWith("/deputados") && (await nossaApi(`c=${encodeURIComponent(path)}`));
+    if (nossa) {
+      guardar(path, nossa.dados, nossa.quando, nossa.velha);
+      return { dados: nossa.dados };
+    }
     let lastErr;
     for (let attempt = 0; attempt <= retries; attempt++) {
       let waitMs = 600 * (attempt + 1);
@@ -95,7 +133,7 @@ async function fetchCamara(path, { retries = 3, ttl = 20_000 } = {}) {
         }
         if (!res.ok) throw new Error(`Câmara API HTTP ${res.status}`);
         const data = await res.json();
-        memCache.set(path, { ts: Date.now(), data });
+        memCache.set(path, { ts: Date.now(), data, quando: Date.now() });
         return data;
       } catch (err) {
         lastErr = err;
@@ -118,6 +156,8 @@ async function fetchCamara(path, { retries = 3, ttl = 20_000 } = {}) {
 }
 
 export const get = (path, ttl = 600_000) => fetchCamara(path, { ttl }).then((r) => r.dados);
+// No perfil, o complemento das votações ao vivo são muitos pedidos: vai direto na Câmara para não gastar o plano.
+const direto = (path, ttl = 600_000) => fetchCamara(path, { ttl, direto: true }).then((r) => r.dados);
 
 
 
@@ -152,7 +192,7 @@ export const lerDep = () => {
 };
 
 let listaDeputados;
-export const carregarDeputados = () => (listaDeputados ||= caminho("data/deputados.json").then((u) => fetch(u)).then((r) => r.json()));
+export const carregarDeputados = () => (listaDeputados ||= caminho("data/deputados.json").then((u) => buscarDado(u)).then((r) => r.json()));
 
 export function seletorDeputado(aoMudar) {
   const caixa = h("div", { class: "pt-meudep" });
@@ -440,13 +480,13 @@ async function gruposDoDeputado(dep, meusVotos, votacoes) {
   if (!arquivada) try {
     const conhecidas = new Set(votacoes.map((v) => v.id));
     const corte = votacoes.reduce((m, v) => (v.data > m ? v.data : m), "");
-    const recentes = ((await get("/votacoes?itens=100&ordem=DESC&ordenarPor=dataHoraRegistro", 60_000)) || []).filter(
+    const recentes = ((await direto("/votacoes?itens=100&ordem=DESC&ordenarPor=dataHoraRegistro", 60_000)) || []).filter(
       // Só as que trazem placar no texto: votação simbólica não tem voto individual.
       (v) => v.siglaOrgao === "PLEN" && !conhecidas.has(v.id) && v.dataHoraRegistro.slice(0, 10) >= corte && /Sim:\s*\d/i.test(v.descricao || "")
     );
     await Promise.all(
       recentes.map(async (v) => {
-        const lista = await get(`/votacoes/${encodeURIComponent(v.id)}/votos`).catch(() => {
+        const lista = await direto(`/votacoes/${encodeURIComponent(v.id)}/votos`).catch(() => {
           semAoVivo = true;
           return null;
         });
@@ -508,7 +548,7 @@ function daColeta(g, m) {
 }
 
 /** Ementas salvas pela coleta; sem o arquivo, tudo vem da API. */
-export const lerMaterias = () => caminho("data/materias.json").then((u) => fetch(u)).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+export const lerMaterias = () => caminho("data/materias.json").then((u) => buscarDado(u)).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
 
 /** Texto em que a busca procura: título simples, ementa, número e termos de indexação da Câmara. */
 function textoBusca(g, materias) {
@@ -726,16 +766,24 @@ export async function paginaPautas() {
   const blocoProximas = h("div", null, h("h2", null, "Vai ser votado"), proximas);
   const rodape = h("p", { class: "pt-nota" });
   let assinatura = "";
+  semear("tela=pautas");
 
   async function carregarAgenda() {
     try {
-      const eventos = (
-        await get(`/eventos?dataInicio=${diaIso()}&dataFim=${diaIso(14)}&itens=100&ordem=ASC&ordenarPor=dataHoraInicio`, 30_000)
-      )
+      const agendaDe = `/eventos?dataInicio=${diaIso()}&dataFim=${diaIso(14)}&itens=100&ordem=ASC&ordenarPor=dataHoraInicio`;
+      const agenda = await get(agendaDe, 30_000);
+      const quando = horaDosDados(agendaDe);
+      // Cópia antiga não sustenta "ao vivo": o evento volta a aparecer só como marcado.
+      const velho = Date.now() - quando > 600_000;
+      const eventos = agenda
+        .map((e) => (velho && aoVivo(e) ? { ...e, situacao: "" } : e))
         .filter((e) => isDeliberativo(e) && !terminou(e))
         .sort((a, b) => a.dataHoraInicio.localeCompare(b.dataHoraInicio));
 
-      rodape.textContent = `Dados oficiais da Câmara, consultados às ${new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}. Um assunto na pauta pode ser adiado.`;
+      const hora = new Date(quando).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+      const dia = new Date(quando).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+      const hoje = new Date().toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+      rodape.textContent = `Dados oficiais da Câmara, consultados às ${hora}${dia === hoje ? "" : ` de ${dia}`}. Um assunto na pauta pode ser adiado.`;
 
       const nova = JSON.stringify(eventos.map((e) => [e.id, e.situacao, e.dataHoraInicio]));
       if (nova === assinatura) return;
@@ -787,10 +835,18 @@ export async function paginaPautas() {
   const decididos = secaoDecididos();
   carregarAgenda();
 
+  // Aba esquecida aberta não fica pedindo: para depois de 30 min sem ninguém mexer.
+  let mexeu = Date.now();
+  const sinais = ["pointerdown", "keydown", "scroll", "pointermove", "visibilitychange"];
+  const marcar = () => { mexeu = Date.now(); };
+  for (const sinal of sinais) document.addEventListener(sinal, marcar, { passive: true });
   const timer = window.setInterval(() => {
-    if (document.visibilityState === "visible") carregarAgenda();
+    if (document.visibilityState === "visible" && Date.now() - mexeu < 30 * 60_000) carregarAgenda();
   }, 60_000);
-  window.addEventListener("rota", () => window.clearInterval(timer), { once: true });
+  window.addEventListener("rota", () => {
+    window.clearInterval(timer);
+    for (const sinal of sinais) document.removeEventListener(sinal, marcar);
+  }, { once: true });
 
   return h(
     "section",

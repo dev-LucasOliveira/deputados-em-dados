@@ -1,6 +1,7 @@
 // Quem venceu eleição para um cargo que o site só conhece pela Justiça Eleitoral: cadastro e leitura.
 // Dados de collector/eleitos.py. Entra em CARGOS com `tse: true`; aqui o período ("n") é o ano da eleição.
 // Não importa cargos.js, app.js nem politicos.js: cargos.js é que importa este arquivo.
+import { buscarDado } from "./dados.js";
 import { legislaturas, periodoPorExtenso } from "./legislatura.js";
 import { fmtBRL, fmtInt, fmtPct } from "./formato.js";
 import { anoDaEleicao, jaComecou, marcarTrocas, MUNICIPAIS, pessoaDe, TSE_COMPLETO } from "./eleitos-regras.js";
@@ -12,7 +13,7 @@ const guardados = new Map();
 // Estes arquivos não mudam com o mandato em tela, por isso não passam por caminho().
 function ler(arquivo) {
   if (!guardados.has(arquivo)) {
-    guardados.set(arquivo, fetch(`data/eleitos/${arquivo}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+    guardados.set(arquivo, buscarDado(`data/eleitos/${arquivo}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null));
   }
   return guardados.get(arquivo);
 }

@@ -1,11 +1,12 @@
 // Qual legislatura está na tela. A atual fica em data/; as encerradas, em data/{n}/.
 // `?leg=57` escolhe uma encerrada e acompanha a navegação (rotas.js).
+import { buscarDado, lerMandatos } from "./dados.js";
 import { mandatoAcabou } from "./eleitos-regras.js";
 import { real, telaAgora } from "./rotas.js";
 
 const pedida = Number(new URLSearchParams(location.search).get("leg"));
 
-const base = fetch("data/meta.json").then(async (r) => {
+const base = buscarDado("data/meta.json").then(async (r) => {
   if (!r.ok) throw new Error(`data/meta.json: HTTP ${r.status}`);
   const atual = await r.json();
   const anteriores = atual.anteriores || [];
@@ -75,7 +76,8 @@ export async function escolhaDeMandato() {
 export async function outrosMandatos(id, rota, pasta) {
   const { atual, anteriores, arquivada } = await base;
   const outros = [atual, ...anteriores].filter((n) => n !== (arquivada || atual));
-  const tem = await Promise.all(outros.map((n) =>
+  const indice = await lerMandatos();
+  const tem = indice ? outros.map((n) => Boolean(indice[pasta]?.[id]?.includes(n))) : await Promise.all(outros.map((n) =>
     fetch(`data/${n === atual ? "" : `${n}/`}${pasta}/${id}.json`, { method: "HEAD" }).then((r) => r.ok, () => false)));
   return outros.filter((_, i) => tem[i]).map((n) => ({ n, periodo: periodoPorExtenso(n), href: enderecoDe(n, atual, `#/${rota}/${id}`) }));
 }

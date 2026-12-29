@@ -1,6 +1,7 @@
 // O que mudou no lugar durante cada mandato, dos dados de collector/resultados.py: saúde, segurança, escola, água, esgoto, emprego e floresta.
 // Usado no comparador e no perfil de prefeito, governador e presidente. Fora das barras de propósito: não é obra só de quem governa.
 // app.js importa quem importa este arquivo: nada daqui roda antes de uma página abrir.
+import { buscarDado } from "./dados.js";
 import { h } from "./pautas.js";
 import { criarTabela } from "./app.js";
 import { jaComecou } from "./eleitos-dados.js";
@@ -11,7 +12,7 @@ import { cartaoNoTempo, cartoesPorAssunto, listaDeBarras, medidas, quantoFoiPara
 
 const guardados = new Map();
 function ler(arquivo) {
-  if (!guardados.has(arquivo)) guardados.set(arquivo, fetch(`data/resultados/${arquivo}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+  if (!guardados.has(arquivo)) guardados.set(arquivo, buscarDado(`data/resultados/${arquivo}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null));
   return guardados.get(arquivo);
 }
 

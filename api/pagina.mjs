@@ -12,7 +12,8 @@ import {
 } from "../web/pautas-regras.js";
 import { CARGOS, leitor, propostaDe, SITE, telaDe } from "./_telas.mjs";
 import { carregarProposta } from "./_proposta.mjs";
-import { cache, enderecoDe } from "./previa.mjs";
+import { ler, semAoVivoVelho } from "./_camara.mjs";
+import { cache, controleDe, enderecoDe } from "./previa.mjs";
 
 const TETO = 700;
 const UM = { presidente: "presidente", governador: "governador", senador: "senador", deputado: "deputado federal", estadual: "deputado estadual", prefeito: "prefeito", vereador: "vereador" };
@@ -337,41 +338,14 @@ async function deMetodologia(d) {
 }
 
 // ---------- Agora na Câmara ----------
-const CAMARA = "https://dadosabertos.camara.leg.br/api/v2";
-/** Leitura da API da Câmara, como a da tela (pautas.js): poucas de cada vez e com nova tentativa. */
-function camara() {
-  let livres = 4;
-  const fila = [];
-  return async (caminho) => {
-    if (livres > 0) livres--;
-    else await new Promise((seguir) => fila.push(seguir));
-    try {
-      for (let tentativa = 0; ; tentativa++) {
-        try {
-          const r = await fetch(`${CAMARA}${caminho}`, { headers: { Accept: "application/json", "User-Agent": "Mozilla/5.0 (compatible; dados-abertos)" }, signal: AbortSignal.timeout(6000) });
-          if (!r.ok) throw new Error(`${r.status} Câmara ${caminho}`);
-          return (await r.json()).dados;
-        } catch (e) {
-          if (tentativa >= 1) throw e;
-          await new Promise((seguir) => setTimeout(seguir, 700));
-        }
-      }
-    } finally {
-      const proxima = fila.shift();
-      if (proxima) proxima();
-      else livres++;
-    }
-  };
-}
-
 /** A tela padrão de /pautas: o que vai ser votado, o que acabou de ser decidido e as comissões. */
 async function agoraNaCamara() {
-  const get = camara();
-  const [agenda, votacoes] = await Promise.all([
-    get(`/eventos?dataInicio=${diaIso()}&dataFim=${diaIso(14)}&itens=100&ordem=ASC&ordenarPor=dataHoraInicio`),
+  const get = (caminho) => ler(caminho).then((r) => r.dados);
+  const [{ dados: agenda, quando }, votacoes] = await Promise.all([
+    ler(`/eventos?dataInicio=${diaIso()}&dataFim=${diaIso(14)}&itens=100&ordem=ASC&ordenarPor=dataHoraInicio`),
     get("/votacoes?itens=100&ordem=DESC&ordenarPor=dataHoraRegistro"),
   ]);
-  const eventos = agenda.filter((e) => isDeliberativo(e) && !terminou(e)).sort((x, y) => x.dataHoraInicio.localeCompare(y.dataHoraInicio));
+  const eventos = semAoVivoVelho(agenda, quando).filter((e) => isDeliberativo(e) && !terminou(e)).sort((x, y) => x.dataHoraInicio.localeCompare(y.dataHoraInicio));
   const plenario = eventos.filter(isPlenario);
   const vivo = plenario.find(aoVivo);
   const primeira = vivo || plenario[0];
@@ -530,7 +504,7 @@ export async function GET(request) {
     const d = leitor(origin, url.searchParams.get("leg"));
     const [html, tela] = await Promise.all([casca(origin), telaPagina(d, url)]);
     const [previa, { anteriores }] = await Promise.all([telaDe(endereco, origin), d.json("meta.json")]);
-    return resposta(200, montar(html, tela, { url: canonico(endereco, { leg: url.searchParams.get("leg"), anteriores }), endereco, origem: origin, previa }), cache(true));
+    return resposta(200, montar(html, tela, { url: canonico(endereco, { leg: url.searchParams.get("leg"), anteriores }), endereco, origem: origin, previa }), controleDe(endereco));
   } catch (e) {
     if (!(e instanceof NaoExiste)) {
       console.error("página", endereco, e.message);

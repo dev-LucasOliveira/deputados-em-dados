@@ -2,7 +2,7 @@
 import { telaAgora } from "./rotas.js";
 import {
   botaoEnviar,
-  aviso, carregarDeputados, diaLegivel, get, h, linhaMeuVoto, linhaPasso, linkFora, linkOficial, listaVotos, placar, seletorDeputado,
+  aviso, carregarDeputados, diaLegivel, get, h, linhaMeuVoto, linhaPasso, linkFora, linkOficial, listaVotos, placar, seletorDeputado, semear,
 } from "./pautas.js";
 import { chaveMateria, citacao, classificar, norm, placarDe, tituloSimples } from "./pautas-regras.js";
 import { getJSON } from "./cargos.js";
@@ -225,6 +225,7 @@ export async function paginaProposta(id) {
     let prop;
     try {
       if (!/^\d+$/.test(id)) throw new Error("id inválido");
+      semear(`tela=proposta&id=${id}`);
       prop = await get(`/proposicoes/${id}`, 120_000);
     } catch {
       pagina.replaceChildren(voltar, h("h1", null, "Proposta"), aviso("Não foi possível carregar esta proposta.", carregar));

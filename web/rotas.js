@@ -3,6 +3,7 @@
 // no WhatsApp sairia sem prévia (api/previa.mjs). Links antigos com "#" continuam abrindo.
 // O mandato guardado (?leg=55) acompanha o endereço; trocar de mandato recarrega a página.
 
+import { buscarDado } from "./dados.js";
 import { canonico } from "./canonico.js";
 
 const lerMandato = () => new URLSearchParams(location.search).get("leg") || "";
@@ -34,7 +35,7 @@ export async function marcarCanonico() {
   const endereco = telaAgora().startsWith("#/") ? telaAgora().slice(1) : "/";
   let anteriores = [];
   if (mandato) {
-    anteriores = await fetch("data/meta.json").then((r) => r.json()).then((m) => m.anteriores || [], () => []);
+    anteriores = await buscarDado("data/meta.json").then((r) => r.json()).then((m) => m.anteriores || [], () => []);
     if ((telaAgora().startsWith("#/") ? telaAgora().slice(1) : "/") !== endereco) return; // já mudou de tela
   }
   let link = document.querySelector('link[rel="canonical"]');

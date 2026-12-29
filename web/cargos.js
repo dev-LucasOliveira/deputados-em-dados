@@ -1,5 +1,6 @@
 // Cadastro de cargos da República Transparente: tudo o que muda de um cargo para outro mora aqui.
 // Não importa app.js (evita ciclo). Cargo novo entra em CARGOS só quando tiver dados.
+import { buscarDado } from "./dados.js";
 import { arquivoDe, avisoGastoRecente, caminho, legislaturas, mandatoAcabou } from "./legislatura.js";
 import { h } from "./pautas.js";
 import { chaveMateria, classificar, DECIDE_NO_SENADO, tituloSimples } from "./pautas-regras.js";
@@ -20,7 +21,7 @@ const nomeLegivel = (nome) =>
 
 /** Tamanho da base inteira (collector/totais.py), igual em qualquer mandato; null sem o arquivo. */
 let totais;
-export const lerTotais = () => (totais ??= fetch("data/totais.json").then((r) => (r.ok ? r.json() : null)).catch(() => null));
+export const lerTotais = () => (totais ??= buscarDado("data/totais.json").then((r) => (r.ok ? r.json() : null)).catch(() => null));
 
 /** Lê do mandato em tela ou, com `n`, de um mandato específico. */
 export function getJSON(url, n) {
@@ -28,7 +29,7 @@ export function getJSON(url, n) {
   if (!cache.has(chave)) {
     cache.set(
       chave,
-      (n ? arquivoDe(url, n) : caminho(url)).then((real) => fetch(real)).then((r) => {
+      (n ? arquivoDe(url, n) : caminho(url)).then((real) => buscarDado(real)).then((r) => {
         if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
         return r.json();
       }).then((dado) => {
@@ -296,7 +297,7 @@ export const CARGOS = {
     async lerVotacoes(n) {
       const [vots, materias] = await Promise.all([
         getJSON("data/votacoes.json", n),
-        arquivoDe("data/materias.json", n).then((u) => fetch(u)).then((r) => (r.ok ? r.json() : {})).catch(() => ({})),
+        arquivoDe("data/materias.json", n).then((u) => buscarDado(u)).then((r) => (r.ok ? r.json() : {})).catch(() => ({})),
       ]);
       return { vots, materias };
     },

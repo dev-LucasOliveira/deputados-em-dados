@@ -1,10 +1,11 @@
+import { buscarDado } from "./dados.js";
 // Aviso no topo quando uma fonte oficial parou de responder à coleta. Dados de collector/estado.py.
 // Sem o arquivo, nada aparece.
 const DIAS_VELHO = 15; // a coleta é semanal
 
 const data = (iso) => iso.slice(0, 10).split("-").reverse().join("/");
 
-fetch("data/estado.json").then((r) => (r.ok ? r.json() : null)).then((e) => {
+buscarDado("data/estado.json").then((r) => (r.ok ? r.json() : null)).then((e) => {
   if (!e?.gerado_em) return;
   const partes = (e.falhas || []).map((nome) => `${nome}${e.fontes?.[nome] ? ` (última atualização em ${data(e.fontes[nome])})` : ""}`);
   const velho = Date.now() - new Date(e.gerado_em) > DIAS_VELHO * 864e5;
