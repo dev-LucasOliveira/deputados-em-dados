@@ -5,16 +5,42 @@ import { fmtDec, fmtInt } from "./formato.js";
 
 export const ARQUIVO = "linha-do-tempo.json";
 export const LUGARES = { mundo: "Mundo", america_latina: "América Latina" };
+/** Recortes do ranking: a região é a do Banco Mundial. */
+export const RECORTES = { mundo: "Mundo", LCN: "América Latina e Caribe" };
 export const TITULO = "O país ano a ano";
 export const ABERTURA = "A média de um mandato esconde o que aconteceu dentro dele. Aqui, cada ano aparece sozinho.";
 export const MEDIDAS = {
   pib_pessoa: {
     pergunta: "Quanto o país produz por pessoa?",
+    ranking: "Quem produz mais por pessoa?",
+    aviso: "É o que se produz no lugar, não o que cada pessoa ganha.",
     medida: "PIB dividido pelo número de habitantes, por ano",
     fmt: (v) => `US$ ${fmtInt(v)}`,
     fonte: (m) => `Já sem a inflação e ajustado ao custo de vida de cada país, em dólares de ${m.base}. Fonte: Banco Mundial.`,
   },
 };
+
+const NOMES = new Intl.DisplayNames("pt-BR", { type: "region" });
+/** "Estados Unidos", de "US"; "Hong Kong", sem o complemento. */
+export const nomeDoPais = (codigo) => NOMES.of(codigo).replace(/, RAE.*| \(.*\)$/, "");
+export const nomeDoLugar = (lugar) => LUGARES[lugar] || nomeDoPais(lugar);
+export const valoresDe = (medida, lugar) => medida.series[lugar] || medida.paises[lugar];
+/** Países que dá para comparar com o Brasil, em ordem alfabética: [[código, nome]]. */
+export const paisesParaComparar = (d) => Object.keys(d.paises).filter((c) => c !== "BR").map((c) => [c, nomeDoPais(c)]).sort((a, b) => a[1].localeCompare(b[1], "pt-BR"));
+
+/** Do maior para o menor, só quem tem dado naquele ano: [{codigo, nome, valor, pos}]. */
+export function ranking(d, chave, recorte, i) {
+  return Object.entries(d.medidas[chave].paises)
+    .filter(([c, v]) => v[i] != null && (recorte === "mundo" || d.paises[c] === recorte))
+    .sort((a, b) => b[1][i] - a[1][i])
+    .map(([codigo, v], k, todos) => ({ codigo, nome: nomeDoPais(codigo), valor: v[i], pos: todos.findIndex(([, w]) => w[i] === v[i]) + 1 }));
+}
+/** "O Brasil é o 90º entre 194 países e territórios com dado em 2025." */
+export function posicaoDoBrasil(lista, ano, recorte) {
+  const br = lista.find((x) => x.codigo === "BR");
+  const onde = recorte === "mundo" ? "" : ` d${recorte === "LCN" ? "a" : "e"} ${RECORTES[recorte]}`;
+  return br ? `O Brasil é o ${br.pos}º entre ${fmtInt(lista.length)} países e territórios${onde} com dado em ${ano}.` : `O Brasil não tem dado em ${ano}.`;
+}
 
 const DIA = 864e5;
 const MINIMO = 30; // dias no cargo para o ano contar também para aquele governo
@@ -67,7 +93,7 @@ export function eixo(valores) {
   const [menor, maior] = [Math.min(...valores), Math.max(...valores)];
   const bruto = (maior - menor || Math.abs(maior) || 1) / 3;
   const dez = 10 ** Math.floor(Math.log10(bruto));
-  const passo = [1, 2, 5, 10].map((n) => n * dez).find((n) => n >= bruto);
+  const passo = [1, 2, 2.5, 5, 10].map((n) => n * dez).find((n) => n >= bruto);
   const de = Math.floor(menor / passo) * passo;
   const marcas = [];
   for (let v = de; v <= maior; v += passo) marcas.push(v);

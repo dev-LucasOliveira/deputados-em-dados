@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { test } from "node:test";
-import { eixo, faixas, governosDoAno, LUGARES, MEDIDAS, mudanca, nomeCurto, quemGovernou } from "../web/linha-do-tempo-regras.js";
+import { eixo, faixas, governosDoAno, LUGARES, MEDIDAS, mudanca, nomeCurto, nomeDoPais, paisesParaComparar, posicaoDoBrasil, quemGovernou, ranking } from "../web/linha-do-tempo-regras.js";
 
 const d = JSON.parse(fs.readFileSync(new URL("../web/data/linha-do-tempo.json", import.meta.url)));
 const nomes = (ano) => governosDoAno(d.governos, ano).map((g) => nomeCurto(g.nome));
@@ -39,6 +39,24 @@ test("o eixo contém todos os valores, inclusive negativos", () => {
     const e = eixo(v);
     assert.ok(e.de <= Math.min(...v) && e.ate > Math.max(...v) - 1e-9 && e.marcas.length > 0 && e.marcas.length < 7, JSON.stringify(e));
   }
+});
+test("o ranking vai do maior para o menor, com o Brasil, e só com quem tem dado", () => {
+  for (const recorte of ["mundo", "LCN"]) for (const i of [0, d.anos.length - 1]) {
+    const l = ranking(d, "pib_pessoa", recorte, i);
+    assert.ok(l.length > 20 && l.every((x, k) => x.valor != null && (!k || x.valor <= l[k - 1].valor)));
+    assert.equal(l.filter((x) => x.codigo === "BR").length, 1);
+    if (recorte === "LCN") assert.ok(l.every((x) => d.paises[x.codigo] === "LCN"));
+  }
+  assert.equal(posicaoDoBrasil([{ codigo: "BR", pos: 9 }], 2025, "LCN"), "O Brasil é o 9º entre 1 países e territórios da América Latina e Caribe com dado em 2025.");
+});
+test("todo país tem nome em português, bandeira e um valor por ano", () => {
+  for (const c of Object.keys(d.paises)) {
+    assert.notEqual(nomeDoPais(c), c);
+    assert.ok(fs.existsSync(new URL(`../web/bandeiras/${c}.svg`, import.meta.url)), c);
+    assert.equal(d.medidas.pib_pessoa.paises[c].length, d.anos.length);
+  }
+  assert.deepEqual(d.medidas.pib_pessoa.paises.BR, d.medidas.pib_pessoa.series.brasil);
+  assert.ok(!paisesParaComparar(d).some(([c]) => c === "BR"));
 });
 test("nenhum texto traz os sinais que o site não usa", () => {
   for (const [k, m] of Object.entries(MEDIDAS)) assert.doesNotMatch([m.pergunta, m.medida, m.fmt(1234), m.fonte(d.medidas[k])].join(" "), /·|—|legislatura|undefined|NaN/);

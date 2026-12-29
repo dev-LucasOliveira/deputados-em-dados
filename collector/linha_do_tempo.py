@@ -1,12 +1,12 @@
 """Gera web/data/linha-do-tempo.json: o país ano a ano, com os governos de cada ano e a comparação com o mundo.
 
-{gerado_em, anos: [1995...], governos: [{nome, inicio, fim}], medidas: {chave: {atualizado, base, series: {lugar: [um valor por ano]}}}}.
+{gerado_em, anos: [1995...], governos: [{nome, inicio, fim}], medidas: {chave: {atualizado, base, series: {lugar: [um valor por ano]},
+paises: {código: [um valor por ano]}}}, paises: {código: região do Banco Mundial}}.
 Ano que a fonte não publica fica null. Fonte: Banco Mundial (PIB por habitante, pelo poder de compra, sem a inflação).
 
 Refaz tudo a cada vez, porque a fonte corrige anos antigos. Falha da fonte não altera o arquivo.
 """
 import json, re, sys, time, urllib.request
-from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 
 from eleitos import gravar
@@ -15,7 +15,8 @@ from presidentes import SAIU_ANTES, posse
 
 SAIDA = DADOS / "linha-do-tempo.json"
 DESDE = 1995  # posse do primeiro presidente que o site tem; a renda e a pobreza do Ipea também começam aqui
-MUNDIAL = "https://api.worldbank.org/v2/country/{}/indicator/{}?format=json&per_page=200&date={}:{}"
+MUNDIAL = "https://api.worldbank.org/v2/country/all/indicator/{}?format=json&per_page=20000&date={}:{}"
+PAISES = "https://api.worldbank.org/v2/country?format=json&per_page=1000"
 LUGARES = {"brasil": "BRA", "mundo": "WLD", "america_latina": "LCN"}
 PIB_PESSOA = "NY.GDP.PCAP.PP.KD"
 
@@ -60,37 +61,61 @@ def governos(hoje=HOJE):
     return lista
 
 
-def banco_mundial(indicador, ate):
-    def um(codigo):
-        r = ler(MUNDIAL.format(codigo, indicador, DESDE, ate))
-        if len(r) < 2 or not r[1]:
-            falhou(f"o Banco Mundial não devolveu {indicador} de {codigo}")
-        return r[0]["lastupdated"], r[1][0]["indicator"]["value"], {int(x["date"]): x["value"] for x in r[1] if x["value"] is not None}
-    with ThreadPoolExecutor(3) as fila:
-        lidos = dict(zip(LUGARES, fila.map(um, LUGARES.values())))
-    atualizado, nome, _ = lidos["brasil"]
+def lista(url):
+    r = ler(url)
+    if len(r) < 2 or not r[1] or r[0]["pages"] != 1:
+        falhou(f"o Banco Mundial não devolveu a lista inteira de {url}")
+    return r
+
+
+def paises():
+    """{código de duas letras: região}, sem os agregados (mundo, continentes, faixas de renda)."""
+    return {x["id"]: (x["iso2Code"], x["region"]["id"]) for x in lista(PAISES)[1] if x["region"]["id"] != "NA"}
+
+
+def banco_mundial(indicador, ate, codigos):
+    sobre, linhas = lista(MUNDIAL.format(indicador, DESDE, ate))
+    nome = linhas[0]["indicator"]["value"]
     base = re.search(r"constant (\d{4})", nome)
     if not base:
         falhou(f"o Banco Mundial mudou a definição da medida: {nome}")
-    return {"atualizado": atualizado, "base": int(base[1])}, {lugar: valores for lugar, (_, _, valores) in lidos.items()}
+    valores = {}
+    for x in linhas:
+        if x["value"] is not None:
+            valores.setdefault(x["countryiso3code"], {})[int(x["date"])] = x["value"]
+    if faltam := [c for c in LUGARES.values() if c not in valores]:
+        falhou(f"{indicador} veio sem {faltam}")
+    anos = list(range(DESDE, max(valores["BRA"]) + 1))
+    por_ano = lambda v: [round(v[a]) if a in v else None for a in anos]
+    return anos, {"atualizado": sobre["lastupdated"], "base": int(base[1]),
+                  "series": {lugar: por_ano(valores[c]) for lugar, c in LUGARES.items()},
+                  "paises": {iso2: por_ano(valores[c]) for c, (iso2, _) in sorted(codigos.items()) if c in valores}}
+
+
+def com_dado(series):
+    return sum(v is not None for valores in series for v in valores)
 
 
 def main():
-    sobre, series = banco_mundial(PIB_PESSOA, HOJE.year)
-    anos = list(range(DESDE, max(series["brasil"]) + 1))
-    medidas = {"pib_pessoa": {**sobre, "series": {lugar: [round(v[a]) if a in v else None for a in anos] for lugar, v in series.items()}}}
+    codigos = paises()
+    anos, pib = banco_mundial(PIB_PESSOA, HOJE.year, codigos)
+    medidas = {"pib_pessoa": pib}
 
     antes = json.loads(SAIDA.read_text(encoding="utf-8")) if SAIDA.exists() else {"medidas": {}}
     for chave, m in antes["medidas"].items():
+        agora = medidas.get(chave, {"series": {}, "paises": {}})
         for lugar, valores in m["series"].items():
-            agora = medidas.get(chave, {}).get("series", {}).get(lugar, [])
-            if sum(v is not None for v in agora) < sum(v is not None for v in valores):
+            if com_dado([agora["series"].get(lugar, [])]) < com_dado([valores]):
                 falhou(f"{chave} de {lugar} veio com menos anos do que já tínhamos")
-    novo = {"anos": anos, "governos": governos(), "medidas": medidas}
+        # Um país pode deixar de publicar; muitos de uma vez é defeito da fonte.
+        if com_dado(agora["paises"].values()) < 0.9 * com_dado(m.get("paises", {}).values()):
+            falhou(f"{chave} veio com muito menos países do que já tínhamos")
+    regioes = {iso2: regiao for iso2, regiao in sorted(codigos.values()) if any(iso2 in m["paises"] for m in medidas.values())}
+    novo = {"anos": anos, "governos": governos(), "paises": regioes, "medidas": medidas}
     if {k: v for k, v in antes.items() if k != "gerado_em"} == novo:
         return print("linha-do-tempo.json: nada novo")
     gravar(SAIDA, {"gerado_em": date.today().isoformat(), **novo})
-    print(f"linha-do-tempo.json: {anos[0]} a {anos[-1]}, {len(novo['governos'])} governos")
+    print(f"linha-do-tempo.json: {anos[0]} a {anos[-1]}, {len(novo['governos'])} governos, {len(regioes)} países")
 
 
 if __name__ == "__main__":
