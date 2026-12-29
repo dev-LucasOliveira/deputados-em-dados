@@ -9,10 +9,11 @@ import { lerLigacoes } from "./eleitos-dados.js";
 import { barraComum, barraEmPartes, caminhos, listaDeBarras, numeroGrande, reais } from "./visual.js";
 import { bloco, corpoDoPerfil, detalhes, nota } from "./perfil.js";
 import { avisoSituacao, partidoDe, voltarAoEstado } from "./politicos.js";
+import { CONTA_DA_MAIORIA } from "./metodologia.js";
 import { tituloSimples } from "./pautas-regras.js";
 import {
   barras, blocoContato, blocoEmendas, blocoGoverno, blocoPergunta, criarTabela, dadoNaoPublicado, faixa, fmtBRL, fmtData, fmtInt, fmtPct0, getJSON, imgDeputado,
-  norm, SEM_DADO_OFICIAL,
+  linhaDaMaioria, norm, SEM_DADO_OFICIAL,
 } from "./app.js";
 
 const comFoto = (s) => ({ ...s, urlFoto: `data/senado/fotos/${s.id}.webp`, urlFotoReserva: `https://legis.senado.leg.br/senadores/fotos-oficiais/${s.id}` });
@@ -116,8 +117,10 @@ function perguntas(s, votacoes, todos, meta, abrir, encerrado, comPerfil, { elei
 
   const lado = blocoGoverno(m.governo_pct, comum.governo_pct, todos.map((x) => x.m.governo_pct).filter((x) => x != null),
     comum.governo_pct == null ? "Não encontramos o que o governo pediu em cada votação." : "Há poucos votos para dizer.", "senadores",
+    linhaDaMaioria(m, comum),
     detalhes("Como fazemos a conta",
-      comum.governo_pct != null && p("Comparamos cada voto com o que o líder do governo pediu. Só entram as votações abertas em que ele pediu Sim ou Não."), fonte()));
+      comum.governo_pct != null && p("Comparamos cada voto com o que o líder do governo pediu. Só entram as votações abertas em que ele pediu Sim ou Não."),
+      m.maioria_partido != null && p(CONTA_DA_MAIORIA), fonte()));
 
   // Uma linha por proposta: a mesma pode ter ido a voto mais de uma vez.
   const vistas = new Set();

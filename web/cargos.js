@@ -5,7 +5,7 @@ import { arquivoDe, avisoGastoRecente, caminho, legislaturas, mandatoAcabou } fr
 import { h } from "./pautas.js";
 import { chaveMateria, classificar, DECIDE_NO_SENADO, tituloSimples } from "./pautas-regras.js";
 import { fmtBRL, fmtDec, fmtInt, fmtPct, fmtPct0 } from "./formato.js";
-import { METRICAS_CAMARA } from "./metodologia.js";
+import { MAIORIA_DO_PARTIDO, METRICAS_CAMARA } from "./metodologia.js";
 import { CARGOS_TSE } from "./eleitos-dados.js";
 import { RANKINGS_CONGRESSO, textoCoautor } from "./rankings-listas.js";
 import { contagensDoSenado } from "./carreira.js";
@@ -63,6 +63,7 @@ export { METRICAS_CAMARA };
 const MEDIDAS_SENADO = [
   { k: "votou_pct", rot: "Votações em que votou", fmt: fmtPct, pct: true },
   { k: "governo_pct", rot: "Votou como o governo pediu", fmt: fmtPct, pct: true },
+  MAIORIA_DO_PARTIDO,
   { k: "projetos_principal", rot: "Projetos de lei em que é o primeiro autor", fmt: fmtInt, total: true },
   { k: "projetos", rot: "Projetos de lei que assinou, sozinho ou com colegas", fmt: fmtInt, total: true },
   { k: "pecs_principal", rot: "Mudanças na Constituição em que é o primeiro autor", fmt: fmtInt, total: true },
@@ -195,7 +196,7 @@ export const CARGOS = {
       const titulo = tituloSimples(v.ementa, 160).titulo || v.id;
       return [v.url ? h("a", { class: "table-link", href: v.url, target: "_blank", rel: "noopener" }, titulo) : titulo, h("small", { class: "celula-nota" }, `${v.id}. ${v.o_que.slice(0, 140)}`)];
     },
-    medidasCarreira: medidasCarreira(MEDIDAS_SENADO, ["votou_pct", "governo_pct", "projetos_principal", "projetos", "pecs_principal", "pecs", "leis_principal", "leis_coautor", "relatorias", "cota_mensal"]),
+    medidasCarreira: medidasCarreira(MEDIDAS_SENADO, ["votou_pct", "governo_pct", "maioria_partido", "projetos_principal", "projetos", "pecs_principal", "pecs", "leis_principal", "leis_coautor", "relatorias", "cota_mensal"]),
     /** Os números de um mandato, com as contagens para refazer as porcentagens. */
     lerNumeros: async (p, n) => {
       const [d, vots] = await Promise.all([getJSON(`data/senado/senadores/${p.id}.json`, n), p.m.governo_pct == null ? null : getJSON("data/senado/votacoes.json", n)]);
@@ -314,7 +315,7 @@ export const CARGOS = {
         h("small", { class: "celula-nota" }, `${sigla} ${numero}/${ano}. ${v.descricao.slice(0, 140)}`),
       ];
     },
-    medidasCarreira: medidasCarreira(METRICAS_CAMARA, ["participacao_votos", "presenca_plenario", "alinhamento_governo", "alinhamento_partido", "projetos_peso_autor_principal", "projetos_peso", "leis_principal", "leis_coautor", "cota_mensal", "equipe_mensal", "emendas_total"]),
+    medidasCarreira: medidasCarreira(METRICAS_CAMARA, ["participacao_votos", "presenca_plenario", "alinhamento_governo", "alinhamento_partido", "maioria_partido", "projetos_peso_autor_principal", "projetos_peso", "leis_principal", "leis_coautor", "cota_mensal", "equipe_mensal", "emendas_total"]),
     /** Os números do mandato, com as emendas e o custo da equipe onde a fonte tem. */
     async lerNumeros(p, n) {
       const { emendas, custo } = await this.lerRecursos(n);

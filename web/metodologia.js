@@ -2,12 +2,17 @@
 // quem chama passa o `h` que monta cada elemento.
 import { fmtBRL, fmtDec, fmtInt, fmtPct } from "./formato.js";
 
+/** A mesma medida e a mesma conta na Câmara e no Senado (collector/maioria.py). */
+export const MAIORIA_DO_PARTIDO = { k: "maioria_partido", rot: "Votou igual à maioria do partido", dica: "De cada 100 votos Sim ou Não, quantos foram iguais ao da maioria dos colegas de partido. Vale o partido do dia do voto. Só aparece com pelo menos 20 votações.", fmt: fmtPct, pct: true };
+export const CONTA_DA_MAIORIA = "Na maioria do partido, comparamos cada voto Sim ou Não com o que mais colegas do mesmo partido escolheram, sem contar o voto da própria pessoa. Vale o partido em que ela estava no dia. Ficam fora as votações com menos de 3 colegas votando Sim ou Não e as que terminaram empatadas entre eles.";
+
 // ---------- Métricas da Câmara ----------
 export const METRICAS_CAMARA = [
   { k: "participacao_votos", rot: "Votações em que votou", dica: "De cada 100 votações com nome registrado no Plenário, em quantas votou. O tempo de licença não conta.", fmt: fmtPct, pct: true },
   { k: "presenca_plenario", rot: "Sessões em que esteve presente", dica: "De cada 100 sessões de votação do Plenário, em quantas registrou presença. O tempo de licença não conta.", fmt: fmtPct, pct: true },
   { k: "alinhamento_governo", rot: "Votou como o governo pediu", dica: "De cada 100 votos Sim ou Não, quantos foram iguais ao que o líder do governo pediu. Mostra posição, não qualidade.", fmt: fmtPct, pct: true },
   { k: "alinhamento_partido", rot: "Votou como o partido pediu", dica: "De cada 100 votos, quantos foram iguais ao que o partido (ou a federação) pediu no dia. Só aparece com pelo menos 20 votações desse tipo.", fmt: fmtPct, pct: true },
+  MAIORIA_DO_PARTIDO,
   { k: "projetos_peso_autor_principal", rot: "Projetos em que é o primeiro autor", dica: "Projetos de lei e propostas de mudança na Constituição em que o deputado é o primeiro a assinar.", fmt: fmtInt },
   { k: "projetos_principal_por_ano", rot: "Projetos por ano, como primeiro autor", dica: "Os projetos em que é o primeiro autor, divididos pelos anos em que esteve no cargo. O tempo de licença não conta.", fmt: fmtDec },
   { k: "projetos_peso", rot: "Projetos que assinou, sozinho ou com colegas", dica: "Todos os projetos de lei e propostas de mudança na Constituição com a assinatura do deputado, mesmo sem ser o primeiro da lista.", fmt: fmtInt },
@@ -71,6 +76,7 @@ export function textoDaMetodologia(h, { atual, meta, medianas, afinidade, custo,
       ]),
       meta.min_na_lista && h("li", {}, `Na presença, deixamos de fora as sessões em que a lista publicada pela Câmara tem menos de ${meta.min_na_lista} nomes. A sessão só abre com um décimo dos deputados: uma lista menor está incompleta, e contaria como falta de todos.`),
       !semHistorico && h("li", {}, "Quem preside a sessão em regra não vota. Na Câmara, essas votações contam como participação, e o perfil avisa quando são muitas."),
+      medianas.maioria_partido != null && h("li", {}, `${CONTA_DA_MAIORIA} O número mostra só quantas vezes os votos foram iguais, não o motivo.`),
       h("li", {}, `Quem ficou menos de 90 dias no cargo não tem média mensal de gasto${semHistorico ? "" : ", e quem teve menos de 20 votos com pedido do governo ou do partido não tem essa porcentagem"}. Com tão pouco, um caso só mudaria tudo.`),
       medianas.cota_teto_pct != null && h("li", {}, "O limite mensal da Cota Parlamentar varia de estado para estado, conforme o custo das passagens aéreas até Brasília. Por isso comparamos quanto cada um usou do limite do próprio estado, contando só os dias em exercício (anexo do Ato da Mesa 43/2009 e, desde março de 2026, o reajuste do Ato 244/2026). O limite não inclui o adicional de líderes e presidentes de comissão nem as passagens reembolsadas à parte: por isso alguns passam de 100%."),
       h("li", {}, "Alguns deputados aparecem mais por escolha nossa: os cartões da página inicial, o exemplo do comparador e os jogos usam uma lista de 30 nomes conhecidos no país, de partidos diferentes. Estar na lista não é elogio nem crítica, e ela não muda nenhum número nem a ordem dos rankings. Na página inicial só entra quem está no cargo (num mandato encerrado, quem estava no fim dele ou, sem essa data, quem passou pelo cargo); quando alguém sai, entra o próximo da lista. Os senadores da página inicial são sorteados."),
@@ -112,6 +118,7 @@ export function textoDaMetodologia(h, { atual, meta, medianas, afinidade, custo,
         h("li", {}, `Das ${fmtInt(senado.votacoes)} votações, ${fmtInt(senado.votacoes - senado.abertas)} foram secretas, quase sempre para aprovar nomes indicados a cargos públicos. Nelas só dá para saber quem votou, não o voto.`),
         h("li", {}, "“Votações em que votou” inclui as secretas. Licenças e as votações em que a pessoa presidia a sessão saem da conta. Quem estava presente e não votou, ou estava em atividade do Senado fora do Plenário, continua na conta; o perfil mostra cada caso separado."),
         h("li", {}, "“Votou com o governo” usa só votações abertas em que o líder do governo pediu Sim ou Não. Aparece a partir de 20 votos."),
+        senado.comum?.maioria_partido != null && h("li", {}, "“Votou igual à maioria do partido” segue a mesma conta da Câmara, só com as votações abertas. Quem está em partido com poucos senadores pode ficar sem esse número."),
         h("li", {}, "As relatorias incluem as das comissões, com a data em que a pessoa foi escolhida. Por isso o número é bem maior que o da Câmara, e os dois não devem ser comparados."),
         h("li", {}, "Os suplentes, quem substituiu quem e o motivo da saída vêm da lista de mandatos do Senado. Para os deputados, vêm do histórico da Câmara, que não informa qual deputado cada suplente substituiu."),
         h("li", {}, "A cota do Senado tem regras e limites próprios. O salário do senador e o da equipe não entram."),

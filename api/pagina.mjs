@@ -111,6 +111,7 @@ async function deCongresso(d, cargo, id) {
     ["Cargo", maiuscula(UM[cargo])], ["Partido", x.partido], ["Estado", NOME_UF[x.uf]], ["Situação", situacao],
     ["Votações em que votou", votou != null && `${Math.round(votou)} de cada 100`],
     ["Votou como o governo pediu", governo != null && `${Math.round(governo)} de cada 100 vezes`],
+    ["Votou igual à maioria do próprio partido", m.maioria_partido != null && `${Math.round(m.maioria_partido)} de cada 100 vezes`],
     [senador ? "Projetos de lei em que é o primeiro autor" : "Projetos em que é o primeiro autor", proprios != null && fmtInt(proprios)],
     ["Leis em que é o primeiro autor", leis != null && fmtInt(leis)],
     ["Gasto médio por mês com a cota", comGasto && reais(m.cota_mensal)],
@@ -120,7 +121,7 @@ async function deCongresso(d, cargo, id) {
   ].filter(([, v]) => v);
 
   const perguntas = [
-    votou != null && [`Como ${x.nome} vota?`, `${x.nome} votou em ${Math.round(votou)} de cada 100 votações.${governo != null ? ` Votou como o governo pediu em ${Math.round(governo)} de cada 100 vezes.` : ""}`],
+    votou != null && [`Como ${x.nome} vota?`, `${x.nome} votou em ${Math.round(votou)} de cada 100 votações.${governo != null ? ` Votou como o governo pediu em ${Math.round(governo)} de cada 100 vezes.` : ""}${m.maioria_partido != null ? ` Votou igual à maioria do próprio partido em ${Math.round(m.maioria_partido)} de cada 100 vezes.` : ""}`],
     comGasto && [`Quanto ${x.nome} gasta da cota?`, `${x.nome} gastou em média ${reais(m.cota_mensal)} por mês com a cota. É a cota que paga despesas do mandato; salário e equipe não entram nessa conta.`],
     proprios != null && [`O que ${x.nome} propôs?`, `${x.nome} é o primeiro autor de ${fmtInt(proprios)} ${proprios === 1 ? "projeto" : "projetos"}${senador ? " de lei" : ""}.${leis != null ? ` Leis em que é o primeiro autor: ${fmtInt(leis)}.` : ""}`],
   ].filter(Boolean);

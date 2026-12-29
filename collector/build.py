@@ -4,6 +4,7 @@ from collections import defaultdict, Counter
 from datetime import date
 from pathlib import Path
 
+import maioria
 import materias
 import painel
 import relatorias
@@ -184,6 +185,7 @@ def main():
     for did, d in deps.items():  # mandato antigo: a lista às vezes não diz o partido, mas o voto diz
         if not d.get("siglaPartido") and partido_no_voto[did]:
             d["siglaPartido"] = partido_no_voto[did][max(partido_no_voto[did], key=lambda v: vot[v]["data"])]
+    com_a_maioria = maioria.igual_a_maioria((v, did, partido_no_voto[did].get(v), c) for did, m in votos.items() for v, c in m.items())
     vot_ids_com_voto = {vid for m in votos.values() for vid in m}
     vot = {k: v for k, v in vot.items() if k in vot_ids_com_voto}
     ordenadas = sorted(vot.values(), key=lambda v: (v["data"], v["id"]))
@@ -380,6 +382,7 @@ def main():
             "sessoes_plenario": len(sess_janela), "presencas_plenario": presentes, "presenca_plenario": pres_plen_pct,
             "alinhamento_governo": al_gov, "n_alinhamento_governo": n_gov,
             "alinhamento_partido": al_par, "n_alinhamento_partido": n_par,
+            **maioria.medida(com_a_maioria, did),
             "proposicoes_total": len(lista), "por_grupo": dict(por_grupo),
             "projetos_peso": len(peso), "projetos_peso_autor_principal": len(peso_princ),
             "leis": len(leis), "leis_principal": leis_princ, "leis_coautor": len(leis) - leis_princ,
@@ -420,7 +423,7 @@ def main():
 
     # --- medianas (apenas quem tem exercício de ao menos dias_minimos) ---------------------------
     base = [m for m in medidas.values() if m["dias"] >= dias_minimos]
-    campos = ["participacao_votos", "presenca_plenario", "alinhamento_governo", "alinhamento_partido",
+    campos = ["participacao_votos", "presenca_plenario", "alinhamento_governo", "alinhamento_partido", "maioria_partido",
               "projetos_peso", "projetos_peso_autor_principal", "projetos_peso_por_ano", "projetos_principal_por_ano", "leis", "leis_principal", "leis_coautor", "proposicoes_total", "cota_total", "cota_mensal", "cota_teto_pct"]
     medianas = {c: median([m[c] for m in base]) for c in campos}
     medianas["n_deputados_base"] = len(base)

@@ -10,7 +10,7 @@ import { emCartaz } from "./renovacao-regras.js";
 import "./menu.js";
 import { ir, real, telaAgora, trocarEndereco, marcarCanonico, primeiraTelaPronta } from "./rotas.js";
 import { milhar } from "./formato.js";
-import { textoDaMetodologia } from "./metodologia.js";
+import { CONTA_DA_MAIORIA, textoDaMetodologia } from "./metodologia.js";
 import { avisoGastoRecente, enderecoDe, legislaturas, mandatoAcabou, outrosMandatos, periodoDe, compararMandatos } from "./legislatura.js";
 import { CARGOS, cargoPadrao, cargoPorRota, cargoPorRotaAntiga, fmtBRL, fmtDec, fmtInt, fmtPct, fmtPct0, getJSON, juntarLista, lerTotais, METRICAS_CAMARA, projetosTxt, textoLeis, VOTO_CAMARA } from "./cargos.js";
 import { ehConhecido } from "./conhecidos.js";
@@ -1123,6 +1123,10 @@ function linhasDoPlenario(dias, comum) {
 const fonteCamara = (deVotos = true) => h("p", { class: "pergunta-fonte" }, deVotos && meta.cobertura?.votacoes_antigas ? "Fonte: Câmara dos Deputados, dados abertos e serviço antigo de votações." : "Fonte: Câmara dos Deputados.");
 
 /** Blocos que a Câmara e o Senado mostram igual. */
+/** Fica junto do voto com o governo, para o leitor ver os dois lados do mesmo voto. */
+export const linhaDaMaioria = (m, comum) => m.maioria_partido != null
+  && nota("Votou igual à maioria do próprio partido em ", h("strong", {}, de100(m.maioria_partido)), ` vezes.${comum.maioria_partido != null ? ` O comum é ${Math.round(comum.maioria_partido)}.` : ""}`);
+
 export function blocoGoverno(valor, comum, todos, vazio, casa, ...extras) {
   if (valor == null) return bloco("governo", "Vota com o governo?", {}, nota(vazio), ...extras);
   return bloco("governo", "Vota com o governo?", {},
@@ -1157,9 +1161,11 @@ function perguntasDoPerfil(d, vots, abrir, { tse, emendas, custo, presenca, rela
   const lado = blocoGoverno(m.alinhamento_governo, medianas.alinhamento_governo, ativos.map((x) => x.m.alinhamento_governo).filter((v) => v != null),
     semVotos ? SEM_DADO_OFICIAL : meta.cobertura?.orientacoes === "nao_publicado" ? "Não encontramos o que o governo pediu em cada votação." : "Há poucos votos para dizer.", "deputados",
     m.n_alinhamento_governo > 0 && m.n_alinhamento_governo < 50 && linha(`A conta usa só ${fmtInt(m.n_alinhamento_governo)} votações, as que têm o pedido do governo registrado.`),
+    linhaDaMaioria(m, medianas),
     detalhes("Como fazemos a conta",
       m.alinhamento_governo != null && linha("Comparamos cada voto com o que o líder do governo pediu na mesma votação."),
       m.alinhamento_partido != null && linha(`Votou como o próprio partido pediu em ${de100(m.alinhamento_partido)} vezes.`),
+      m.maioria_partido != null && linha(CONTA_DA_MAIORIA),
       fonteCamara()));
 
   const votou = !semVotos && d.votos?.length > 0 && bloco("votos", "Como votou nas últimas propostas?", { largo: true },

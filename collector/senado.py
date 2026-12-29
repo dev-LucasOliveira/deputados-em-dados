@@ -11,6 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from statistics import median
 
+import maioria
 from legislatura import DADOS as DATA, FIM, HOJE, INICIO, LEG, YEARS, ANO_INICIO, _inicio
 
 OUT = DATA / "senado"
@@ -284,6 +285,11 @@ def partido_no_mandato(cod):
     return ""
 
 
+def maioria_dos(vots):
+    return maioria.igual_a_maioria((v["codigoSessaoVotacao"], x["codigoParlamentar"], x.get("siglaPartidoParlamentar"), CODIGOS.get(x["siglaVotoParlamentar"]))
+                                   for v in vots if v["votacaoSecreta"] != "S" for x in v["votos"] or [])
+
+
 def pct(a, b, minimo=MIN_VOTOS):
     return round(100 * a / b, 1) if b >= minimo else None
 
@@ -319,6 +325,7 @@ def main():
                 "o_que": limpo(v["descricaoVotacao"], 260), "ementa": limpo(v["ementa"], 300),
                 "aprovada": {"A": True, "R": False}.get(v["resultadoVotacao"]),
                 "placar": [placar["S"], placar["N"], placar["A"]], "gov": governo.get(v.get("sequencialVotacao"))})
+    com_a_maioria = maioria_dos(vots)
     if novos:
         print("códigos de voto sem tradução:", dict(novos))
 
@@ -345,6 +352,7 @@ def main():
         por_tipo, por_ano = cota.get(cod, (Counter(), Counter()))
         p["m"] = {
             "votou_pct": pct(sum(c[k] for k in VOTOU), contam) if tem_faltas else None, "governo_pct": pct(sum(a == g for a, g in com_gov), len(com_gov)),
+            **maioria.medida(com_a_maioria, cod),
             **conta_projetos(projetos),
             "relatorias": len(relatorias) if tem_relatorias else None,
             "cota_mensal": round(sum(por_ano.values()) / (p["dias"] / 30.44)) if p["dias"] >= 90 and ANO_INICIO >= CEAPS_DESDE else None}  # sem todos os anos, a média sairia menor
@@ -362,7 +370,7 @@ def main():
         del gente[cod], fichas[cod]
 
     base = [p["m"] for p in gente.values() if p["dias"] >= minimo or p["no_cargo"] and not p["dias"]] or [p["m"] for p in gente.values()]
-    comum = {k: round(median(x), 1) for k in base[0] if (x := [m[k] for m in base if m[k] is not None])}
+    comum = {k: round(median(x), 1) for k in base[0] if k != "n_maioria_partido" and (x := [m[k] for m in base if m[k] is not None])}
     cobertura = {
         "votos": "completo" if vots else "nao_publicado",
         "gastos": "completo" if ANO_INICIO >= CEAPS_DESDE else "parcial" if YEARS[-1] >= CEAPS_DESDE and bool(cota_ate) else "nao_publicado",
