@@ -10,7 +10,7 @@ import { cargosComDados, eleicoesDe, jaComecou, lerCampanha, mesmaCidade, nBens 
 import { MUNICIPAIS } from "./eleitos-regras.js";
 import { NOME_UF } from "./formato.js";
 import { lerGovernos } from "./governo.js";
-import { legislaturas, periodoPorExtenso } from "./legislatura.js";
+import { avisoGastoRecente, legislaturas, periodoPorExtenso } from "./legislatura.js";
 import { lerPessoas, linkDe, opcoesDeEstado, partidoDe, rolarAteMarcado, ufDe } from "./politicos.js";
 import { doMandato as receitasDoMandato, lerReceitas } from "./receitas.js";
 import { lerResultados } from "./resultados.js";
@@ -193,7 +193,7 @@ async function ler(cargo, camara, uf) {
   const lista = await lerPessoas(cargo, undefined, uf || undefined);
   if (CARGOS[cargo].tse) return { pessoas: await comNumeros(cargo, lista), listas: LISTAS[cargo], quando: lista[0] && `Eleição de ${lista[0].ano}` };
   const pessoas = await comRecursos(cargo, lista.filter((p) => p.dias >= camara.minDias(365)), arquivada || atual);
-  return { pessoas, listas: CARGOS[cargo].rankings(pessoas), quando: `Mandato de ${periodoPorExtenso(arquivada || atual)}` };
+  return { pessoas, listas: CARGOS[cargo].rankings(pessoas), avisoGasto: cargo === "deputado" && avisoGastoRecente(arquivada || atual), quando: `Mandato de ${periodoPorExtenso(arquivada || atual)}` };
 }
 
 /** Quem entra na lista, na ordem e com a posição; só do mesmo período, o que mais gente tem. Empate divide a posição. */
@@ -281,7 +281,7 @@ export async function paginaRankings(params) {
     const lugar = !campoCidade.hidden ? `${cidade.value} (${uf.value})` : noEstado ? NOME_UF[uf.value] : cargo === "prefeito" ? "capitais" : "";
     const { itens, periodo, fora } = ordenar(cfg, noEstado && CARGOS[cargo].temAfinidade ? pessoas.filter((p) => ufDe(p) === uf.value) : pessoas);
     titulo.textContent = cfg.titulo;
-    sub.replaceChildren(h("strong", null, `${CARGOS[cargo].titulo}${lugar && `, ${lugar}`}. ${periodo ? `Dados de ${periodo}` : quando}.`), ` ${cfg.sub}`);
+    sub.replaceChildren(h("strong", null, `${CARGOS[cargo].titulo}${lugar && `, ${lugar}`}. ${periodo ? `Dados de ${periodo}` : quando}.`), ` ${cfg.sub}${ativa === "gastos" && dados.avisoGasto ? ` ${dados.avisoGasto}` : ""}`);
     const maior = Math.max(...itens.map(({ d }) => d.m[cfg.chave]), 0) || 1;
     const ol = (quais, rotulo) => h("ol", { class: "rank-list", "aria-label": rotulo || cfg.titulo }, linhas(cfg, quais, maior));
     const faltou = fora > 0 && !(noEstado && CARGOS[cargo].temAfinidade) && h("p", { class: "rank-nota" }, `${cargo === "presidente" ? (fora === 1 ? "Um mandato ficou" : `${fmtInt(fora)} mandatos ficaram`) : fora === 1 ? "Uma pessoa ficou" : `${fmtInt(fora)} ficaram`} de fora, sem dado que dê para comparar.`);

@@ -6,7 +6,7 @@ import { h } from "./pautas.js";
 import { campoBusca, filtrar } from "./busca.js";
 import { CARGOS, cargoPadrao } from "./cargos.js";
 import { cargosComDados, ehTse, eleicaoEmTela, jaComecou, mesmaCidade, nomePeriodo, periodosDe } from "./eleitos-dados.js";
-import { enderecoDe, legislaturas, mandatoAcabou, periodoPorExtenso } from "./legislatura.js";
+import { avisoGastoRecente, enderecoDe, legislaturas, mandatoAcabou, periodoPorExtenso } from "./legislatura.js";
 import { anosDosMandatos, anosNoGoverno, somarCarreira, trechosNoGoverno } from "./carreira.js";
 import { carreiraNasCasas, compararCasas, lerCasa } from "./casas.js";
 import { carreiraNasContas, compararContas, lerContas } from "./contas.js";
@@ -268,11 +268,12 @@ function confrontoDeCarreira(cargo, lados, atual) {
   const semDatas = lados.filter((l) => l.mandatos.some((m) => m.p.semDatas)).map((l) => l.p.nome);
   const parcial = lados.some((l, i) => medidas.some(({ k }) => somas[i][k]?.de.length < l.mandatos.length));
   const primeiro = lados.some((l) => l.mandatos.at(-1).n === 49);
+  const avisoGasto = cargo === "deputado" && lados.flatMap((l) => l.mandatos).map((m) => avisoGastoRecente(m.n)).find(Boolean);
   return h("div", null, topo(cargo, lados, atual),
     h("div", { class: "notice-banner", role: "note" }, h("strong", null, `É a soma de tudo o que cada um fez como ${CARGOS[cargo].um}. `),
       "Quem ficou mais tempo tende a ter totais maiores: veja também o valor por ano. As porcentagens foram refeitas com todos os votos, e os gastos estão em valores da época, sem corrigir a inflação."),
     medidas.filter(temDado).map(({ k, rot, fmt, pct, semPorAno }) => linhaDeBarras({
-      titulo: "h2", rot, fmt, pct, rotulos, valores: somas.map((s) => s[k]?.valor), notas: [/governo/.test(k) && "O governo de cada época"], apoios: lados.map((l, i) => apoio(l, somas[i][k], semPorAno)) })),
+      titulo: "h2", rot, fmt, pct, rotulos, valores: somas.map((s) => s[k]?.valor), notas: [/governo/.test(k) && "O governo de cada época", k === "cota_mensal" && avisoGasto], apoios: lados.map((l, i) => apoio(l, somas[i][k], semPorAno)) })),
     [parcial && "Onde aparece “só” e os anos, a fonte oficial não tem o dado dos outros mandatos, e eles ficaram fora da conta.",
       semDatas.length > 0 && `Onde falta o valor por ano de ${semDatas.join(" e ")}, a fonte não informa as datas de todos os mandatos.`,
       cargo === "senador" ? "As emendas, a equipe, a moradia e os gastos fora da cota só aparecem na comparação por período: não há dados dos mais antigos."

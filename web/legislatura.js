@@ -37,6 +37,10 @@ export function mandatoAcabou(n) {
   return hoje >= `${2027 + 4 * (n - 57)}-02-01`;
 }
 
+/** Aviso de gasto da cota que ainda pode subir no mandato `n`; null passados 90 dias do fim (Ato da Mesa 43/2009, art. 4º, § 12). */
+export const avisoGastoRecente = (n) =>
+  Date.now() < Date.UTC(2027 + 4 * (n - 57), 0, 31 + 90) ? "Os gastos dos últimos meses ainda podem subir: o deputado tem até 90 dias para entregar as notas." : null;
+
 function mostrarFaixa(...partes) {
   const faixa = document.createElement("p");
   faixa.className = "leg-faixa";
