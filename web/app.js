@@ -7,6 +7,7 @@ import { paginaProposta } from "./proposta.js";
 import { NOME_UF } from "./formato.js";
 import { paginaRenovacao } from "./renovacao.js";
 import { emCartaz } from "./renovacao-regras.js";
+import "./menu.js";
 import { ir, real, telaAgora, trocarEndereco, marcarCanonico, primeiraTelaPronta } from "./rotas.js";
 import { milhar } from "./formato.js";
 import { textoDaMetodologia } from "./metodologia.js";
@@ -787,11 +788,24 @@ async function paginaHome() {
   const encerrado = arquivada || mandatoAcabou(atual);
 
   const rostos = [...cargos].sort((a, b) => Number(Boolean(CARGOS[b].padrao)) - Number(Boolean(CARGOS[a].padrao))).flatMap((c) => CARGOS[c].vitrine?.(noCargo.filter((p) => p.cargo === c), meta).pessoas.slice(0, 4) || []);
+  // Tudo o que o site tem, na primeira tela, sem rolar.
+  const indiceDoSite = h("nav", { class: "indice-site", "aria-label": "O que tem no site" }, h("ul", {}, [
+    ["#/politicos", "Todos os políticos"],
+    ["#/rankings", "Rankings"],
+    ["#/pautas", "Pautas e votações"],
+    ["#estados", "Seu estado"],
+    ["#/comparar", "Comparar dois políticos"],
+    temTeste() && ["#/afinidade", "Quem vota como você"],
+    emCartaz() && ["#/renovacao", "Quem chega e quem sai"],
+    ["#/jogos", "Jogos"],
+    ["#/metodologia", "De onde vêm os números"],
+  ].filter(Boolean).map(([href, nome]) => h("li", {}, h("a", { href }, nome)))));
   const secHero = h(
     "section",
     { class: "container hero-section" },
     h("h1", { class: "titulo-xl" }, "O que os seus políticos fizeram?"),
     formBusca,
+    indiceDoSite,
     rostos.length > 0 && h("ul", { class: "hero-rostos", "aria-label": "Alguns políticos do site" }, rostos.map((p) =>
       h("li", {}, h("a", { href: linkDe(p) }, h("span", { class: "rosto" }, imgDeputado(p)), h("strong", {}, p.nome), h("small", {}, CARGOS[p.cargo].casa)))))
   );
@@ -847,15 +861,6 @@ async function paginaHome() {
     leituraUF
   );
 
-  const secMais = h("section", { class: "container secao-caminhos" },
-    h("h2", { class: "titulo-bloco" }, "Descubra mais"),
-    caminhos([
-      emCartaz() && ["#/renovacao", "Quem chega e quem sai do Congresso", "A nova turma da Câmara e do Senado, nome por nome"],
-      temTeste() && ["#/afinidade", "Quem vota como você?", "Responda cinco perguntas e veja os nomes"],
-      ["#/comparar", "Compare dois políticos", "Do mesmo cargo, com os mesmos números"],
-      ["#/jogos", "Jogue e aprenda", "Adivinhe quem votou o quê"],
-    ]));
-
   const secPesquisa = h("section", { class: "faixa-pesquisa" },
     h("div", { class: "container secao-caminhos" },
       h("h2", { class: "titulo-bloco" }, "Para pesquisar a fundo"),
@@ -863,11 +868,10 @@ async function paginaHome() {
       caminhos([
         ["#/pautas?ver=historico", base ? `Todas as votações desde ${base.votacoes_desde}` : "Todas as votações", base && `${fmtInt(base.votacoes.deputado + base.votacoes.senador)} votações da Câmara e do Senado`],
         ["#/politicos", "Listas completas, com filtros", base ? `${fmtInt(base.pessoas)} pessoas, de presidente a vereador, desde ${base.eleicoes_desde}` : "De presidente a vereador"],
-        ["#/rankings", "Rankings", "Quem está nas pontas em presença, projetos e gastos"],
         ["#/metodologia", "De onde vem cada número", "Só fontes oficiais, com a conta explicada"],
       ])));
 
-  return h("div", {}, secHero, secPainel, h("section", { class: `container${secCusto ? " lado-a-lado" : ""} custo-e-estados` }, secCusto, secEstados), secMais, secPesquisa);
+  return h("div", {}, secHero, secPainel, h("section", { class: `container${secCusto ? " lado-a-lado" : ""} custo-e-estados` }, secCusto, secEstados), secPesquisa);
 }
 
 // Link de quem não está na legislatura em tela (não se reelegeu, ou é novo).
@@ -2985,14 +2989,14 @@ async function rotear() {
     comparar: "comparar",
     afinidade: "afinidade",
     jogos: "jogos",
-    rankings: "politicos",
+    rankings: "rankings",
     renovacao: "politicos",
     metodologia: "metodologia",
   };
   const navAtiva = mapaNav[rotaRaiz] || (cargoPorRota(rotaRaiz) || cargoPorRotaAntiga(rotaRaiz) ? "politicos" : "home");
 
   document.querySelectorAll("[data-nav]").forEach((a) => {
-    if (a.dataset.nav === navAtiva) a.setAttribute("aria-current", "page");
+    if (a.matches("a") && a.dataset.nav === navAtiva) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   });
 

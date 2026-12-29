@@ -77,7 +77,10 @@ const arrumar = () => { if (ehTela(location.hash)) trocarEndereco(location.hash)
 arrumar();
 
 // Menu e rodapé vêm prontos no HTML: num mandato guardado, levam o mandato junto.
-if (mandato) for (const a of document.querySelectorAll('a[href^="/"]')) a.setAttribute("href", real(`#${a.getAttribute("href")}`));
+if (mandato) for (const a of document.querySelectorAll('a[href^="/"]')) {
+  const href = a.getAttribute("href");
+  a.setAttribute("href", real(href.startsWith("/#") ? href.slice(1) : `#${href}`));
+}
 
 window.addEventListener("popstate", () => {
   if (lerMandato() !== mandato) return location.reload();

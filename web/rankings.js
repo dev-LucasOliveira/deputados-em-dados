@@ -179,7 +179,7 @@ export async function paginaRankings(params) {
   await abrir(cargo, { estado: params.get("uf"), municipio: params.get("cidade") });
 
   return h("section", { class: "container section-pad" },
-    h("h1", { class: "titulo-lg" }, "O que os números mostram"),
+    h("h1", { class: "titulo-lg" }, "Rankings dos políticos"),
     h("p", { class: "lead-copy" }, "Quem está nas pontas de cada lista. Cada cargo é comparado só com ele mesmo."),
     h("div", { class: "rank-grade" },
       h("div", { class: "rank-lado" },

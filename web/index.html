@@ -36,14 +36,61 @@
         <a class="brand-link" href="/"><img class="brand-logo" src="logo.svg" alt="" width="23" height="36"><span class="brand-title">República Transparente</span></a>
       </div>
 
-      <!-- No celular, só "Sobre" fica no topo: os outros destinos estão na barra inferior. -->
+      <button type="button" class="abre-menu" id="abre-menu" aria-expanded="false" aria-controls="site-nav"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path class="fechado" d="M4 7h16M4 12h16M4 17h16"/><path class="aberto" d="M6 6l12 12M18 6L6 18"/></svg><span>Menu</span></button>
+      <!-- Computador: listas que abrem em cada item. Celular: painel com tudo, pelo botão "Menu" (menu.js). -->
       <nav class="site-nav" id="site-nav" aria-label="Navegação principal">
-        <a href="/politicos" data-nav="politicos">Políticos</a>
-        <a href="/pautas" data-nav="pautas">Pautas</a>
-        <a href="/comparar" data-nav="comparar">Comparar</a>
-        <a href="/afinidade" data-nav="afinidade">Afinidade</a>
-        <a href="/jogos" data-nav="jogos">Jogos</a>
-        <a href="/metodologia" data-nav="metodologia">Sobre<span class="so-largo">&nbsp;os dados</span></a>
+        <ul>
+          <li class="tem-lista">
+            <a href="/politicos" data-nav="politicos">Políticos</a>
+            <button type="button" class="abre-lista" aria-expanded="false" aria-controls="lista-politicos" aria-label="Opções de Políticos"></button>
+            <ul id="lista-politicos">
+              <li><a href="/politicos?cargo=presidente">Presidentes</a></li>
+              <li><a href="/politicos?cargo=governador">Governadores</a></li>
+              <li><a href="/politicos?cargo=senador">Senadores</a></li>
+              <li><a href="/politicos?cargo=deputado">Deputados federais</a></li>
+              <li><a href="/politicos?cargo=estadual">Deputados estaduais</a></li>
+              <li><a href="/politicos?cargo=prefeito">Prefeitos</a></li>
+              <li><a href="/politicos?cargo=vereador">Vereadores</a></li>
+              <li><a href="/#estados">Por estado</a></li>
+              <li><a href="/renovacao">Quem chega e quem sai</a></li>
+            </ul>
+          </li>
+          <li class="tem-lista">
+            <a href="/rankings" data-nav="rankings">Rankings</a>
+            <button type="button" class="abre-lista" aria-expanded="false" aria-controls="lista-rankings" aria-label="Opções de Rankings"></button>
+            <ul id="lista-rankings">
+              <li><a href="/rankings?cargo=presidente">Presidentes</a></li>
+              <li><a href="/rankings?cargo=governador">Governadores</a></li>
+              <li><a href="/rankings?cargo=senador">Senadores</a></li>
+              <li><a href="/rankings?cargo=deputado">Deputados federais</a></li>
+              <li><a href="/rankings?cargo=estadual">Deputados estaduais</a></li>
+              <li><a href="/rankings?cargo=prefeito">Prefeitos</a></li>
+              <li><a href="/rankings?cargo=vereador">Vereadores</a></li>
+            </ul>
+          </li>
+          <li class="tem-lista">
+            <a href="/pautas" data-nav="pautas">Pautas</a>
+            <button type="button" class="abre-lista" aria-expanded="false" aria-controls="lista-pautas" aria-label="Opções de Pautas"></button>
+            <ul id="lista-pautas">
+              <li><a href="/pautas">Agora na Câmara</a></li>
+              <li><a href="/pautas?ver=historico">Já votadas</a></li>
+            </ul>
+          </li>
+          <li><a href="/comparar" data-nav="comparar">Comparar</a></li>
+          <li data-nav="afinidade"><a href="/afinidade" data-nav="afinidade">Afinidade</a></li>
+          <li class="tem-lista">
+            <a href="/jogos" data-nav="jogos">Jogos</a>
+            <button type="button" class="abre-lista" aria-expanded="false" aria-controls="lista-jogos" aria-label="Opções de Jogos"></button>
+            <ul id="lista-jogos">
+              <li><a href="/jogos?modo=trivia">Perguntas e respostas</a></li>
+              <li><a href="/jogos?modo=painel10">Painel 10</a></li>
+              <li><a href="/jogos?modo=duelo">Duelo</a></li>
+              <li><a href="/jogos?modo=plenario">Como o Plenário votou?</a></li>
+              <li><a href="/jogos?modo=cegas">Escolha às cegas</a></li>
+            </ul>
+          </li>
+          <li><a href="/metodologia" data-nav="metodologia">Sobre</a></li>
+        </ul>
       </nav>
     </div>
   </header>
@@ -84,6 +131,7 @@
           <h2 id="rodape-site">No site</h2>
           <ul>
             <li><a href="/politicos">Políticos</a></li>
+            <li><a href="/rankings">Rankings</a></li>
             <li><a href="/pautas">Pautas</a></li>
             <li><a href="/comparar">Comparar</a></li>
             <li><a href="/afinidade" data-nav="afinidade">Afinidade</a></li>
@@ -135,6 +183,10 @@
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14c2.4 0 4.5 1.8 4.5 4.5"/></svg>
       <span>Políticos</span>
     </a>
+    <a href="/rankings" data-nav="rankings">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 21v-7h5v7M9 21V4h6v17M15 21V10h5v11M2 21h20"/></svg>
+      <span>Rankings</span>
+    </a>
     <a href="/pautas" data-nav="pautas">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
       <span>Pautas</span>
@@ -142,14 +194,6 @@
     <a href="/comparar" data-nav="comparar">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 3v18M15 3v18M4 8h5M15 16h5M4 16h5M15 8h5"/></svg>
       <span>Comparar</span>
-    </a>
-    <a href="/afinidade" data-nav="afinidade">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M16.2 7.8l-2.4 6-6 2.4 2.4-6z"/></svg>
-      <span>Afinidade</span>
-    </a>
-    <a href="/jogos" data-nav="jogos">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M8 21h8M12 17v4M6 3h12v6a6 6 0 01-12 0V3z"/><path d="M6 5H3v2a3 3 0 003 3M18 5h3v2a3 3 0 01-3 3"/></svg>
-      <span>Jogos</span>
     </a>
   </nav>
 
