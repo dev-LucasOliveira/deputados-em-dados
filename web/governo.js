@@ -5,7 +5,8 @@ import { criarTabela, fmtData } from "./app.js";
 import { fmtDec, fmtInt, fmtPct } from "./formato.js";
 import { jaComecou } from "./eleitos-dados.js";
 import { bloco, detalhes, nota } from "./perfil.js";
-import { barraComum, folhas, medidas, numeroGrande } from "./visual.js";
+import { anosNoGoverno, somarAtos, pontosNoTempo } from "./carreira.js";
+import { barraComum, cartaoNoTempo, folhas, medidas, numeroGrande } from "./visual.js";
 
 let guardado;
 /** { ano da eleição: {inicio, ate, dias, mps, projetos, vetos, economia} }; vazio se o arquivo não abrir. */
@@ -61,7 +62,8 @@ const FONTE_ATOS = "Fontes: Senado Federal (medidas provisórias e vetos) e Câm
 const MESES = ["jan.", "fev.", "mar.", "abr.", "maio", "jun.", "jul.", "ago.", "set.", "out.", "nov.", "dez."];
 const mes = (t) => `${MESES[Number(t.slice(5)) - 1]} de ${t.slice(0, 4)}`;
 const SEM = "sem dado";
-const pct1 = (v) => `${v.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+const uma = (v) => v.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const pct1 = (v) => `${uma(v)}%`;
 const celula = (valor, quando) => h("span", null, h("strong", null, valor), " ", h("span", { class: "celula-nota" }, `(${quando})`));
 const trajeto = (x) => x && [`de ${pct1(x[0][0])} para ${pct1(x[1][0])}`, `${mes(x[0][1])} a ${mes(x[1][1])}`];
 // [rótulo, (economia) => [valor, quando]]
@@ -70,6 +72,18 @@ const ECONOMIA = [
   ["Crescimento da economia (PIB), média por ano", (e) => e?.pib && [pct1(e.pib.ano), e.pib.anos[0] === e.pib.anos[1] ? `só ${e.pib.anos[0]}` : `${e.pib.anos[0]} a ${e.pib.anos[1]}`]],
   ["Desemprego", (e) => trajeto(e?.desemprego)],
   ["Dívida pública, em relação ao PIB", (e) => trajeto(e?.divida)],
+];
+const dinheiro = (v) => `R$ ${v.toLocaleString("pt-BR", { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 })}`;
+const antesEDepois = (x, frase) => x && { valores: x.map(([v]) => v), numero: `de ${pct1(x[0][0])} para ${pct1(x[1][0])}`, frase: frase(...x.map(([v]) => Math.round(v))), quando: `De ${mes(x[0][1])} a ${mes(x[1][1])}.` };
+const LEGENDA = "Em cada mandato, a coluna clara é o mês antes da posse. A escura é o último mês publicado no cargo.";
+/** As mesmas medidas de ECONOMIA, cada uma com a pergunta que responde e uma frase que traduz o número. */
+const PERGUNTAS = [
+  { pergunta: "Quanto os preços subiram?", medida: "Inflação, média por ano", ver: ({ inflacao: x }) => x && { valores: [x.ano], numero: `${pct1(x.ano)} por ano`, quando: `Média do mandato, até ${mes(x.ate)}.`,
+    frase: `Uma compra de R$ 100 ficou, em média, ${dinheiro(Math.abs(x.ano))} mais ${x.ano < 0 ? "barata" : "cara"} a cada ano.` } },
+  { pergunta: "Quanto a economia cresceu?", medida: "Produção do país (PIB), média por ano", ver: ({ pib: x }) => x && { valores: [x.ano], numero: `${pct1(x.ano)} por ano`, quando: x.anos[0] === x.anos[1] ? `Só o ano de ${x.anos[0]}.` : `Média de ${x.anos[0]} a ${x.anos[1]}, sem contar a inflação.`,
+    frase: `Para cada R$ 100 produzidos num ano, o país produziu ${dinheiro(Math.abs(x.ano))} a ${x.ano < 0 ? "menos" : "mais"} no ano seguinte.` } },
+  { pergunta: "O desemprego caiu ou subiu?", medida: "Parte de quem trabalha ou procura trabalho", legenda: LEGENDA, ver: (e) => antesEDepois(e.desemprego, (a, d) => `De cada 100 pessoas que trabalham ou procuram trabalho, cerca de ${a} estavam sem emprego antes da posse. No fim do período, ${a === d ? "também" : "eram"} ${d}.`) },
+  { pergunta: "A dívida do governo caiu ou subiu?", medida: "Dívida pública, em relação ao que o país produz em um ano (PIB)", legenda: LEGENDA, ver: (e) => antesEDepois(e.divida, (a, d) => `Para cada R$ 100 que o país produz em um ano, o governo devia cerca de R$ ${a} antes da posse. No fim do período, ${a === d ? "também " : ""}R$ ${d}.`) },
 ];
 const DEPENDE = "Estes números não dependem só do presidente. Pandemia, crises, preços de fora, Congresso, Banco Central e o governo anterior também pesam.";
 const FONTE_ECONOMIA = "Fontes: IBGE e Banco Central. Desemprego e dívida: do mês antes da posse ao último mês publicado no cargo. O desemprego nesta medida existe desde 2012, e a dívida, desde o fim de 2006.";
@@ -104,6 +118,48 @@ export function compararGovernos(lados, rotulos, governos) {
     titulo: "Relação com o Congresso", avisos: [...avisos, ...gerais, curto].filter(Boolean), linhas,
     antes: [atos.map((t) => h("p", { class: "quiz-meta" }, t)), oQueSignifica()], fonte: h("p", { class: "quiz-meta" }, FONTE_ATOS),
     economia: economia(quem.map(([, , , rot]) => rot), quem.map(([, , g]) => g)),
+  };
+}
+
+/** Dois atos no mesmo cartão: quantos fez (coluna clara) e quantos passaram pelo Congresso (escura). `feitos` e `parte` são posições de ATOS. */
+const PARES = [
+  { pergunta: "Quantos projetos do governo viraram lei?", medida: "Projetos que o presidente enviou à Câmara", feitos: 2, parte: 3, nomes: "enviados", fez: (n) => `Enviou ${n}`, virou: "viraram lei", legenda: "Em cada mandato, a coluna clara são os projetos enviados. A escura são os que viraram lei." },
+  { pergunta: "O Congresso aprovou as medidas provisórias?", medida: "Regras que valem na hora, mas dependem do Congresso para continuar", feitos: 0, parte: 1, nomes: "editadas", fez: (n) => `Editou ${n}`, virou: "foram aprovadas", legenda: "Em cada mandato, a coluna clara são as medidas editadas. A escura são as aprovadas." },
+  { pergunta: "Quantos vetos o Congresso derrubou?", medida: "Projetos do Congresso que o presidente recusou, inteiros ou em parte", feitos: 4, parte: 5, nomes: "vetos", fez: (n) => `Vetou ${n}`, virou: "foram derrubados", legenda: "Em cada mandato, a coluna clara são os vetos. A escura são os derrubados." },
+];
+function cartaoDoPar(lados, { feitos, parte: qual, nomes, fez, virou, ...textos }) {
+  const contar = (mandatos) => [somarAtos(mandatos, ATOS[feitos][1]), somarAtos(mandatos, ATOS[qual][1], ATOS[qual][2])];
+  const so = (s, mandatos) => s.de.length < mandatos.length && `só ${anosNoGoverno(s.de)}`;
+  return cartaoNoTempo({ ...textos, fmt: fmtInt,
+    resumo: lados.map(({ nome, mandatos }) => {
+      const [f, p] = contar(mandatos);
+      if (!f) return [nome, SEM];
+      const porAno = f.porAno > 0 && `${fmtDec(f.porAno)} por ano`;
+      const entre = (s) => (so(s, mandatos) ? `, ${so(s, mandatos)}` : "");
+      return [nome, fmtInt(f.valor), [[nomes, porAno].filter(Boolean).join(", ") + entre(f), p && `${fmtInt(p.parte)} de ${fmtInt(p.todo)} ${virou}: ${fmtPct(p.valor)}${entre(p)}`]];
+    }),
+    pontos: pontosNoTempo(lados, (m) => {
+      const [f, p] = contar([m]);
+      return f && { valores: [f.valor, p ? p.parte : null], numero: p ? `${fmtInt(p.parte)} de ${fmtInt(p.todo)}` : fmtInt(f.valor),
+        frase: `${fez(fmtInt(f.valor))}.${p ? ` ${p.todo < f.valor ? `Dos ${fmtInt(p.todo)} casos já decididos` : "Desse total"}, ${fmtInt(p.parte)} ${virou}: ${fmtPct(p.valor)}.` : " Não há dado de quantos passaram pelo Congresso."}` };
+    }) });
+}
+
+/** A carreira toda na Presidência. `lados` = [{ nome, mandatos: [{ n, g }] do mais antigo ao mais novo }].
+ *  `atos` = um cartão por par de atos, com a soma de cada pessoa e a coluna de cada mandato. */
+export function carreiraNoGoverno(lados) {
+  const quem = lados.flatMap((l) => l.mandatos.filter((m) => m.g).map((m) => [l.nome, m.n, m.g]));
+  if (!quem.length) return null;
+  const { gerais, atos } = ressalvas(quem);
+  return {
+    avisos: gerais,
+    economia: [nota("Toque num mandato para ver o que o número quer dizer."),
+      h("div", { class: "no-tempo-grade" }, PERGUNTAS.map(({ ver, ...p }) => cartaoNoTempo({ ...p, fmt: uma,
+        pontos: pontosNoTempo(lados, (m) => m.g?.economia && ver(m.g.economia)) }))),
+      nota(DEPENDE), detalhes("De onde vêm estes números?", h("p", null, FONTE_ECONOMIA))],
+    atos: h("div", { class: "no-tempo-grade" }, PARES.map((par) => cartaoDoPar(lados, par))),
+    antes: [atos.map((t) => h("p", { class: "quiz-meta" }, t)), oQueSignifica()],
+    fonte: h("p", { class: "quiz-meta" }, FONTE_ATOS),
   };
 }
 

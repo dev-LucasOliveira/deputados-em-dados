@@ -9,7 +9,8 @@ export function anoDaEleicao(cargo, n) {
 
 const POSSE = { presidente: "01-05", governador: "01-06", estadual: "02-01", prefeito: "01-01", vereador: "01-01" };
 /** O mandato dessa eleição já começou? Entre a eleição e a posse, quem está no cargo é o eleito de antes. */
-export const jaComecou = (cargo, ano) => new Date() >= new Date(`${ano + 1}-${POSSE[cargo]}T00:00:00`);
+export const jaComecou = (cargo, ano) => new Date() >= posseDe(cargo, ano);
+export const posseDe = (cargo, ano) => new Date(`${ano + 1}-${POSSE[cargo]}T00:00:00`);
 
 // ---------- Pessoa ----------
 const SIGLAS = { "PC do B": "PCdoB", "UNIÃO": "União", REPUBLICANOS: "Republicanos", SOLIDARIEDADE: "Solidariedade", CIDADANIA: "Cidadania", AVANTE: "Avante", PATRIOTA: "Patriota", PODE: "PODE" };
@@ -105,3 +106,7 @@ export function marcarTrocas(pessoas) {
   }
   return pessoas.filter((p) => !repetidas.has(p));
 }
+
+const soLetras = (t) => (t || "").normalize("NFD").toLowerCase().replace(/[^a-z]/g, "");
+/** O TSE escreve a mesma cidade com e sem acento, hífen ou apóstrofo, conforme o ano. */
+export const mesmaCidade = (a, b) => soLetras(a) === soLetras(b);

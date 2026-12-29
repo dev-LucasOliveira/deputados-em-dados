@@ -6,7 +6,8 @@ import { criarTabela } from "./app.js";
 import { jaComecou } from "./eleitos-dados.js";
 import { AGUA, BEBES, DESMATAMENTO, doLugar, doPais, EMPREGOS, ESGOTO, faixa, HOMICIDIOS, MEDIDAS } from "./resultados-conta.js";
 import { bloco, detalhes, nota } from "./perfil.js";
-import { listaDeBarras, medidas } from "./visual.js";
+import { pontosNoTempo, ultimoAnoInteiro } from "./carreira.js";
+import { cartaoNoTempo, cartoesPorAssunto, listaDeBarras, medidas, quantoFoiPara } from "./visual.js";
 
 const guardados = new Map();
 function ler(arquivo) {
@@ -94,6 +95,63 @@ export function compararResultados(cargo, lados, rotulos, resultados, contas) {
   return t && [h("p", { class: "quiz-meta" }, DEPENDE[cargo]), t.no, h("details", { class: "notice-banner" }, h("summary", null, COMO_LER), explicacao(t)), h("p", { class: "quiz-meta" }, fonte(t.usadas))];
 }
 
+const redondo = (v) => Math.round(v).toLocaleString("pt-BR");
+const numeros = (n) => n.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+/** "antes, 13; no mandato, 13": quando o arredondado empata, dizer que quase não mudou. */
+const depoisDe = (x, igual, mudou) => (redondo(x.antes) === redondo(x.depois) ? igual : mudou(redondo(x.depois)));
+const NOS_QUATRO = "Em cada mandato, a coluna clara são os quatro anos antes da posse. A escura são os anos do mandato já publicados.";
+const NAS_PONTAS = "Em cada mandato, a coluna clara é o último número antes da posse. A escura é o último do mandato.";
+const deCada100 = (faziam) => (x) => `De cada 100 moradores, cerca de ${redondo(x.antes)} ${faziam} antes da posse. ${depoisDe(x, "No fim do período, quase o mesmo.", (d) => `No fim do período, eram ${d}.`)}`;
+/** O que cada medida quer dizer: assunto do botão, pergunta, medida, frase que traduz o número e legenda. */
+const TRADUZIDAS = new Map([
+  [HOMICIDIOS, { assunto: "Homicídios", pergunta: "Os homicídios caíram ou subiram?", medida: "Por ano, a cada 100 mil moradores", legenda: NOS_QUATRO,
+    frase: (x) => `Num lugar com 100 mil moradores, seriam cerca de ${redondo(x.antes)} pessoas mortas por ano antes da posse. ${depoisDe(x, "No mandato, quase o mesmo.", (d) => `No mandato, ${d}.`)}` }],
+  [BEBES, { assunto: "Mortes de bebês", pergunta: "Menos bebês morreram?", medida: "Mortes antes de completar 1 ano, a cada mil nascidos", legenda: NOS_QUATRO,
+    frase: (x) => `De cada mil bebês que nasciam, cerca de ${redondo(x.antes)} morriam antes de completar 1 ano. ${depoisDe(x, "No mandato, quase o mesmo.", (d) => `No mandato, ${d}.`)}` }],
+  [EMPREGOS, { assunto: "Vagas de trabalho", pergunta: "Abriram mais vagas do que fecharam?", medida: "Vagas com carteira por ano, a cada mil moradores", fmt: numeros,
+    frase: (x) => (Math.abs(x.depois) < 0.05 ? "Abriram e fecharam quase o mesmo número de vagas com carteira." : `Para cada mil moradores, ${x.depois > 0 ? "abriram" : "fecharam"} ${numeros(Math.abs(x.depois))} vagas a mais do que ${x.depois > 0 ? "fecharam" : "abriram"}, por ano.`) }],
+  [AGUA, { assunto: "Água", pergunta: "A água da rede chegou a mais gente?", medida: "Moradores com água da rede", frase: deCada100("tinham água da rede") }],
+  [ESGOTO, { assunto: "Esgoto", pergunta: "O esgoto chegou a mais gente?", medida: "Moradores com esgoto na rede ou em fossa ligada a ela", frase: deCada100("tinham esgoto") }],
+  [DESMATAMENTO, { assunto: "Floresta", pergunta: "O desmatamento caiu ou subiu?", medida: "Área derrubada na Amazônia em um ano, em km²", fmt: redondo,
+    frase: (x) => {
+      const mudou = x.antes ? Math.round((100 * (x.depois - x.antes)) / x.antes) : null;
+      return mudou == null ? "É a área de floresta derrubada em um ano." : mudou ? `No último ano medido, a área derrubada foi ${redondo(Math.abs(mudou))}% ${mudou > 0 ? "maior" : "menor"} do que antes da posse.` : "No último ano medido, a área derrubada foi quase a mesma de antes da posse.";
+    } }],
+]);
+/** A tradução da medida; a que ainda não tem uma sai com o próprio rótulo. */
+function traduzir(m) {
+  const [rot, , fmt, curto = rot] = m;
+  const nota = rot.match(/^Nota do (.+) nas (escolas .+) \(Ideb/);
+  const propria = TRADUZIDAS.get(m)
+    || (nota && { assunto: nota[1][0].toUpperCase() + nota[1].slice(1), pergunta: `A nota do ${nota[1]} subiu ou caiu?`, medida: `Nota do Ideb nas ${nota[2]}, de 0 a 10`,
+      frase: (x) => (fmt(x.antes) === fmt(x.depois) ? `Numa prova que vale 10, a nota continuou em ${fmt(x.depois)}.` : `Numa nota que vai até 10, as escolas ${x.depois > x.antes ? "subiram" : "caíram"} ${numeros(Math.abs(x.depois - x.antes))} ${Math.abs(x.depois - x.antes) >= 1.95 ? "pontos" : "ponto"}.`) })
+    || (rot === "Desemprego" && { assunto: rot, pergunta: "O desemprego caiu ou subiu?", medida: "Parte de quem trabalha ou procura trabalho",
+      frase: (x) => `De cada 100 pessoas que trabalham ou procuram trabalho, cerca de ${redondo(x.antes)} estavam sem emprego antes da posse. ${depoisDe(x, "No fim do período, quase o mesmo.", (d) => `No fim do período, eram ${d}.`)}` });
+  return { assunto: curto, pergunta: curto, medida: rot, fmt: numeros, legenda: m === EMPREGOS ? null : NAS_PONTAS, frase: () => "", ...propria };
+}
+
+/** A carreira toda de quem governa, mandato por mandato, ou null. `lados` = [{ nome, mandatos: [{ n, p, g }], resultados, contas }]. */
+export function carreiraNosResultados(cargo, lados) {
+  const feitos = lados.map((l) => l.mandatos.map((m) => {
+    const v = l.resultados && doLugar(m.p, l.resultados, l.contas);
+    const fim = ultimoAnoInteiro(m); // quem saiu antes não responde pelos anos seguintes
+    return v ? MEDIDAS[cargo].map(([, conta]) => conta((campo, ano) => (ano > fim ? null : v(campo, ano)), m.n)) : [];
+  }));
+  const usadas = MEDIDAS[cargo].map((m, i) => [m, i]).filter(([, i]) => feitos.flat().some((c) => c[i]?.quando));
+  if (!usadas.length) return null;
+  const partes = { usadas: usadas.map(([m]) => m), pequeno: usadas.some(([, i]) => feitos.flat().some((c) => c[i]?.pequeno)) };
+  return [nota(`Escolha um assunto e toque num mandato. ${DEPENDE[cargo]}`),
+    cartoesPorAssunto(usadas.map(([m, i]) => {
+      const { assunto, frase, ...t } = traduzir(m);
+      return [assunto, cartaoNoTempo({ ...t, pontos: pontosNoTempo(lados, (_, k, j) => {
+        const x = feitos[k][j][i];
+        if (!x || x.pequeno) return x && { sem: "cidade pequena" };
+        return { valores: x.antes == null ? [x.depois] : [x.antes, x.depois], numero: deAte(x, m[2]), frase: frase(x), quando: x.antes == null ? `Anos contados: ${x.quando}.` : `Compara ${x.quando.replace(" e ", " com ")}.` };
+      }) })];
+    })),
+    detalhes(COMO_LER, explicacao(partes)), h("p", { class: "quiz-meta" }, fonte(partes.usadas))];
+}
+
 const doMandato = (ano) => `${ano + 1} a ${ano + 4}`;
 /** O mandato mais recente com números à vista e, no detalhe, uma coluna por mandato; null quando não há número de nenhum. */
 export function blocoResultados(eleicoes, resultados, contas) {
@@ -124,6 +182,7 @@ function tabelaFederal(quem, uniao) {
   const k = anos.findLastIndex((l) => l.length);
   const doUltimo = Object.keys(AREAS).map((a) => [AREAS[a], media(a, anos[k])]).sort((a, b) => b[1] - a[1]);
   return {
+    porArea: Object.keys(AREAS).map((a) => [AREAS[a], anos.map((l) => (l.length ? { milhoes: media(a, l), quando: l.length > 1 ? `Média de ${faixa(l[0], l.at(-1))}` : `Só o ano de ${l[0]}` } : null))]),
     periodo: `Por ano, ${anos[k].length > 1 ? `na média de ${faixa(anos[k][0], anos[k].at(-1))}` : `só em ${anos[k][0]}`}, a preços de ${uniao.ultimo}.`,
     barras: listaDeBarras(doUltimo.map(([rot, v]) => [rot, (100 * v) / doUltimo[0][1], bilhoes(v)])),
     tabela: criarTabela({ legenda: `Gasto do governo federal por ano, a preços de ${uniao.ultimo}`,
@@ -139,6 +198,24 @@ function tabelaFederal(quem, uniao) {
 export function compararGastoFederal(lados, rotulos, resultados) {
   const t = resultados[0] && tabelaFederal(lados.map((l, i) => [rotulos[i], l.n]).filter(([, n]) => jaComecou("presidente", n)), resultados[0].meta.uniao);
   return t && [t.tabela, t.notas, t.fonte];
+}
+/** O gasto federal na carreira toda, mandato por mandato, ou null. */
+export function carreiraNoGasto(lados) {
+  const t = lados[0].resultados && tabelaFederal(lados.flatMap((l) => l.mandatos.map((m) => [l.nome, m.n])), lados[0].resultados.meta.uniao);
+  if (!t) return null;
+  const antes = [0, lados[0].mandatos.length];
+  const { ultimo } = lados[0].resultados.meta.uniao;
+  return [nota("Escolha uma área e toque num mandato."),
+    cartoesPorAssunto(t.porArea.map(([area, valores]) => {
+      const [assunto, resto] = area.split(", como "); // o exemplo vai para a medida, e o botão fica curto
+      return [assunto, cartaoNoTempo({ pergunta: quantoFoiPara(assunto), medida: `${resto ? `Como ${resto}. ` : ""}Em bilhões de reais por ano, a preços de ${ultimo}`,
+        fmt: (v) => v.toLocaleString("pt-BR", { maximumFractionDigits: v < 100 ? 1 : 0 }),
+        pontos: pontosNoTempo(lados, (_, i, j) => {
+          const x = valores[antes[i] + j];
+          const porDia = x && x.milhoes / 365;
+          return x && { valores: [x.milhoes / 1000], numero: `${bilhoes(x.milhoes)} por ano`, frase: `São cerca de ${porDia >= 1000 ? bilhoes(porDia) : `R$\u00a0${redondo(porDia)}\u00a0${redondo(porDia) === "1" ? "milhão" : "milhões"}`} por dia.`, quando: `${x.quando}, já descontada a inflação.` };
+        }) })];
+    })), t.notas, t.fonte];
 }
 export function blocoGastoFederal(eleicoes, resultados) {
   const quem = eleicoes.filter((e) => jaComecou("presidente", e.ano)).sort((a, b) => a.ano - b.ano).map((e) => [doMandato(e.ano), e.ano]);

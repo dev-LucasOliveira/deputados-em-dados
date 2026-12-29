@@ -1,9 +1,10 @@
 // O que a prévia de cada link do site diz e mostra. Recebe o endereço (/politicos?cargo=presidente&leg=55) e devolve
 // { titulo, texto, imagem, ok }. Vale sozinho para mandato, eleição ou pessoa nova: tudo sai dos dados do site.
 import { DE_UF, fmtBRL, fmtInt, fmtPct, fmtPct0, NOME_UF } from "../web/formato.js";
+import { anosDosMandatos, anosNoGoverno, contagensDoSenado, somarCarreira } from "../web/carreira.js";
 import { conhecidosPrimeiro } from "../web/conhecidos.js";
 import { classificar, norm } from "../web/pautas-regras.js";
-import { anoDaEleicao, jaComecou, legivel, marcarTrocas, MUNICIPAIS, pessoaDe, siglaLegivel, TSE_COMPLETO } from "../web/eleitos-regras.js";
+import { anoDaEleicao, jaComecou, legivel, marcarTrocas, mesmaCidade, MUNICIPAIS, pessoaDe, siglaLegivel, TSE_COMPLETO } from "../web/eleitos-regras.js";
 import { doLugar, MEDIDAS } from "../web/resultados-conta.js";
 import { carregarProposta } from "./_proposta.mjs";
 
@@ -88,22 +89,46 @@ function leitor(origem, leg) {
     const ano = Number(n) > 1900 ? Number(n) : anoDaEleicao(cargo, Number(n) || (await lerMeta()).legislatura);
     return (await eleitos(cargo, ano, uf)).find((p) => p.id === id || p.outrosIds?.includes(id));
   }
+  /** Quem conhecemos pela eleição: os mandatos que já começaram, no mesmo estado ou na mesma cidade, como na página. */
+  async function carreiraDeEleito(cargo, id, n) {
+    const p = await pessoa(cargo, id, n);
+    if (!p) return null;
+    const outras = await Promise.all(p.tambem.filter((x) => x[1] === cargo).map(([ano, , uf, outro]) => pessoa(cargo, `${uf}-${outro}`, ano)));
+    const todos = [p, ...outras].filter((q) => q && q.uf === p.uf && mesmaCidade(q.municipio, p.municipio) && jaComecou(cargo, q.ano)).sort((a, b) => b.ano - a.ano);
+    if (!todos.length) return null;
+    const governos = cargo === "presidente" ? (await json("presidentes.json")).mandatos : {};
+    return { ...todos[0], mandatos: todos.length, anos: anosNoGoverno(todos.map((q) => ({ n: q.ano, g: governos[q.ano] }))) };
+  }
+  /** A pessoa no mandato mais novo, com os números de todos os que teve no cargo; `anos` diz quais entraram. */
+  async function carreira(cargo, id, n) {
+    if (!ehCongresso(cargo)) return carreiraDeEleito(cargo, id, n);
+    const { legislatura, anteriores } = await lerMeta();
+    const achados = (await Promise.all([legislatura, ...[...anteriores].sort((a, b) => b - a)].map(async (n) => ({ n, p: (await congresso(cargo, n)).find((p) => String(p.id) === id) })))).filter((x) => x.p);
+    if (!achados.length) return null;
+    const mandatos = await Promise.all(achados.map(async ({ n, p }) => ({ n, dias: 0, semDatas: true, // a imagem não mostra valor por ano
+      m: cargo === "senador" ? contagensDoSenado(await json(`${pasta(p.n)}senado/senadores/${id}.json`)) : p.m })));
+    const s = somarCarreira(cargo, mandatos);
+    const valor = (k) => (s[k]?.de.length === mandatos.length ? s[k].valor : null); // sem espaço para dizer os anos: só o que cobre todos
+    const [votou, proprios] = cargo === "senador" ? ["votou_pct", "projetos_principal"] : ["participacao_votos", "projetos_peso_autor_principal"];
+    return { ...achados[0].p, votou: valor(votou), proprios: valor(proprios), m: { leis_principal: valor("leis_principal") }, anos: anosDosMandatos(achados.map((x) => x.n)) };
+  }
   /** "Mandato de 2015 a 2019". O do senador dura oito anos, e os números são só destes quatro. */
   async function periodo(n, cargo) {
     const inicio = 2023 + 4 * ((n || (await guardado()) || (await lerMeta()).legislatura) - 57);
     return `${cargo === "senador" ? "Números" : "Mandato"} de ${inicio} a ${inicio + 4}`;
   }
-  return { json, guardado, lista, pessoa, periodo };
+  return { json, guardado, lista, pessoa, carreira, periodo };
 }
 
 // ---------- Pessoa ----------
-const SINGULAR = [[/^votos$/, "voto"], [/^projetos/, "projeto"], [/^leis/, "lei"]];
+const SINGULAR = [[/^votos$/, "voto"], [/^projetos/, "projeto"], [/^leis/, "lei"], [/^mandatos/, "mandato"]];
 const rotulo = (rot, v) => (v === 1 ? SINGULAR.reduce((r, [de, para]) => r.replace(de, para), rot) : rot);
 const cheios = (numeros) => numeros.filter(([, v, , vazio]) => v != null && !vazio).map(([rot, v, fmt]) => [rotulo(rot, v), fmt(v)]).slice(0, 3);
 const siglas = (p) => [p.partido, p.uf].filter(Boolean).join(", ");
 
 function numerosDe(p) {
   const { m } = p;
+  if (p.mandatos) return cheios([["mandatos no cargo", p.mandatos, fmtInt]]); // votos e bens são de cada eleição e não se somam
   if (p.tse) return cheios([["votos", m.votos, fmtInt], ["dos votos válidos", m.pct, fmtPct], ["em bens declarados", m.bens, fmtBRL, !m.bens]]);
   return cheios([["das votações com voto registrado", p.votou, fmtPct0], ["projetos como 1º autor", p.proprios, fmtInt], ["leis como 1º autor", m.leis_principal, fmtInt]]);
 }
@@ -210,28 +235,30 @@ async function telaEstado(d, uf) {
 
 async function telaComparar(d, q) {
   const cargo = nomeado(CARGOS, q.get("cargo")) || "deputado";
+  const toda = ["a", "b"].some((l) => q.get(l)?.endsWith(".todos")); // vale para os dois lados, como na página
   const dois = await Promise.all(["a", "b"].map((l) => {
     const [id, n] = (q.get(l) || "").split(".");
+    if (id && toda) return d.carreira(cargo, id, n).catch(() => null);
     return id ? d.pessoa(cargo, id, n).catch(() => null) : null;
   }));
   if (!dois[0] || !dois[1]) return { titulo: "Compare dois políticos", texto: "Escolha duas pessoas do mesmo cargo e veja votos, projetos, gastos e bens lado a lado.", imagem: { tipo: "texto", topo: "Comparar", desenho: "duelo", titulo: "Compare dois políticos do mesmo cargo" } };
   // De quem governa, o mandato; com menos de dois números em comum, a eleição.
-  const mandatos = await Promise.all(dois.map((p) => numerosDoMandato(d, p)));
+  const mandatos = await Promise.all(dois.map((p) => (toda ? [] : numerosDoMandato(d, p))));
   const governo = mandatos[0].filter(([rot]) => mandatos[1].some(([r]) => r === rot)).length > 1;
   const governos = governo && cargo === "presidente" ? (await d.json("presidentes.json")).mandatos : {};
   const fim = (p) => Math.min(p.ano + 4, Number(governos[p.ano]?.fim.slice(0, 4)) || Infinity); // Dilma saiu em 2016
-  const lados = await Promise.all(dois.map(async (p, i) => ({ foto: p, nome: p.nome, linha: siglas(p), quando: governo ? `Mandato de ${p.ano + 1} a ${fim(p)}` : p.tse ? `Eleição de ${p.ano}` : await d.periodo(p.n, p.cargo), numeros: governo ? mandatos[i] : numerosDe(p) })));
+  const lados = await Promise.all(dois.map(async (p, i) => ({ foto: p, nome: p.nome, linha: siglas(p), quando: toda ? p.anos : governo ? `Mandato de ${p.ano + 1} a ${fim(p)}` : p.tse ? `Eleição de ${p.ano}` : await d.periodo(p.n, p.cargo), numeros: governo ? mandatos[i] : numerosDe(p) })));
   // Só o que os dois têm, na mesma ordem.
-  const chave = (rot) => rot.replace(/^(voto|projeto|lei)s\b/, "$1"); // "1 projeto" e "5 projetos" são o mesmo número
+  const chave = (rot) => rot.replace(/^(voto|projeto|lei|mandato)s\b/, "$1"); // "1 projeto" e "5 projetos" são o mesmo número
   const comuns = lados[0].numeros.map(([rot]) => chave(rot)).filter((c) => lados[1].numeros.some(([r]) => chave(r) === c));
   for (const l of lados) l.numeros = comuns.map((c) => l.numeros.find(([rot]) => chave(rot) === c));
   const abertos = [...new Set(dois.map((p) => p.ano))].filter((ano) => governo && !jaComecou(cargo, ano + 4));
   const aviso = governo && `Estes números não dependem só de quem governa.${abertos.length ? ` O mandato iniciado em ${abertos[0] + 1} ainda não acabou.` : ""}`;
-  const mesmo = lados[0].quando === lados[1].quando;
+  const mesmo = !toda && lados[0].quando === lados[1].quando;
   return {
     titulo: `${dois[0].nome} e ${dois[1].nome}, lado a lado`,
-    texto: `${CARGOS[cargo].varios}. ${mesmo ? `${lados[0].quando}. ` : ""}${governo ? "Compare economia, saúde, segurança e escola em cada mandato, com dados oficiais." : "Compare os números oficiais dos dois."}`,
-    imagem: { tipo: "comparar", topo: `${CARGOS[cargo].varios}${mesmo ? `. ${lados[0].quando}` : ""}`, lados, mesmo, aviso },
+    texto: toda ? `${CARGOS[cargo].varios}, na carreira toda no cargo. ${dois.map((p) => `${p.nome}: ${p.anos}`).join(". ")}.` : `${CARGOS[cargo].varios}. ${mesmo ? `${lados[0].quando}. ` : ""}${governo ? "Compare economia, saúde, segurança e escola em cada mandato, com dados oficiais." : "Compare os números oficiais dos dois."}`,
+    imagem: { tipo: "comparar", topo: `${CARGOS[cargo].varios}${toda ? ". Carreira toda no cargo" : ""}${mesmo ? `. ${lados[0].quando}` : ""}`, lados, mesmo, aviso },
   };
 }
 

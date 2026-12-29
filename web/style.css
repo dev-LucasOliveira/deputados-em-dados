@@ -1801,7 +1801,7 @@ th.num, td.num {
   outline-offset: 2px;
 }
 .comp-dep-box.side-b img {
-  outline-color: var(--line-campo);
+  outline-color: var(--dourado);
 }
 
 .comp-dep-box img {
@@ -3146,6 +3146,16 @@ a.pt-chip { display: inline-flex; align-items: center; }
 .perguntas.soltas { align-items: start; }
 .eleicoes .etiqueta { margin: 0 0 0.35rem; }
 .comp-dep-box { padding: 1.1rem 1.4rem; }
+.comp-dep-box .titulo-md { display: block; }
+.comp-periodo { margin: 0.5rem 0 0.3rem; line-height: 1.3; }
+.comp-periodo strong { display: block; font-size: 1.15rem; }
+.comp-periodo span { font-size: 0.875rem; color: var(--ink-soft); }
+/* Um mandato ou a carreira toda: uma escolha só, para os dois lados. */
+.comp-modo { display: grid; grid-template-columns: 1fr 1fr; gap: 0.25rem; max-inline-size: 26rem; margin-block-start: 1.25rem; padding: 0.25rem; border-radius: var(--pilula); background: var(--trilho); }
+.comp-modo[hidden], .comp-lado .filter-field[hidden] { display: none; }
+.comp-modo .pt-chip { padding-inline: 0.5rem; }
+.comp-bar-apoio { grid-column: 1 / -1; font-size: 0.8125rem; color: var(--ink-soft); }
+@media (min-width: 640px) { .comp-bar-apoio { grid-column: 2 / -1; } }
 .lista-linha { margin-block: 0.25rem 1.25rem; }
 .lista-status:focus { outline: none; } /* recebe o foco só para o leitor de tela anunciar a contagem */
 .foto-credito { margin: 0.75rem 0 0; font-size: 0.8125rem; color: var(--ink-soft); }
@@ -3364,3 +3374,62 @@ a.pt-chip { display: inline-flex; align-items: center; }
 .vencedores { scroll-margin-block-start: calc(var(--header-h) + 4.25rem); }
 .vencedores h2:focus { outline: none; }
 .mais-detalhes .table-wrap { margin-block: 0.75rem 1rem; }
+
+/* Uma pergunta por cartão, com uma coluna por mandato (visual.js, cartaoNoTempo). A cor é da pessoa: preto a primeira, dourado a segunda. */
+.no-tempo-grade { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; margin-block: 1.25rem 1.5rem; }
+.no-tempo { display: flex; flex-direction: column; min-inline-size: 0; padding: 1.25rem 1rem 1rem; border-radius: 20px; background: var(--bg-suave); }
+.no-tempo :is(h3, p) { margin: 0; }
+.no-tempo h3 { font-size: 1.25rem; line-height: 1.25; letter-spacing: -0.01em; font-weight: 700; }
+.no-tempo .lado-0 { --cor-lado: var(--ink); --cor-antes: #B5AFA4; }
+.no-tempo .lado-1 { --cor-lado: var(--dourado); --cor-antes: var(--dourado-claro); }
+.no-tempo-leitura { min-block-size: 11.5rem; margin-block-start: 1.1rem; }
+.no-tempo-quem { display: flex; align-items: center; gap: 0.5rem; font-size: 0.94rem; font-weight: 600; }
+.no-tempo-quem i { flex: none; inline-size: 12px; block-size: 12px; border-radius: 3px; background: var(--cor-lado); }
+.no-tempo .numero-grande { margin: 0.4rem 0 0.5rem; font-size: 1.75rem; line-height: 1.1; }
+.no-tempo-frase { font-size: 1rem; line-height: 1.45; text-wrap: pretty; }
+.no-tempo-leitura .nota-pequena { margin-block-start: 0.3rem; }
+.no-tempo-colunas { display: flex; gap: 2px; margin: auto -0.75rem 0.6rem; padding: 0.75rem 3px 0; overflow-x: auto; scrollbar-width: none; }
+.no-tempo-mandato { display: flex; flex-direction: column; flex: 1 0 53px; min-inline-size: 0; padding: 0.4rem 1px 0.5rem; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: center; }
+button.no-tempo-mandato { cursor: pointer; transition: background 0.16s; }
+button.no-tempo-mandato:hover { background: var(--trilho); }
+button.no-tempo-mandato[aria-pressed="true"] { background: var(--areia); }
+.no-tempo-area { position: relative; display: flex; justify-content: center; gap: 2px; block-size: 130px; margin-block-start: 1.5rem; }
+.tem-abaixo .no-tempo-area { margin-block-end: 1.5rem; }
+.no-tempo-vaga { position: relative; flex: 0 1 34px; }
+.coluna { position: absolute; inset-inline: 0; min-block-size: 2px; }
+.coluna > i { display: block; block-size: 100%; border-radius: 4px 4px 0 0; background: var(--cor-lado); }
+.coluna-abaixo > i { border-radius: 0 0 4px 4px; }
+.no-tempo-vaga:not(:last-child) .coluna > i { background: var(--cor-antes); }
+.coluna > b { position: absolute; inset-block-end: calc(100% + 3px); inset-inline: -3px; font-size: 0.8125rem; line-height: 1.2; font-weight: 600; }
+.coluna-abaixo > b { inset-block: calc(100% + 3px) auto; }
+.no-tempo-sem { align-self: flex-end; font-size: 0.8125rem; color: var(--ink-soft); }
+.no-tempo-pe { display: block; margin-block-start: 0.5rem; font-size: 0.8125rem; line-height: 1.3; }
+.no-tempo-pe > * { display: block; }
+.no-tempo-pe strong { font-weight: 600; }
+.no-tempo-pe span { color: var(--ink-soft); }
+.no-tempo[hidden] { display: none; }
+.no-tempo-pe strong { overflow-wrap: anywhere; hyphens: auto; }
+.no-tempo-resumo { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin: 1.1rem 0 0; }
+.no-tempo-resumo dd { margin: 0.2rem 0 0; }
+.no-tempo-resumo dd strong { display: block; font-size: 1.5rem; line-height: 1.2; letter-spacing: -0.02em; }
+.no-tempo-resumo dd span { display: block; margin-block-start: 0.25rem; font-size: 0.875rem; line-height: 1.35; color: var(--ink-soft); }
+.no-tempo-resumo + .no-tempo-leitura { min-block-size: 9rem; padding-block-start: 1rem; border-block-start: 1px solid var(--line); }
+.no-tempo-resumo + .no-tempo-leitura .numero-grande { font-size: 1.375rem; }
+.por-assunto { margin-block: 1.25rem 1.5rem; }
+.por-assunto-titulo { margin: 2rem 0 0; font-size: 1.125rem; font-weight: 600; }
+.por-assunto-botoes { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-block-end: 1rem; }
+@media (min-width: 860px) {
+  .no-tempo-grade { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
+  .no-tempo { padding: 1.75rem 1.75rem 1.25rem; }
+  .no-tempo h3 { font-size: 1.5rem; }
+  .no-tempo-grade > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .no-tempo .numero-grande { font-size: 2.25rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .no-tempo-colunas.espera .coluna > i { clip-path: inset(100% 0 0 0); }
+  .no-tempo-colunas.entrou .coluna > i { animation: subir-coluna 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) 0.1s backwards; }
+  .no-tempo-leitura > * { animation: aparecer-leitura 0.25s ease-out; }
+}
+@keyframes subir-coluna { from { clip-path: inset(100% 0 0 0); } }
+@keyframes aparecer-leitura { from { opacity: 0; transform: translateY(4px); } }
+.comp-bar-line .track-fill-b { background: var(--dourado); }

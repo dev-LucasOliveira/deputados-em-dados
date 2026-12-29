@@ -3,11 +3,12 @@
 // app.js importa quem importa este arquivo: nada daqui roda antes de uma página abrir.
 import { h } from "./pautas.js";
 import { criarTabela } from "./app.js";
-import { fmtBRL, fmtPct } from "./formato.js";
+import { fmtBRL, fmtInt, fmtPct } from "./formato.js";
+import { anosNoGoverno, pontosNoTempo } from "./carreira.js";
 import { jaComecou } from "./eleitos-dados.js";
 import { codigoDaCidade } from "./resultados-conta.js";
 import { bloco, detalhes, nota } from "./perfil.js";
-import { listaDeBarras, medidas, numeroGrande } from "./visual.js";
+import { cartaoNoTempo, cartoesPorAssunto, listaDeBarras, medidas, numeroGrande, quantoFoiPara } from "./visual.js";
 
 const guardados = new Map();
 function ler(arquivo) {
@@ -147,6 +148,48 @@ export function compararContas(cargo, lados, rotulos, contas) {
   ].filter(([, , , valores]) => valores.some((v) => v != null));
   const c = contas.find(Boolean);
   return { titulo: `As contas ${cargo === "governador" ? "do governo" : "da prefeitura"} no mandato`, avisos, linhas, antes: [h("p", { class: "quiz-meta" }, doMandatoInteiro(cargo)), h("details", { class: "notice-banner" }, h("summary", null, COMO_LER), explicacao(cargo, c))], fonte: h("p", { class: "quiz-meta" }, FONTE) };
+}
+
+/** A carreira toda de quem governa, mandato por mandato: { titulo, conteudo }, ou null. `lados` = [{ nome, mandatos: [{ n, p }], contas }]. */
+export function carreiraNasContas(cargo, lados) {
+  const c = lados.map((l) => l.contas).find(Boolean);
+  if (!c) return null;
+  const feitos = lados.map((l) => l.mandatos.map((m) => (l.contas ? resumir(lugarDe(m.p, l.contas), m.n, l.contas) : null)));
+  const antigo = (m) => m.n + 4 < PRIMEIRO[cargo];
+  const avisos = [lados.some((l) => l.mandatos.some(antigo)) && `O site só tem as contas de ${PRIMEIRO[cargo]} em diante: os mandatos de antes ficam sem dado.`,
+    ...ressalvas(cargo, lados.flatMap((l, i) => l.mandatos.map((m, j) => ({ rotulo: `${l.nome}, ${anosNoGoverno([m])}`, eleicao: m.n, r: feitos[i][j], uf: m.p.uf, antigo: antigo(m) }))).filter((q) => !q.antigo))]
+    .filter(Boolean).map((t) => h("p", { class: "quiz-meta" }, t));
+  const titulo = `As contas ${cargo === "governador" ? "do governo" : "da prefeitura"} em cada mandato`;
+  if (!feitos.flat().some((r) => r?.anos.length)) return { titulo, conteudo: avisos };
+  const cartao = (textos, ver) => cartaoNoTempo({ ...textos, pontos: pontosNoTempo(lados, (_, i, j) => {
+    const r = feitos[i][j];
+    return r?.anos.length ? ver(r) : null;
+  }) });
+  const quando = (r, anos = r.anos) => `${anos.length > 1 ? "Média de" : "Só o ano de"} ${periodo(anos)}.`;
+  const porMorador = `Em reais por morador, por ano, a preços de ${c.ultimo}`;
+  const noFimDe = (r) => `no fim de ${r.divida.ano}`;
+  const sobreADivida = (v) => (v < 0 ? `tinha R$ ${fmtInt(-v)} guardados além do que devia` : `devia R$ ${fmtInt(v)}`);
+  const doEstado = cargo === "governador";
+  const cartoes = [
+    cartao({ pergunta: `Quanto ${doEstado ? "o governo" : "a prefeitura"} gastou?`, medida: porMorador, fmt: fmtInt }, (r) => r.total != null && { valores: [r.total], numero: `${reais(r.total)} por morador`,
+      frase: `É o gasto de um ano. Por dia, dá cerca de ${reais(r.total / 365)} para cada morador.`, quando: quando(r) }),
+    doEstado && cartao({ pergunta: "Quanto da receita foi para salários?", medida: "Salários do Executivo, em relação ao que o estado recebe em um ano", fmt: fmtInt }, (r) => r.folha && { valores: [r.folha.valor], numero: fmtPct(r.folha.valor),
+      frase: `De cada R$ 100 da receita, cerca de R$ ${fmtInt(r.folha.valor)} pagaram salários. O limite da lei é R$ 49.`, quando: `No fim de ${r.folha.ano}.` }),
+    doEstado && cartao({ pergunta: "A dívida do estado caiu ou subiu?", medida: "Em relação ao que o estado recebe em um ano", fmt: fmtInt, legenda: "Em cada mandato, a coluna clara é antes da posse. A escura é a última conta do mandato. Abaixo da linha, o estado tem mais guardado do que deve." },
+      (r) => r.divida && { valores: r.dividaAntes != null ? [r.dividaAntes, r.divida.valor] : [r.divida.valor], numero: r.dividaAntes != null ? `de ${fmtPct(r.dividaAntes)} para ${fmtPct(r.divida.valor)}` : fmtPct(r.divida.valor),
+        frase: `Para cada R$ 100 que recebe em um ano, o estado ${r.dividaAntes != null ? `${sobreADivida(r.dividaAntes)} antes da posse. ${noFimDe(r).replace("no", "No")}, ${sobreADivida(r.divida.valor)}.` : `${sobreADivida(r.divida.valor)} ${noFimDe(r)}.`}`,
+        quando: r.dividaAntes != null ? `Compara antes da posse com o fim de ${r.divida.ano}.` : `No fim de ${r.divida.ano}.` }),
+  ].filter(Boolean);
+  return { titulo, conteudo: [
+    nota(`Toque num mandato para ver o que o número quer dizer. ${doMandatoInteiro(cargo)}`),
+    h("div", { class: "no-tempo-grade" }, cartoes),
+    h("h3", { class: "por-assunto-titulo" }, "Em que o dinheiro foi gasto?"),
+    cartoesPorAssunto(DO_CARGO[cargo].map((a) => [AREAS[a], cartao({ pergunta: quantoFoiPara(AREAS[a]), medida: porMorador, fmt: fmtInt }, (r) => {
+      const v = r.areas[a];
+      const { parte: de100, so } = r.partes[a];
+      return v != null && { valores: [v], numero: `${reais(v)} por morador`, frase: de100 ? `De cada R$ 100 gastos, ${de100 < 1 ? "menos de R$ 1 foi" : `cerca de R$ ${fmtInt(de100)} ${Math.round(de100) === 1 ? "foi" : "foram"}`} para esta área.` : "", quando: quando(r, so || r.anos.filter((x) => !r.semAreas.includes(x))) };
+    })])),
+    avisos, detalhes(COMO_LER, explicacao(cargo, c)), h("p", { class: "quiz-meta" }, FONTE)] };
 }
 
 // ---------- Perfil ----------

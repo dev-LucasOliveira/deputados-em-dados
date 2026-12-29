@@ -1,7 +1,7 @@
 // Senado: leitura dos dados e perfil (#/senador/{id}); a lista fica em politicos.js. Dados de collector/senado.py.
 // app.js e este arquivo se importam: nada daqui pode usar app.js antes de uma página abrir.
 import { h } from "./pautas.js";
-import { CARGOS } from "./cargos.js";
+import { CARGOS, MORADIA_SENADO } from "./cargos.js";
 import { compararMandatos, enderecoDe, legislaturas, mandatoAcabou, outrosMandatos, periodoDe } from "./legislatura.js";
 import { blocoEleicoesSenador, blocoLigacoes, creditoDoSenador } from "./eleitos.js";
 import { lerLigacoes } from "./eleitos-dados.js";
@@ -57,11 +57,6 @@ function blocoSuplentes(s, comPerfil, encerrado) {
 
 const fonte = () => h("p", { class: "pergunta-fonte" }, "Fonte: Senado Federal, dados abertos.");
 
-const MORADIA = {
-  imovel: "usou um imóvel do Senado para morar em Brasília", auxilio: "recebeu auxílio-moradia",
-  ambos: "usou um imóvel do Senado e também recebeu auxílio-moradia; o Senado não informa em que meses", nenhum: "não usou imóvel do Senado nem auxílio-moradia",
-};
-
 /** Quantas pessoas trabalham para o senador e onde ele mora. Ano sem publicação fica como falta de dado. */
 function blocoEquipe(s, recursos) {
   if (!recursos) return null;
@@ -79,7 +74,7 @@ function blocoEquipe(s, recursos) {
     gabinete && escritorios
       ? barraEmPartes([["No gabinete, em Brasília", gabinete], ["Em escritórios no estado", escritorios]], fmtInt)
       : h("p", null, gabinete ? "Os dados do Senado não trazem ninguém em escritório no estado neste ano." : "Os dados do Senado não trazem ninguém no gabinete de Brasília neste ano."),
-    moradia && h("p", null, h("strong", null, "Moradia: "), `em ${ano}, ${MORADIA[moradia]}.`),
+    moradia && h("p", null, h("strong", null, "Moradia: "), `em ${ano}, ${MORADIA_SENADO[moradia]}.`),
     detalhes("Quem entra nessa conta",
       h("p", null, "Entram os contratados pelo gabinete, os servidores do Senado e os cedidos por outros órgãos. Estagiários e terceirizados ficam de fora. O Senado não informa, junto desses números, quanto a equipe custa."), fonte()));
 }
