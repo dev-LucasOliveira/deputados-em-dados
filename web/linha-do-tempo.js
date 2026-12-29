@@ -1,33 +1,120 @@
 // Página "O país ano a ano" (#/linha-do-tempo). As regras e os textos estão em linha-do-tempo-regras.js.
 // app.js importa este arquivo: nada daqui pode usar app.js antes de a página abrir.
+// Cada cartão responde uma pergunta só, e a resposta vem escrita antes do desenho.
 import { h } from "./pautas.js";
 import { buscarDado } from "./dados.js";
 import { criarTabela } from "./app.js";
-import { fmtInt } from "./formato.js";
 import { DEPENDE } from "./governo.js";
 import { detalhes } from "./perfil.js";
-import { ABERTURA, ARQUIVO, eixo, faixas, governosDoAno, LUGARES, MEDIDAS, mudanca, nomeCurto, nomeDoLugar, paisesParaComparar, posicaoDoBrasil, quemGovernou, ranking, RECORTES, TITULO, valoresDe } from "./linha-do-tempo-regras.js";
+import { ABERTURA, ARQUIVO, ATALHOS, diferenca, faixas, governosDoAno, LUGARES, MEDIAS, MEDIDAS, mudanca, nomeCurto, nomeDoLugar, nomeDoPais, noPeriodo, paisesParaComparar, paresDoJogo, quemGovernou, ranking, RECORTES, resumoDoRanking, TITULO, ultrapassagens, valoresDe } from "./linha-do-tempo-regras.js";
 import { telaAgora, trocarEndereco } from "./rotas.js";
 
 const SVG = "http://www.w3.org/2000/svg";
-const DE_CARA = 10;
-const PASSO = 20;
+const RODADA = 5;
 const bandeira = (codigo) => h("img", { class: "bandeira", src: `/bandeiras/${codigo}.svg`, alt: "", width: 30, height: 20, loading: "lazy" });
 const pct = (n) => `${n.toFixed(2)}%`;
+const cartao = (...dentro) => h("section", { class: "no-tempo ano-a-ano" }, dentro);
+const nomeInteiro = (lugar) => MEDIAS[lugar] || nomeDoLugar(lugar);
+/** Bandeira, nome, valor e barra: a mesma linha na comparação e na lista. */
+const linhaPais = (m, { codigo, nome, valor }, maior, antes) => [antes, codigo ? bandeira(codigo) : h("span", { class: "bandeira sem-bandeira", "aria-hidden": "true" }), h("span", { class: "rank-name" }, nome), h("strong", null, valor == null ? "sem dado" : m.fmt(valor)),
+  h("div", { class: "rank-bar-track" }, h("div", { class: "rank-bar-fill", style: `inline-size:${pct((100 * (valor || 0)) / maior)}` }))];
 
-/** Duas linhas, uma por lugar, com os governos embaixo. Toque, arraste ou setas do teclado escolhem o ano. */
-function cartaoAnoAAno(d, chave) {
+/** Pergunta 1: qual é a diferença entre o Brasil e o lugar escolhido? */
+function cartaoDiferenca(d, m, dados) {
+  const el = cartao();
+  const i = d.anos.length - 1;
+  return { el, comparar(lugar) {
+    const outro = valoresDe(dados, lugar)[i];
+    const br = dados.series.brasil[i];
+    const maior = Math.max(outro || 0, br);
+    const linhas = [{ codigo: !LUGARES[lugar] && lugar, nome: nomeInteiro(lugar), valor: outro }, { codigo: "BR", nome: "Brasil", valor: br }];
+    el.replaceChildren(h("h2", null, m.pergunta),
+      h("p", { class: "ano-resposta", role: "status" }, h("span", null, nomeInteiro(lugar)), h("strong", null, diferenca(outro, br))),
+      h("div", { class: "ano-barras" }, linhas.map((x) => h("div", { class: `rank-pais${x.codigo === "BR" ? " brasil" : ""}` }, h("div", null, linhaPais(m, x, maior))))),
+      h("p", { class: "nota-pequena" }, `Por pessoa, em ${d.anos[i]}. ${m.medida}`));
+  } };
+}
+
+/** Jogo: dois países, um toque. Cinco perguntas e o resultado. */
+function cartaoJogo(d, chave) {
   const m = MEDIDAS[chave];
-  const dados = d.medidas[chave];
+  const el = cartao();
+  let pares, vez, acertos;
+  const titulo = (texto) => h("h2", { tabindex: "-1" }, texto);
+  const placar = () => h("div", { class: "ano-passos", "aria-hidden": "true" }, pares.map((_, i) => h("i", { class: i < vez ? "feito" : i === vez ? "agora" : "" })));
+  const comecar = (foco) => { pares = paresDoJogo(d, chave, RODADA); vez = 0; acertos = 0; perguntar(foco); };
+  function perguntar(foco) {
+    if (vez === pares.length) {
+      el.replaceChildren(h("p", { class: "nota-pequena" }, "Fim do jogo"), titulo(`Você acertou ${acertos} de ${pares.length}`), placar(),
+        h("button", { type: "button", class: "btn-dark", onclick: () => comecar(true) }, "Jogar de novo"));
+    } else {
+      const par = pares[vez];
+      const certo = par[0].valor > par[1].valor ? 0 : 1;
+      const retorno = h("div", { role: "status" });
+      const botoes = par.map((x, k) => h("button", { type: "button", class: "duel-choice", onclick: () => responder(k) }, bandeira(x.codigo), h("strong", null, x.nome), h("span", null, "Toque para escolher")));
+      const responder = (k) => {
+        const acertou = k === certo;
+        acertos += acertou;
+        botoes.forEach((b, j) => { b.disabled = true; b.classList.add(j === certo ? "correct" : "wrong"); b.lastChild.textContent = m.fmt(par[j].valor); });
+        const seguinte = h("button", { type: "button", class: "btn-dark", onclick: () => { vez++; perguntar(true); } }, vez + 1 === pares.length ? "Ver resultado" : "Próxima");
+        retorno.replaceChildren(h("p", null, h("strong", null, acertou ? "Acertou! " : "Não foi desta vez. "), `Quem produz mais por pessoa: ${par[certo].nome}.`), seguinte);
+        seguinte.focus({ preventScroll: true });
+      };
+      el.replaceChildren(h("p", { class: "nota-pequena" }, `Jogo, pergunta ${vez + 1} de ${pares.length}`), titulo(m.ranking), placar(), h("div", { class: "duel-grid ano-duelo" }, botoes), retorno);
+    }
+    if (foco) el.querySelector("h2").focus({ preventScroll: true });
+  }
+  comecar(false);
+  return el;
+}
+
+/** Pergunta 2: em que lugar o Brasil está? A lista curta mostra os primeiros e os vizinhos do Brasil; a completa abre embaixo. */
+function cartaoRanking(d, chave, comparar) {
+  const m = MEDIDAS[chave];
+  let recorte = "mundo";
+  let inteira = false;
+  const ano = h("select", { onchange: () => mostrar() }, d.anos.map((a, i) => h("option", { value: i }, a)).reverse());
+  const campoAno = h("label", { class: "filter-field" }, h("span", null, "Ano da lista"), ano);
+  const resposta = h("p", { class: "ano-resposta", role: "status" });
+  const regua = h("div", { class: "ano-regua", "aria-hidden": "true" });
+  const corpo = h("div");
+  const nota = h("p", { class: "nota-pequena" });
+  const mais = h("button", { type: "button", class: "btn-outline", onclick: () => { inteira = !inteira; ano.value = d.anos.length - 1; mostrar(); } });
+  const chips = Object.entries(RECORTES).map(([k, nome]) => h("button", { type: "button", class: "pt-chip", "data-valor": k, onclick: () => { recorte = k; mostrar(); } }, nome));
+  const linha = (maior) => (x) => {
+    const dentro = linhaPais(m, x, maior, h("span", { class: "rank-num" }, `${x.pos}º`));
+    return h("li", { class: `rank-row rank-pais${x.codigo === "BR" ? " brasil" : ""}` }, x.codigo === "BR" ? h("div", null, dentro)
+      : h("a", { href: `#/linha-do-tempo?com=${x.codigo}`, onclick: (e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); comparar(x.codigo); } }, dentro));
+  };
+  function mostrar() {
+    const lista = ranking(d, chave, recorte, Number(ano.value));
+    const br = lista.find((x) => x.codigo === "BR");
+    const { passaram, ficaram } = ultrapassagens(d, chave, recorte);
+    for (const b of chips) b.setAttribute("aria-pressed", String(b.dataset.valor === recorte));
+    resposta.replaceChildren(h("span", null, `Brasil em ${d.anos[ano.value]}, entre países e territórios`), h("strong", null, br ? `${br.pos}º de ${lista.length}` : "sem dado"));
+    regua.replaceChildren(h("div", null, br && h("span", { style: `inset-inline-start:${pct((100 * (br.pos - 1)) / Math.max(1, lista.length - 1))}` }, bandeira("BR"))), h("p", null, h("span", null, "1º, produz mais"), h("span", null, `${lista.length}º`)));
+    const grupos = inteira ? [lista] : resumoDoRanking(lista);
+    corpo.replaceChildren(...grupos.map((g, k) => h("ol", { class: `rank-list${k ? " rank-salto" : ""}`, "aria-label": k ? "Perto do Brasil" : m.ranking }, g.map(linha(lista[0].valor)))));
+    campoAno.hidden = !inteira;
+    mais.textContent = inteira ? "Ver só o resumo" : `Ver os ${lista.length} da lista`;
+    nota.textContent = `Desde ${d.anos[0]}, ${passaram} passaram à frente do Brasil e ${ficaram} ficaram para trás.`;
+  }
+  mostrar();
+  return cartao(h("h2", null, "Em que lugar o Brasil está?"), h("div", { class: "pt-filtros", role: "group", "aria-label": "Lugares" }, chips),
+    resposta, regua, nota, campoAno, corpo, h("div", { class: "load-more-wrap" }, mais));
+}
+
+/** Pergunta 3: como foi ano a ano? Duas linhas a partir do zero e os governos embaixo. Toque, arraste, setas ou "Ver os anos passando". */
+function cartaoAnos(d, m, dados) {
   const { brasil } = dados.series;
   const { anos, governos } = d;
   const total = anos.length;
   const x = (i) => (100 * (i + 0.5)) / total;
-  let [de, ate] = [0, 1]; // o eixo muda com o lugar: cabe do Haiti a Singapura
-  const y = (v) => 100 - (100 * (v - de)) / (ate - de);
+  let teto = 1;
+  const y = (v) => 100 - (100 * v) / teto;
   const partes = faixas(governos, anos);
   let ano = total - 1;
-  let lugar, outro;
+  let lugar, outro, relogio;
 
   const svg = document.createElementNS(SVG, "svg");
   svg.setAttribute("viewBox", "0 0 100 100");
@@ -44,22 +131,30 @@ function cartaoAnoAAno(d, chave) {
   const nomes = partes.map((f, i) => h("span", { class: `ano-governo${i % 2 ? " embaixo" : ""}`, style: `inset-inline-start:${pct((50 * (f.de + f.ate)) / total)}` }, f.nome));
   const guia = h("span", { class: "ano-guia" });
   const bolas = [1, 0].map((lado) => h("i", { class: `ano-bola lado-${lado}` }));
-  const area = h("div", { class: "ano-area", role: "slider", tabindex: "0", "aria-label": "Ano", "aria-valuemin": anos[0], "aria-valuemax": anos.at(-1) },
-    fundos, svg, guia, bolas);
-
+  const area = h("div", { class: "ano-area", role: "slider", tabindex: "0", "aria-label": "Ano", "aria-valuemin": anos[0], "aria-valuemax": anos.at(-1) }, fundos, svg, guia, bolas);
   const titulo = h("strong", null);
   const quem = h("p", { class: "nota-pequena" });
-  const placar = h("dl", { class: "no-tempo-resumo" });
-  const passo = (n, rotulo, sinal) => h("button", { type: "button", class: "btn-outline btn-sm", "aria-label": rotulo, onclick: () => ver(ano + n) }, sinal);
+  const legenda = h("div", { class: "ano-legenda" });
+  const muda = h("p", { class: "ano-muda" });
+  const passo = (n, rotulo, sinal) => h("button", { type: "button", class: "btn-outline btn-sm", "aria-label": rotulo, onclick: () => { parar(); ver(ano + n); } }, sinal);
   const [antes, depois] = [passo(-1, "Ano anterior", "‹"), passo(1, "Ano seguinte", "›")];
+  const tocar = h("button", { type: "button", class: "btn-dark", onclick: () => (relogio ? parar() : andar()) }, "Ver os anos passando");
+  const parar = () => { clearInterval(relogio); relogio = null; tocar.textContent = "Ver os anos passando"; };
+  function andar() {
+    tocar.textContent = "Parar";
+    ver(0);
+    relogio = setInterval(() => { if (!area.isConnected || ano === total - 1) return parar(); ver(ano + 1); }, 600);
+  }
 
   function ver(i) {
     ano = Math.max(0, Math.min(total - 1, i));
-    const lados = [["Brasil", brasil, "BR"], [nomeDoLugar(lugar), outro, !LUGARES[lugar] && lugar]];
+    const lados = [["Brasil", brasil, "BR"], [nomeInteiro(lugar), outro, !LUGARES[lugar] && lugar]];
+    const txt = (v) => (v[ano] == null ? "sem dado" : m.fmt(v[ano]));
     titulo.textContent = anos[ano];
     quem.textContent = quemGovernou(governos, anos[ano]);
-    placar.replaceChildren(...lados.map(([nome, v, pais], k) => h("div", { class: `lado-${k}` }, h("dt", { class: "no-tempo-quem" }, h("i", { "aria-hidden": "true" }), pais && bandeira(pais), nome),
-      h("dd", null, h("strong", null, v[ano] == null ? "sem dado" : m.fmt(v[ano])), h("span", null, mudanca(v, anos, ano))))));
+    legenda.replaceChildren(...lados.map(([nome, v, pais], k) => h("p", { class: `lado-${k}` }, h("i", { "aria-hidden": "true" }), pais && bandeira(pais), h("span", null, nome), h("strong", null, txt(v)))));
+    const m1 = mudanca(brasil, anos, ano);
+    muda.textContent = m1 ? `Brasil: ${m1}` : `Brasil: ${anos[0]} é o começo da conta`;
     guia.style.insetInlineStart = pct(x(ano));
     for (const [k, b] of [[1, bolas[0]], [0, bolas[1]]]) {
       const v = lados[k][1][ano];
@@ -70,35 +165,34 @@ function cartaoAnoAAno(d, chave) {
     partes.forEach((f, k) => { for (const el of [fundos[k], nomes[k]]) el.classList.toggle("escolhido", doAno.includes(f.governo)); });
     [antes.disabled, depois.disabled] = [ano === 0, ano === total - 1];
     area.setAttribute("aria-valuenow", anos[ano]);
-    area.setAttribute("aria-valuetext", `${anos[ano]}, ${quem.textContent}. ${lados.map(([nome, v]) => `${nome}: ${v[ano] == null ? "sem dado" : m.fmt(v[ano])}`).join(". ")}`);
+    area.setAttribute("aria-valuetext", `${anos[ano]}, ${quem.textContent}. ${lados.map(([nome, v]) => `${nome}: ${txt(v)}`).join(". ")}`);
   }
-  const noPonto = (e) => { const r = area.getBoundingClientRect(); ver(Math.floor((total * (e.clientX - r.left)) / r.width)); };
+  const noPonto = (e) => { parar(); const r = area.getBoundingClientRect(); ver(Math.floor((total * (e.clientX - r.left)) / r.width)); };
   area.addEventListener("pointerdown", noPonto);
-  area.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse" || e.buttons) noPonto(e); });
+  area.addEventListener("pointermove", (e) => { if (e.buttons) noPonto(e); });
   area.addEventListener("keydown", (e) => {
     const alvo = { ArrowLeft: ano - 1, ArrowDown: ano - 1, ArrowRight: ano + 1, ArrowUp: ano + 1, Home: 0, End: total - 1 }[e.key];
     if (alvo == null) return;
     e.preventDefault();
+    parar();
     ver(alvo);
   });
 
+  const resposta = h("p", { class: "ano-resposta" });
   const tabela = h("div");
-  const el = h("section", { class: "no-tempo ano-a-ano" }, h("h2", null, m.pergunta), h("p", { class: "nota-pequena" }, m.medida),
+  const el = cartao(h("h2", null, "Como foi ano a ano?"), resposta,
     h("div", { class: "ano-escolhido" }, antes, h("div", null, titulo, quem), depois),
-    placar, area,
-    h("div", { class: "ano-pe", "aria-hidden": "true" }, h("div", { class: "ano-numeros" }, anos.map((a, i) => (a - anos[0]) % 10 === 0 && h("span", { style: `inset-inline-start:${pct(x(i))}` }, a))), h("div", { class: "ano-governos" }, nomes)),
-    h("p", { class: "nota-pequena" }, m.fonte(dados)),
+    legenda, muda, area,
+    h("div", { class: "ano-pe", "aria-hidden": "true" }, h("p", null, h("span", null, anos[0]), h("span", null, anos.at(-1))), h("div", { class: "ano-governos" }, nomes)),
+    h("div", { class: "load-more-wrap" }, tocar),
     detalhes("Ver todos os anos em tabela", tabela));
 
   return { el, comparar(novo) {
+    parar();
     lugar = novo;
     outro = valoresDe(dados, lugar);
-    const e = eixo([...brasil, ...outro].filter((v) => v != null));
-    [de, ate] = [e.de, e.ate];
-    for (const velha of area.querySelectorAll(".ano-marca, .ano-rotulo")) velha.remove();
-    const marcas = (classe, texto) => e.marcas.map((v) => h("span", { class: classe, style: `inset-block-start:${pct(y(v))}` }, texto && fmtInt(v)));
-    svg.before(...marcas("ano-marca"));
-    svg.after(...marcas("ano-rotulo", true));
+    teto = Math.max(...brasil, ...outro) * 1.06;
+    resposta.replaceChildren(h("span", null, `Brasil em ${anos.at(-1)}`), h("strong", null, noPeriodo(brasil, anos)), h("span", null, `${nomeInteiro(lugar)}: ${noPeriodo(outro, anos)}`));
     svg.replaceChildren(linha(outro, 1), linha(brasil, 0));
     const cel = (v) => (v == null ? "sem dado" : m.fmt(v));
     tabela.replaceChildren(criarTabela({ legenda: m.pergunta, compacta: true,
@@ -108,64 +202,30 @@ function cartaoAnoAAno(d, chave) {
   } };
 }
 
-/** Todos os países em ordem, com bandeira. Tocar num país leva a comparação para o gráfico; o Brasil aparece sempre. */
-function cartaoRanking(d, chave, comparar) {
-  const m = MEDIDAS[chave];
-  let recorte = "mundo";
-  let visiveis = DE_CARA;
-  const ano = h("select", null, d.anos.map((a, i) => h("option", { value: i }, a)).reverse());
-  const status = h("p", { class: "nota-pequena", role: "status" });
-  const corpo = h("div");
-  const mais = h("button", { type: "button", class: "btn-outline" });
-  const chips = Object.entries(RECORTES).map(([k, nome]) => h("button", { type: "button", class: "pt-chip", "data-valor": k, onclick: () => { recorte = k; visiveis = DE_CARA; mostrar(); } }, nome));
-  const linha = (maior) => (x) => {
-    const dentro = [h("span", { class: "rank-num" }, `${x.pos}º`), bandeira(x.codigo), h("span", { class: "rank-name" }, x.nome), h("strong", null, m.fmt(x.valor)),
-      h("div", { class: "rank-bar-track" }, h("div", { class: "rank-bar-fill", style: `inline-size:${pct((100 * x.valor) / maior)}` }))];
-    return h("li", { class: `rank-row rank-pais${x.codigo === "BR" ? " brasil" : ""}` }, x.codigo === "BR" ? h("div", null, dentro)
-      : h("a", { href: `#/linha-do-tempo?com=${x.codigo}`, onclick: (e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); comparar(x.codigo); } }, dentro));
-  };
-  function mostrar() {
-    const lista = ranking(d, chave, recorte, Number(ano.value));
-    const br = lista.findIndex((x) => x.codigo === "BR");
-    const ol = (quais, rotulo) => h("ol", { class: "rank-list", "aria-label": rotulo }, quais.map(linha(lista[0].valor)));
-    for (const b of chips) b.setAttribute("aria-pressed", String(b.dataset.valor === recorte));
-    status.textContent = posicaoDoBrasil(lista, d.anos[ano.value], recorte);
-    corpo.replaceChildren(ol(lista.slice(0, visiveis), m.ranking), ...(br >= visiveis ? [h("div", { class: "rank-salto" }, ol([lista[br]], "Posição do Brasil"))] : []));
-    const faltam = lista.length - visiveis;
-    mais.hidden = faltam <= 0;
-    mais.textContent = `Mostrar mais (faltam ${fmtInt(faltam)})`;
-  }
-  mais.addEventListener("click", () => { const antes = visiveis; visiveis += PASSO; mostrar(); corpo.querySelectorAll(".rank-pais a")[antes]?.focus(); });
-  ano.addEventListener("input", mostrar);
-  mostrar();
-  return h("section", { class: "no-tempo ano-a-ano" }, h("h2", null, m.ranking), status,
-    h("div", { class: "ano-filtros" }, h("div", { class: "pt-filtros", role: "group", "aria-label": "Lugares" }, chips), h("label", { class: "filter-field" }, h("span", null, "Ano"), ano)),
-    corpo, h("div", { class: "load-more-wrap" }, mais),
-    h("p", { class: "nota-pequena" }, `Toque num país para comparar com o Brasil. ${m.aviso} Fonte: Banco Mundial.`));
-}
-
 export async function paginaLinhaDoTempo(params) {
   const d = await buscarDado(`data/${ARQUIVO}`).then((r) => { if (!r.ok) throw new Error(`${ARQUIVO}: HTTP ${r.status}`); return r.json(); });
   const pedido = params.get("com") || "";
-  let lugar = Object.hasOwn(LUGARES, pedido) || (Object.hasOwn(d.paises, pedido) && pedido !== "BR") ? pedido : "mundo";
-  const medidas = Object.keys(MEDIDAS).filter((k) => d.medidas[k]);
-  const cartoes = medidas.map((k) => cartaoAnoAAno(d, k));
-  const listas = medidas.map((k, i) => cartaoRanking(d, k, (codigo) => { lugar = codigo; mostrar(); cartoes[i].el.scrollIntoView({ block: "start" }); cartoes[i].el.querySelector(".ano-area").focus({ preventScroll: true }); }));
-  const pais = h("select", { onchange: () => { lugar = pais.value || "mundo"; mostrar(); } }, h("option", { value: "" }, "Escolha um país"), paisesParaComparar(d).map(([c, nome]) => h("option", { value: c }, nome)));
-  const chips = Object.entries(LUGARES).map(([k, nome]) => h("button", { type: "button", class: "pt-chip", "data-valor": k, onclick: () => { lugar = k; mostrar(); } }, nome));
+  let lugar = Object.hasOwn(LUGARES, pedido) || (Object.hasOwn(d.paises, pedido) && pedido !== "BR") ? pedido : ATALHOS[0];
+  const chave = Object.keys(MEDIDAS).find((k) => d.medidas[k]);
+  const [m, dados] = [MEDIDAS[chave], d.medidas[chave]];
+  const [frente, anos] = [cartaoDiferenca(d, m, dados), cartaoAnos(d, m, dados)];
+  const lista = cartaoRanking(d, chave, (codigo) => { lugar = codigo; mostrar(); frente.el.tabIndex = -1; frente.el.focus({ preventScroll: true }); frente.el.scrollIntoView({ block: "start" }); });
+  const atalhos = [...ATALHOS.filter((c) => d.paises[c]), ...Object.keys(LUGARES)];
+  const pais = h("select", { "aria-label": "Outro país", onchange: () => { if (pais.value) { lugar = pais.value; mostrar(); } } }, h("option", { value: "" }, "Outro país"), paisesParaComparar(d).map(([c, nome]) => h("option", { value: c }, nome)));
+  const chips = atalhos.map((k) => h("button", { type: "button", class: "pt-chip", "data-valor": k, onclick: () => { lugar = k; mostrar(); } }, !LUGARES[k] && bandeira(k), LUGARES[k] || nomeDoPais(k)));
   function mostrar() {
     for (const b of chips) b.setAttribute("aria-pressed", String(b.dataset.valor === lugar));
-    pais.value = LUGARES[lugar] ? "" : lugar;
-    for (const c of cartoes) c.comparar(lugar);
-    if (/^#\/linha-do-tempo/.test(telaAgora())) trocarEndereco(`#/linha-do-tempo${lugar === "mundo" ? "" : `?com=${lugar}`}`);
+    pais.value = atalhos.includes(lugar) ? "" : lugar;
+    for (const c of [frente, anos]) c.comparar(lugar);
+    if (/^#\/linha-do-tempo/.test(telaAgora())) trocarEndereco(`#/linha-do-tempo${lugar === ATALHOS[0] ? "" : `?com=${lugar}`}`);
   }
   mostrar();
   return h("div", { class: "container pagina-lista" },
     h("div", { class: "pagina-topo" },
       h("h1", { class: "titulo-lg" }, TITULO),
       h("p", { class: "lead-copy" }, ABERTURA),
-      h("div", { class: "pt-filtros", role: "group", "aria-label": "Comparar o Brasil com" }, h("span", { class: "nota-pequena" }, "Comparar com"), chips),
-      h("label", { class: "filter-field" }, h("span", null, "Ou com um país"), pais)),
-    h("div", { class: "no-tempo-grade" }, cartoes.flatMap((c, i) => [c.el, listas[i]])),
-    h("p", { class: "quiz-meta" }, DEPENDE, " ", h("a", { class: "link", href: "#/metodologia" }, "Como fazemos a conta")));
+      h("div", { class: "pt-filtros ano-paises", role: "group", "aria-label": "Comparar o Brasil com" }, chips),
+      h("div", { class: "filter-field" }, pais)),
+    h("div", { class: "no-tempo-grade" }, frente.el, cartaoJogo(d, chave), lista, anos.el),
+    h("p", { class: "quiz-meta" }, `${m.aviso} ${m.fonte(dados)} ${DEPENDE} `, h("a", { class: "link", href: "#/metodologia" }, "Como fazemos a conta")));
 }

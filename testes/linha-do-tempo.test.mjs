@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { test } from "node:test";
-import { eixo, faixas, governosDoAno, LUGARES, MEDIDAS, mudanca, nomeCurto, nomeDoPais, paisesParaComparar, posicaoDoBrasil, quemGovernou, ranking } from "../web/linha-do-tempo-regras.js";
+import { diferenca, faixas, governosDoAno, LUGARES, MEDIDAS, mudanca, nomeCurto, nomeDoPais, noPeriodo, paisesParaComparar, paresDoJogo, posicaoDoBrasil, quemGovernou, ranking, resumoDoRanking, ultrapassagens } from "../web/linha-do-tempo-regras.js";
 
 const d = JSON.parse(fs.readFileSync(new URL("../web/data/linha-do-tempo.json", import.meta.url)));
 const nomes = (ano) => governosDoAno(d.governos, ano).map((g) => nomeCurto(g.nome));
@@ -34,10 +34,33 @@ test("a mudança cala sem o ano anterior", () => {
   for (const i of [0, 2, 3]) assert.equal(mudanca([100, 96, null, 90, 90], [1, 2, 3, 4, 5], i), "");
   assert.equal(mudanca([90, 90], [4, 5], 1), "igual a 4");
 });
-test("o eixo contém todos os valores, inclusive negativos", () => {
-  for (const v of [[11442, 21968], [-9.2, 3.7], [0.5, 0.6], [5, 5]]) {
-    const e = eixo(v);
-    assert.ok(e.de <= Math.min(...v) && e.ate > Math.max(...v) - 1e-9 && e.marcas.length > 0 && e.marcas.length < 7, JSON.stringify(e));
+test("a diferença usa o Brasil como régua", () => {
+  assert.equal(diferenca(76931, 20025), "3,8 vezes o Brasil");
+  assert.equal(diferenca(12, 10), "20% a mais que o Brasil");
+  assert.equal(diferenca(1, 10), "90% a menos que o Brasil");
+  assert.equal(diferenca(1001, 1000), "Quase igual ao Brasil");
+  assert.equal(diferenca(null, 10), "Sem dado para comparar");
+  assert.equal(noPeriodo([null, 10, 15], [1995, 1996, 1997]), "50% a mais que em 1996");
+});
+
+test("resumo do ranking e ultrapassagens saem da mesma lista", () => {
+  const lista = ranking(d, "pib_pessoa", "mundo", d.anos.length - 1);
+  const br = lista.findIndex((x) => x.codigo === "BR");
+  const resumo = resumoDoRanking(lista).flat();
+  assert.deepEqual(resumo.slice(0, 3), lista.slice(0, 3));
+  assert.deepEqual(resumo.slice(-5), lista.slice(br - 2, br + 3));
+  const comum = (i) => ranking({ ...d, medidas: { pib_pessoa: { paises: Object.fromEntries(Object.entries(d.medidas.pib_pessoa.paises).filter(([, v]) => v[0] != null && v.at(-1) != null)) } } }, "pib_pessoa", "mundo", i).find((x) => x.codigo === "BR").pos;
+  const { passaram, ficaram } = ultrapassagens(d, "pib_pessoa", "mundo");
+  assert.equal(comum(d.anos.length - 1) - comum(0), passaram - ficaram);
+});
+
+test("jogo: cinco pares sem repetir país, o primeiro com o Brasil e nenhum por pouca diferença", () => {
+  for (let n = 0; n < 200; n++) {
+    const pares = paresDoJogo(d, "pib_pessoa", 5);
+    assert.equal(pares.length, 5);
+    assert.ok(pares[0].some((x) => x.codigo === "BR"));
+    assert.equal(new Set(pares.flat().map((x) => x.codigo)).size, 10);
+    for (const [a, b] of pares) assert.ok(Math.max(a.valor, b.valor) / Math.min(a.valor, b.valor) >= 1.25);
   }
 });
 test("o ranking vai do maior para o menor, com o Brasil, e só com quem tem dado", () => {

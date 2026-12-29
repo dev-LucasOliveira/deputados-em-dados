@@ -8,13 +8,17 @@ export const LUGARES = { mundo: "Mundo", america_latina: "América Latina" };
 /** Recortes do ranking: a região é a do Banco Mundial. */
 export const RECORTES = { mundo: "Mundo", LCN: "América Latina e Caribe" };
 export const TITULO = "O país ano a ano";
-export const ABERTURA = "A média de um mandato esconde o que aconteceu dentro dele. Aqui, cada ano aparece sozinho.";
+export const ABERTURA = "Escolha um país e veja a diferença para o Brasil.";
+export const MEDIAS = { mundo: "Média do mundo", america_latina: "Média da América Latina" };
+/** Atalhos da tela e países do jogo: nomes que quase todo mundo reconhece. É uma escolha do site; o campo e a lista têm todos. */
+export const ATALHOS = ["US", "AR", "CN", "PT", "JP", "DE"];
+export const CONHECIDOS = ["AR", "AU", "BO", "BR", "CA", "CL", "CN", "CO", "DE", "EG", "ES", "FR", "GB", "GR", "HT", "ID", "IL", "IN", "IT", "JP", "KR", "MA", "MX", "NG", "NO", "PE", "PL", "PT", "PY", "RU", "SA", "SE", "CH", "TR", "US", "UY", "ZA", "AO", "MZ", "QA"];
 export const MEDIDAS = {
   pib_pessoa: {
     pergunta: "Quanto o país produz por pessoa?",
     ranking: "Quem produz mais por pessoa?",
     aviso: "É o que se produz no lugar, não o que cada pessoa ganha.",
-    medida: "PIB dividido pelo número de habitantes, por ano",
+    medida: "É tudo o que o país produz em um ano, dividido pelos habitantes.",
     fmt: (v) => `US$ ${fmtInt(v)}`,
     fonte: (m) => `Já sem a inflação e ajustado ao custo de vida de cada país, em dólares de ${m.base}. Fonte: Banco Mundial.`,
   },
@@ -40,6 +44,55 @@ export function posicaoDoBrasil(lista, ano, recorte) {
   const br = lista.find((x) => x.codigo === "BR");
   const onde = recorte === "mundo" ? "" : ` d${recorte === "LCN" ? "a" : "e"} ${RECORTES[recorte]}`;
   return br ? `O Brasil é o ${br.pos}º entre ${fmtInt(lista.length)} países e territórios${onde} com dado em ${ano}.` : `O Brasil não tem dado em ${ano}.`;
+}
+
+/** A diferença em uma frase, tendo o Brasil como régua: "3,8 vezes o Brasil", "14% a menos que o Brasil". */
+export function diferenca(outro, brasil) {
+  if (outro == null || brasil == null) return "Sem dado para comparar";
+  const r = outro / brasil;
+  if (r >= 1.95) return `${fmtDec(Math.round(r * 10) / 10)} vezes o Brasil`;
+  const p = Math.round(Math.abs(r - 1) * 100);
+  return p ? `${p}% ${r > 1 ? "a mais" : "a menos"} que o Brasil` : "Quase igual ao Brasil";
+}
+/** "Brasil: 48% a mais que em 1995." Usa o primeiro e o último ano com dado. */
+export function noPeriodo(valores, anos) {
+  const com = anos.map((_, i) => i).filter((i) => valores[i] != null);
+  if (com.length < 2) return "sem dado para comparar";
+  const [a, b] = [com[0], com.at(-1)];
+  const p = Math.round((100 * (valores[b] - valores[a])) / valores[a]);
+  return `${p ? `${fmtInt(Math.abs(p))}% ${p > 0 ? "a mais" : "a menos"}` : "igual"} ${p ? "que em" : "a"} ${anos[a]}`;
+}
+/** Quem estava atrás do Brasil no primeiro ano e hoje está na frente, e o contrário. Só entra quem tem dado nos dois anos. */
+export function ultrapassagens(d, chave, recorte) {
+  const { paises } = d.medidas[chave];
+  const fim = d.anos.length - 1;
+  const br = paises.BR;
+  const outros = Object.entries(paises).filter(([c, v]) => c !== "BR" && v[0] != null && v[fim] != null && (recorte === "mundo" || d.paises[c] === recorte));
+  return {
+    passaram: outros.filter(([, v]) => v[0] < br[0] && v[fim] > br[fim]).length,
+    ficaram: outros.filter(([, v]) => v[0] > br[0] && v[fim] < br[fim]).length,
+  };
+}
+/** Os três primeiros e quem está logo antes e logo depois do Brasil. Devolve grupos de linhas seguidas. */
+export function resumoDoRanking(lista) {
+  const br = lista.findIndex((x) => x.codigo === "BR");
+  const quais = lista.filter((_, i) => i < 3 || (br >= 0 && Math.abs(i - br) <= 2));
+  return quais.reduce((g, x) => { const ultimo = g.at(-1); if (ultimo && lista.indexOf(x) === lista.indexOf(ultimo.at(-1)) + 1) ultimo.push(x); else g.push([x]); return g; }, []);
+}
+/** Pares do jogo, sem repetir país: o primeiro tem o Brasil, e a diferença é sempre de pelo menos 25%. */
+export function paresDoJogo(d, chave, quantos, sorteio = Math.random) {
+  const i = d.anos.length - 1;
+  const valor = (c) => d.medidas[chave].paises[c]?.[i];
+  const livres = CONHECIDOS.filter((c) => valor(c) != null).map((c) => [c === "BR" ? -1 : sorteio(), c]).sort((a, b) => a[0] - b[0]).map(([, c]) => c);
+  const pares = [];
+  while (pares.length < quantos && livres.length > 1) {
+    const a = livres.shift();
+    const k = livres.findIndex((c) => Math.max(valor(a), valor(c)) / Math.min(valor(a), valor(c)) >= 1.25);
+    if (k < 0) continue;
+    const par = [a, livres.splice(k, 1)[0]].map((codigo) => ({ codigo, nome: nomeDoPais(codigo), valor: valor(codigo) }));
+    pares.push(sorteio() < 0.5 ? par : par.reverse());
+  }
+  return pares;
 }
 
 const DIA = 864e5;
@@ -86,16 +139,4 @@ export function mudanca(valores, anos, i) {
   if (agora == null || antes == null) return "";
   const p = Math.round((1000 * (agora - antes)) / antes) / 10;
   return p ? `${fmtDec(Math.abs(p))}% ${p > 0 ? "mais" : "menos"} que em ${anos[i - 1]}` : `igual a ${anos[i - 1]}`;
-}
-
-/** Limites e marcas do eixo, em números redondos. */
-export function eixo(valores) {
-  const [menor, maior] = [Math.min(...valores), Math.max(...valores)];
-  const bruto = (maior - menor || Math.abs(maior) || 1) / 3;
-  const dez = 10 ** Math.floor(Math.log10(bruto));
-  const passo = [1, 2, 2.5, 5, 10].map((n) => n * dez).find((n) => n >= bruto);
-  const de = Math.floor(menor / passo) * passo;
-  const marcas = [];
-  for (let v = de; v <= maior; v += passo) marcas.push(v);
-  return { de, ate: maior + (maior - de) * 0.06, marcas };
 }
