@@ -15,17 +15,6 @@ function abrirLista(li, abrir) {
   if (abrir) for (const outro of itens) if (outro !== li) abrirLista(outro, false);
   li.classList.toggle("aberta", abrir);
   setaDe(li).setAttribute("aria-expanded", String(abrir));
-  if (abrir && !estreito.matches) alinhar(li);
-}
-// A lista começa embaixo do nome do item; se não couber até a borda do conteúdo, recua o necessário.
-function alinhar(li) {
-  const lista = li.querySelector("ul");
-  const link = li.querySelector("a");
-  const inicio = link.getBoundingClientRect().left + parseFloat(getComputedStyle(link).paddingLeft);
-  const ultimo = Math.max(...[...lista.children].map((x) => x.getBoundingClientRect().right));
-  const largura = ultimo - lista.firstElementChild.getBoundingClientRect().left;
-  const borda = nav.getBoundingClientRect().right;
-  lista.style.setProperty("--recuo", `${Math.max(16, Math.min(inicio, borda - largura))}px`);
 }
 const fecharListas = () => itens.forEach((li) => abrirLista(li, false));
 
