@@ -4,6 +4,13 @@ export const fmtDec = (n) => (n == null ? "—" : n.toLocaleString("pt-BR", { ma
 export const fmtPct = (n) => (n == null ? "—" : `${n.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`);
 export const fmtPct0 = (n) => (n == null ? "—" : `${Math.round(n)}%`);
 export const fmtBRL = (n) => (n == null ? "—" : n.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 }));
+const inteiro = (n) => Math.round(n).toLocaleString("pt-BR");
+/** "R$ 214 mil", "R$ 3,2 milhões": o valor exato fica no detalhe. */
+export function reais(n) {
+  if (n >= 999500) return `R$ ${(n / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} ${n >= 2e6 ? "milhões" : "milhão"}`;
+  return n >= 1000 ? `R$ ${inteiro(n / 1000)} mil` : `R$ ${inteiro(n)}`;
+}
+export const milhar = (n) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL", notation: "compact", maximumFractionDigits: 1 });
 
 export const NOME_UF = {
   AC: "Acre", AL: "Alagoas", AM: "Amazonas", AP: "Amapá", BA: "Bahia", CE: "Ceará", DF: "Distrito Federal", ES: "Espírito Santo", GO: "Goiás",

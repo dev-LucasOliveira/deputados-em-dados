@@ -1,6 +1,12 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "",
+  "buildCommand": "node montar.mjs",
+  "headers": [
+    { "source": "/montado/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] },
+    { "source": "/data/(.*)\\.json", "has": [{ "type": "query", "key": "v" }], "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }] },
+    { "source": "/data/(.*)\\.webp", "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }] },
+    { "source": "/(logo\\.svg|favicon\\.svg|apple-touch-icon\\.png)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400" }] }
+  ],
   "outputDirectory": "web",
   "cleanUrls": true,
   "functions": {
@@ -11,12 +17,42 @@
   },
   "rewrites": [
     {
+      "source": "/sitemap.xml",
+      "destination": "/api/sitemap"
+    },
+    {
+      "source": "/sitemap-:parte.xml",
+      "destination": "/api/sitemap?parte=:parte"
+    },
+    {
       "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|jogos|rankings|metodologia)",
       "has": [
         {
           "type": "header",
           "key": "user-agent",
-          "value": ".*(WhatsApp|whatsapp|facebookexternalhit|Facebot|meta-externalagent|Twitterbot|TelegramBot|Slackbot|Slack-ImgProxy|Discordbot|LinkedInBot|Pinterest|SkypeUriPreview|redditbot|Applebot|Mastodon|Bluesky|Cardyb|Viber|Iframely|Embedly).*"
+          "value": ".*([Gg]ooglebot|Google-InspectionTool|GoogleOther|[Bb]ingbot|BingPreview|DuckDuckBot|DuckAssistBot|YandexBot|Baiduspider|Applebot|OAI-SearchBot|ChatGPT-User|GPTBot|ClaudeBot|Claude-SearchBot|Claude-User|PerplexityBot|Perplexity-User|Amazonbot|CCBot|MistralAI-User|YouBot|SeznamBot|Qwantbot|PetalBot|[Bb]ravebot).*"
+        }
+      ],
+      "destination": "/api/pagina?rota=:rota"
+    },
+    {
+      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|jogos|rankings|metodologia)/:resto(.*)",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*([Gg]ooglebot|Google-InspectionTool|GoogleOther|[Bb]ingbot|BingPreview|DuckDuckBot|DuckAssistBot|YandexBot|Baiduspider|Applebot|OAI-SearchBot|ChatGPT-User|GPTBot|ClaudeBot|Claude-SearchBot|Claude-User|PerplexityBot|Perplexity-User|Amazonbot|CCBot|MistralAI-User|YouBot|SeznamBot|Qwantbot|PetalBot|[Bb]ravebot).*"
+        }
+      ],
+      "destination": "/api/pagina?rota=:rota&resto=:resto"
+    },
+    {
+      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|jogos|rankings|metodologia)",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(WhatsApp|whatsapp|facebookexternalhit|Facebot|meta-externalagent|Twitterbot|TelegramBot|Slackbot|Slack-ImgProxy|Discordbot|LinkedInBot|Pinterest|SkypeUriPreview|redditbot|Mastodon|Bluesky|Cardyb|Viber|Iframely|Embedly).*"
         }
       ],
       "destination": "/api/previa?rota=:rota"
@@ -27,7 +63,7 @@
         {
           "type": "header",
           "key": "user-agent",
-          "value": ".*(WhatsApp|whatsapp|facebookexternalhit|Facebot|meta-externalagent|Twitterbot|TelegramBot|Slackbot|Slack-ImgProxy|Discordbot|LinkedInBot|Pinterest|SkypeUriPreview|redditbot|Applebot|Mastodon|Bluesky|Cardyb|Viber|Iframely|Embedly).*"
+          "value": ".*(WhatsApp|whatsapp|facebookexternalhit|Facebot|meta-externalagent|Twitterbot|TelegramBot|Slackbot|Slack-ImgProxy|Discordbot|LinkedInBot|Pinterest|SkypeUriPreview|redditbot|Mastodon|Bluesky|Cardyb|Viber|Iframely|Embedly).*"
         }
       ],
       "destination": "/api/previa?rota=:rota&resto=:resto"
@@ -39,6 +75,19 @@
     {
       "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|jogos|rankings|metodologia)/:resto(.*)",
       "destination": "/"
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/:caminho(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "deputados-em-dados\\.vercel\\.app"
+        }
+      ],
+      "destination": "https://republicatransparente.com.br/:caminho",
+      "permanent": true
     }
   ]
 }

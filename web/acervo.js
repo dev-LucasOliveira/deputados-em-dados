@@ -1,54 +1,19 @@
 // Tudo o que a Câmara e o Senado já votaram com o voto de cada um registrado, por mandato (#/pautas?ver=historico).
 // Lê só os arquivos do site: mandato novo entra sozinho.
-import { CARGOS, DECIDE_NO_SENADO, fmtInt, getJSON, lerTotais } from "./cargos.js";
-import { chaveMateria, classificar, norm, placarDe, tituloSimples } from "./pautas-regras.js";
+import { CARGOS, lerTotais } from "./cargos.js";
+import { acervoDaCamara, acervoDoSenado, contagemDoAcervo, dataCurta, detalheDoAcervo, norm, resumoDoAcervo, TITULO_DO_ACERVO } from "./pautas-regras.js";
 import { enderecoDe, legislaturas, periodoPorExtenso } from "./legislatura.js";
 import { marcarNoEndereco, noEndereco } from "./rotas.js";
 import { h } from "./pautas.js";
 
 const LOTE = 30;
 const CASAS = [["", "As duas Casas"], ["camara", "Câmara"], ["senado", "Senado"]];
-const SENADO_DE_LADO = /destac|requerimento|urgência/i;
-
-/** Uma entrada por proposta: a votação que mais decide representa o assunto; no empate, a mais recente. */
-function porProposta(votos) {
-  const propostas = new Map();
-  for (const v of votos) {
-    const p = propostas.get(v.chave);
-    if (!p) propostas.set(v.chave, { ...v, quantas: 1 });
-    else propostas.set(v.chave, { ...(v.peso > p.peso || (v.peso === p.peso && v.data > p.data) ? v : p), quantas: p.quantas + 1 });
-  }
-  return [...propostas.values()];
-}
-
-const montar = (ementa, cod, extra = "") => ({
-  titulo: tituloSimples(ementa).titulo || cod,
-  // "PEC 45" e "PEC 45/2019" acham a mesma proposta.
-  busca: norm(`${cod} ${ementa} ${extra}`),
-});
-
 async function daCamara(n, atual) {
   const { vots, materias } = await CARGOS.deputado.lerVotacoes(n);
-  return porProposta(vots.flatMap((v) => {
-    const m = materias[v.id.split("-")[0]];
-    if (!m?.[4]) return []; // sem a ementa, não há como dizer do que se trata
-    const [sigla, numero, ano, id, ementa, termos] = m;
-    const cod = chaveMateria({ sigla, numero, ano });
-    const { peso, frase } = classificar(v.descricao, v.aprovacao);
-    return [{ chave: cod, cod, casa: "Câmara", data: v.data, peso, frase, placar: placarDe(v), href: id ? enderecoDe(n, atual, `#/proposta/${id}`) : null, ementa, termos }];
-  })).map((p) => ({ ...p, ...montar(p.ementa, p.cod, p.termos) }));
+  return acervoDaCamara(vots, materias, (id) => enderecoDe(n, atual, `#/proposta/${id}`));
 }
 
-async function doSenado(n) {
-  const { vots } = await CARGOS.senador.lerVotacoes(n);
-  return porProposta(vots.flatMap((v) => {
-    if (!v.id || !v.ementa) return [];
-    const decide = DECIDE_NO_SENADO.test(v.o_que) && !SENADO_DE_LADO.test(v.o_que);
-    const frase = decide ? (v.aprovada ? "Aprovaram o texto" : "Rejeitaram o texto") : v.aprovada ? "Aprovaram uma parte ou um pedido" : "Rejeitaram uma parte ou um pedido";
-    const cod = v.id.replace(/ \(.*$/, ""); // "PEC 32/2022 (fase 2)" é a mesma proposta
-    return [{ chave: cod, cod, casa: "Senado", data: v.data, peso: decide ? 8 : 1, frase: v.aprovada == null ? "O Senado não diz o resultado" : frase, placar: v.placar, href: v.url, fora: true, ementa: v.ementa }];
-  })).map((p) => ({ ...p, ...montar(p.ementa, p.cod) }));
-}
+const doSenado = async (n) => acervoDoSenado((await CARGOS.senador.lerVotacoes(n)).vots);
 
 const prontos = new Map();
 function lerMandato(n, atual) {
@@ -61,20 +26,12 @@ function lerMandato(n, atual) {
   return prontos.get(n);
 }
 
-const dataCurta = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
-
 function linha(p) {
-  const outras = p.quantas - 1;
   return h(p.href ? "a" : "div", { class: "pt-linha", href: p.href, ...(p.fora && p.href ? { target: "_blank", rel: "noopener" } : {}) },
     h("span", { class: "linha-papel" }, p.casa),
     h("span", { class: "pt-linha-titulo" }, p.titulo),
     h("span", { class: "pt-linha-data" }, dataCurta(p.data)),
-    h("span", { class: "pt-linha-meta" }, [
-      p.cod.replace(" ", "\u00a0"),
-      `${p.frase}${p.placar ? `, ${p.placar[0]}\u00a0a\u00a0${p.placar[1]}` : ""}`,
-      outras > 0 && `Teve mais ${fmtInt(outras)} ${outras === 1 ? "votação" : "votações"}`,
-      p.fora && p.href && "Abre a página do Senado",
-    ].filter(Boolean).join(". "), "."));
+    h("span", { class: "pt-linha-meta" }, detalheDoAcervo(p)));
 }
 
 export async function paginaAcervo(topo) {
@@ -120,9 +77,7 @@ export async function paginaAcervo(topo) {
     const palavras = norm(busca.value).split(/\s+/).filter(Boolean);
     achadas = propostas.filter((p) => (!casa || norm(p.casa) === casa) && palavras.every((w) => p.busca.includes(w)));
     const quando = periodo.value === "todos" ? `desde ${periodoPorExtenso(mandatos.at(-1)).slice(0, 4)}` : `de ${periodoPorExtenso(Number(periodo.value))}`;
-    status.textContent = achadas.length
-      ? `${fmtInt(achadas.length)} ${achadas.length === 1 ? "proposta votada" : "propostas votadas"} ${quando}`
-      : `Nenhuma proposta votada ${quando} com esses filtros.`;
+    status.textContent = contagemDoAcervo(achadas.length, quando);
     for (const b of chips) b.setAttribute("aria-pressed", String(b.dataset.casa === casa));
     ampliar.hidden = periodo.value === "todos" || !palavras.length || mandatos.length < 2;
     lista.replaceChildren();
@@ -144,10 +99,9 @@ export async function paginaAcervo(topo) {
   mais.addEventListener("click", () => crescer()?.focus?.({ preventScroll: true }));
   carregar();
 
-  const total = totais && totais.votacoes.deputado + totais.votacoes.senador;
   return h("section", { class: "container section-pad pt pt-historico" },
-    h("header", null, h("h1", { class: "titulo-lg" }, "O que o Congresso já votou"),
-      h("p", { class: "pt-resumo" }, total ? `A base tem ${fmtInt(total)} votações da Câmara e do Senado desde ${totais.votacoes_desde}. Procure por assunto ou escolha o período.` : "Procure por assunto ou escolha o período."),
+    h("header", null, h("h1", { class: "titulo-lg" }, TITULO_DO_ACERVO),
+      h("p", { class: "pt-resumo" }, resumoDoAcervo(totais)),
       topo),
     busca,
     h("div", { class: "pt-filtros", role: "group", "aria-label": "Casa e período" }, chips, periodo),

@@ -3,6 +3,9 @@
 // no WhatsApp sairia sem prévia (api/previa.mjs). Links antigos com "#" continuam abrindo.
 // O mandato guardado (?leg=55) acompanha o endereço; trocar de mandato recarrega a página.
 
+import { buscarDado } from "./dados.js";
+import { canonico } from "./canonico.js";
+
 const lerMandato = () => new URLSearchParams(location.search).get("leg") || "";
 const mandato = lerMandato(); // o da página carregada
 const ehTela = (hash) => hash.startsWith("#/");
@@ -22,6 +25,24 @@ export function telaAgora() {
   return `#${location.pathname}${busca ? `?${busca}` : ""}`;
 }
 
+// Na primeira tela que veio pronta do servidor (api/pagina.mjs), o canonical dele fica.
+let doServidor = Boolean(document.getElementById("app")?.hasAttribute("data-pronta"));
+export const primeiraTelaPronta = () => { doServidor = false; };
+
+/** Cria ou atualiza o <link rel="canonical"> da tela aberta. */
+export async function marcarCanonico() {
+  if (doServidor) return;
+  const endereco = telaAgora().startsWith("#/") ? telaAgora().slice(1) : "/";
+  let anteriores = [];
+  if (mandato) {
+    anteriores = await buscarDado("data/meta.json").then((r) => r.json()).then((m) => m.anteriores || [], () => []);
+    if ((telaAgora().startsWith("#/") ? telaAgora().slice(1) : "/") !== endereco) return; // já mudou de tela
+  }
+  let link = document.querySelector('link[rel="canonical"]');
+  if (!link) document.head.append((link = Object.assign(document.createElement("link"), { rel: "canonical" })));
+  link.href = canonico(endereco, { leg: mandato, anteriores });
+}
+
 const avisar = () => window.dispatchEvent(new Event("rota"));
 
 /** Abre outra tela do mesmo mandato. */
@@ -32,7 +53,10 @@ export function ir(hash) {
 }
 
 /** Muda só o endereço, sem abrir nada: filtros, abas e jogos. */
-export const trocarEndereco = (hash) => history.replaceState(null, "", real(hash));
+export const trocarEndereco = (hash) => {
+  history.replaceState(null, "", real(hash));
+  marcarCanonico();
+};
 
 /** Um parâmetro da tela aberta. */
 export const noEndereco = (nome) => new URLSearchParams(telaAgora().split("?")[1]).get(nome) || "";

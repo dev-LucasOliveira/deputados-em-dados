@@ -1,5 +1,6 @@
 // O que cada presidente eleito fez no cargo e a economia do período, dos dados de collector/presidentes.py.
 // Usado no comparador e no perfil. app.js importa quem importa este arquivo: nada daqui roda antes de uma página abrir.
+import { buscarDado } from "./dados.js";
 import { h } from "./pautas.js";
 import { criarTabela, fmtData } from "./app.js";
 import { fmtDec, fmtInt, fmtPct } from "./formato.js";
@@ -11,7 +12,7 @@ import { barraComum, cartaoNoTempo, folhas, medidas, numeroGrande } from "./visu
 let guardado;
 /** { ano da eleição: {inicio, ate, dias, mps, projetos, vetos, economia} }; vazio se o arquivo não abrir. */
 export function lerGovernos() {
-  guardado ||= fetch("data/presidentes.json").then((r) => (r.ok ? r.json() : null)).then((x) => x?.mandatos || {}).catch(() => ({}));
+  guardado ||= buscarDado("data/presidentes.json").then((r) => (r.ok ? r.json() : null)).then((x) => x?.mandatos || {}).catch(() => ({}));
   return guardado;
 }
 

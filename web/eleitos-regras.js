@@ -110,3 +110,19 @@ export function marcarTrocas(pessoas) {
 const soLetras = (t) => (t || "").normalize("NFD").toLowerCase().replace(/[^a-z]/g, "");
 /** O TSE escreve a mesma cidade com e sem acento, hífen ou apóstrofo, conforme o ano. */
 export const mesmaCidade = (a, b) => soLetras(a) === soLetras(b);
+
+// O mandato acaba em 31 de janeiro, mas os dados só trocam em maio (collector/legislatura.py).
+export function mandatoAcabou(n) {
+  const hoje = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+  return hoje >= `${2027 + 4 * (n - 57)}-02-01`;
+}
+
+// ---------- Situação de deputado ou senador (politicos.js e api/) ----------
+export const entrouSuplente = (p) => p.suplente || p.entrou === "suplente";
+export const afastado = (p) => p.saida?.[0] === "afastamento" && !entrouSuplente(p); // a vaga continua no nome da pessoa
+/** O título do aviso no topo do perfil; null para quem está ou terminou na vaga em que foi eleito. */
+export function tituloSituacao(p, encerrado) {
+  if (!p.noCargo) return encerrado ? "Saiu antes do fim do mandato" : afastado(p) ? "Fora do cargo hoje" : "Não está mais no cargo";
+  if (entrouSuplente(p)) return encerrado ? "Terminou o mandato como suplente" : "Está no cargo como suplente";
+  return p.entrou === "efetivado" ? "Entrou como suplente" : null;
+}

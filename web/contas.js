@@ -1,6 +1,7 @@
 // Quanto o governo do estado ou a prefeitura gastou em cada mandato e em quê, dos dados de collector/contas.py.
 // Usado no comparador e no perfil de governador e prefeito, como governo.js faz com presidente.
 // app.js importa quem importa este arquivo: nada daqui roda antes de uma página abrir.
+import { buscarDado } from "./dados.js";
 import { h } from "./pautas.js";
 import { criarTabela } from "./app.js";
 import { fmtBRL, fmtInt, fmtPct } from "./formato.js";
@@ -12,7 +13,7 @@ import { cartaoNoTempo, cartoesPorAssunto, listaDeBarras, medidas, numeroGrande,
 
 const guardados = new Map();
 function ler(arquivo) {
-  if (!guardados.has(arquivo)) guardados.set(arquivo, fetch(`data/contas/${arquivo}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+  if (!guardados.has(arquivo)) guardados.set(arquivo, buscarDado(`data/contas/${arquivo}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null));
   return guardados.get(arquivo);
 }
 

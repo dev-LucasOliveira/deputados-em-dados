@@ -1,6 +1,7 @@
 // De onde veio o dinheiro do estado ou da capital em cada mandato e quanto virou obra e equipamento.
 // Dados de collector/receitas.py. No perfil e no comparador de governador e de prefeito de capital; as outras cidades não têm.
 // app.js importa quem importa este arquivo: nada daqui roda antes de uma página abrir.
+import { buscarDado } from "./dados.js";
 import { h } from "./pautas.js";
 import { criarTabela } from "./app.js";
 import { fmtBRL, fmtInt } from "./formato.js";
@@ -12,7 +13,7 @@ import { bloco, detalhes, nota } from "./perfil.js";
 import { barraComum, barraEmPartes, cartaoNoTempo, numeroGrande } from "./visual.js";
 
 let guardado;
-export const lerReceitas = (cargo) => (temContas(cargo) ? (guardado ||= fetch("data/contas/receitas.json").then((r) => (r.ok ? r.json() : null)).catch(() => null)) : null);
+export const lerReceitas = (cargo) => (temContas(cargo) ? (guardado ||= buscarDado("data/contas/receitas.json").then((r) => (r.ok ? r.json() : null)).catch(() => null)) : null);
 
 const FONTE = "Fonte: Tesouro Nacional (Siconfi), relatório do fim de cada ano, com o que cada governo declara. Inflação: IBGE, pelo Banco Central.";
 const deCem = (v) => (v > 0 && v < 0.5 ? "menos de R$ 1" : `R$ ${Math.round(v)}`);

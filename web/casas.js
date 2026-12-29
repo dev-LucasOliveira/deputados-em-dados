@@ -1,5 +1,6 @@
 // Projetos e leis de deputados estaduais e vereadores, dos dados de collector/casas.py. Só onde a casa publica por autor.
 // Os números valem só dentro da mesma casa: cada uma conta do seu jeito. app.js importa quem importa este arquivo: nada daqui roda antes de uma página abrir.
+import { buscarDado } from "./dados.js";
 import { h, linkFora } from "./pautas.js";
 import { fmtData, NOME_UF } from "./app.js";
 import { fmtInt } from "./formato.js";
@@ -35,7 +36,7 @@ export async function lerCasa(cargo, p, ano) {
   const casa = daPessoa(cargo, p);
   if (!casa || ano < casa.desde || !jaComecou(cargo, ano)) return null;
   const arquivo = `data/casas/${cargo}-${p.uf}-${ano}.json`;
-  if (!guardados.has(arquivo)) guardados.set(arquivo, fetch(arquivo).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+  if (!guardados.has(arquivo)) guardados.set(arquivo, buscarDado(arquivo).then((r) => (r.ok ? r.json() : null)).catch(() => null));
   const d = await guardados.get(arquivo);
   if (!d) return null;
   const pessoa = d.pessoas[String(p.id).split("-").pop()] || null;

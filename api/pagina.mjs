@@ -1,0 +1,517 @@
+// Página inteira para buscadores e robôs de IA, que não executam JavaScript: o index.html do site com o título,
+// a descrição, o canonical, os dados estruturados e o conteúdo da tela pedida. Separado de previa.mjs porque a
+// CDN guarda por URL, não por user-agent. Quem entra aqui é decidido em vercel.json.
+import { canonico, CARGOS_DE_LISTA, DOMINIO } from "../web/canonico.js";
+import { jaComecou, legivel, mandatoAcabou, tituloSituacao } from "../web/eleitos-regras.js";
+import { DE_UF, fmtBRL, fmtInt, fmtPct, milhar, NOME_UF, reais } from "../web/formato.js";
+import { textoDaMetodologia } from "../web/metodologia.js";
+import {
+  acervoDaCamara, acervoDoSenado, contagemDoAcervo, dataCurta, detalheDoAcervo, resumoDoAcervo, TITULO_DO_ACERVO,
+  agrupar, aoVivo, assuntosDaPauta, chaveMateria, classificar, contagemDeVotos, diaHora, diaIso, diaLegivel, foraDaLista, isDeliberativo,
+  isPlenario, maisRecente, principalDe, proximoPasso, resolverAssunto, resumoDaAgenda, terminou, tituloSimples,
+} from "../web/pautas-regras.js";
+import { CARGOS, leitor, propostaDe, SITE, telaDe } from "./_telas.mjs";
+import { carregarProposta } from "./_proposta.mjs";
+import { ler, semAoVivoVelho } from "./_camara.mjs";
+import { cache, controleDe, enderecoDe } from "./previa.mjs";
+
+const TETO = 700;
+const UM = { presidente: "presidente", governador: "governador", senador: "senador", deputado: "deputado federal", estadual: "deputado estadual", prefeito: "prefeito", vereador: "vereador" };
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const a = (href, texto) => `<a class="link" href="${esc(href)}">${esc(texto)}</a>`;
+const p = (texto) => `<p>${esc(texto)}</p>`;
+const h2 = (texto) => `<h2>${esc(texto)}</h2>`;
+const ul = (itens) => (itens.length ? `<ul>${itens.map((i) => `<li>${i}</li>`).join("")}</ul>` : "");
+const maiuscula = (t) => t.replace(/^./, (l) => l.toUpperCase());
+const data = (iso) => iso.slice(0, 10).split("-").reverse().join("/");
+// O nome do cargo "Presidente" não tem plural no cadastro.
+const varios = (cargo) => (cargo === "presidente" ? "presidentes" : CARGOS[cargo].varios.toLowerCase());
+const periodoDe = (n) => `${2023 + 4 * (n - 57)} a ${2027 + 4 * (n - 57)}`;
+const doEstado = (uf) => `${DE_UF[uf]} ${NOME_UF[uf]}`;
+/** O mais completo que couber em uns 60 caracteres. */
+const caber = (...titulos) => titulos.find((t) => t.length <= 60) || titulos.at(-1);
+const juntar = (itens) => (itens.length < 2 ? itens.join("") : `${itens.slice(0, -1).join(", ")} e ${itens.at(-1)}`);
+
+class NaoExiste extends Error {}
+const naoExiste = () => { throw new NaoExiste(); };
+/** Arquivo que alguns mandatos não têm; qualquer outra falha continua sendo falha. */
+const opcional = (promessa) => promessa.catch((e) => { if (e.message.startsWith("404 ")) return null; throw e; });
+
+const inicio = ["Início", "/"];
+const politicos = ["Políticos", "/politicos"];
+const listaDe = (cargo) => [CARGOS[cargo].varios, `/politicos?cargo=${cargo}`];
+const linksDeCargo = () => ul(CARGOS_DE_LISTA.map((c) => a(`/politicos?cargo=${c}`, CARGOS[c].varios)));
+const linksDeEstado = (cargo) => ul(Object.keys(NOME_UF).filter((uf) => !(uf === "DF" && (cargo === "prefeito" || cargo === "vereador")))
+  .map((uf) => a(cargo ? `/politicos?cargo=${cargo}&uf=${uf}` : `/estado/${uf}`, NOME_UF[uf])));
+
+function hrefDe(x) {
+  if (x.cargo === "deputado" || x.cargo === "senador") return `/${x.cargo}/${x.id}${x.n ? `?leg=${x.n}` : ""}`;
+  const [uf, ...sq] = x.id.split("-");
+  return `/eleito/${x.ano}/${x.cargo}/${uf}/${sq.join("-")}`;
+}
+const itensDe = (lista) => lista.slice(0, TETO).map((x) => `${a(hrefDe(x), x.nome)}${esc(`, ${[x.partido, x.municipio, x.cargo === "presidente" ? "" : x.uf].filter(Boolean).join(", ")}`)}`);
+const porNome = (lista) => [...lista].sort((x, y) => x.nome.localeCompare(y.nome, "pt-BR"));
+// Como na página: deputados e senadores são os que estão no cargo.
+const noCargo = (lista) => porNome(lista.filter((x) => x.tse || x.noCargo));
+
+const atualizadoEm = async (d) => (await d.json("meta.json")).gerado_em;
+
+// ---------- Pessoa ----------
+async function deCongresso(d, cargo, id) {
+  const x = (await d.pessoa(cargo, id)) || naoExiste();
+  const pasta = x.n ? `${x.n}/` : "";
+  const atual = await d.json("meta.json");
+  const leg = x.n || atual.legislatura;
+  const comeco = 2023 + 4 * (leg - 57);
+  const periodo = `${comeco} a ${comeco + 4}`;
+  const senador = cargo === "senador";
+  const meta = await d.json(senador ? `${pasta}senado/meta.json` : `${pasta}meta.json`);
+  const cob = meta.cobertura || {};
+  const m = x.m;
+  const noCargoHoje = !x.n && x.noCargo && !mandatoAcabou(atual.legislatura);
+  const situacao = tituloSituacao(x, Boolean(x.n) || mandatoAcabou(atual.legislatura)) || (noCargoHoje ? "No cargo" : "");
+
+  let quando = `Mandato de ${periodo}.`;
+  let cotaTotal = m.cota_total;
+  if (senador) {
+    const s = await d.json(`${pasta}senado/senadores/${id}.json`);
+    const anos = s.mandato.map((dia) => dia.slice(0, 4)).join(" a ");
+    quando = `${s.suplente ? `Vaga de ${s.suplente_de}, mandato` : "Mandato"} de ${anos}. Números de ${periodo}.`;
+    cotaTotal = s.gastos.reduce((soma, [, v]) => soma + v, 0);
+  }
+  else {
+    // A mesma frase do topo do perfil (app.js, paginaDeputado).
+    const cru = (await d.json(`${pasta}deputados.json`)).find((q) => String(q.id) === id);
+    if (!m.inicio && cob.exercicio === "nao_publicado") quando += " A Câmara não publica as datas de entrada e saída deste mandato.";
+    else if (m.dias) {
+      const saiu = cru.no_cargo === false ? cru.saida?.[1] : m.fim;
+      quando += ` ${noCargoHoje ? `No cargo desde ${data(m.inicio)}` : `No cargo entre ${data(m.inicio)} e ${data(saiu)}`}. Ao todo, ${fmtInt(m.dias)} dias.`;
+    } else quando += " Sem período no cargo registrado.";
+  }
+
+  // Só o que a tela mostra à vista, com a mesma precisão (app.js, blocoCusto; senado.js).
+  const gastos = senador ? cob.gastos || (meta.cota_ate ? "completo" : "nao_publicado") : cob.gastos;
+  const custo = senador ? null : await opcional(d.json(`${pasta}custo.json`));
+  const completo = custo?.deputados[id]?.mensal != null;
+  const comGasto = gastos !== "nao_publicado" && m.cota_mensal != null && (senador ? gastos !== "parcial" && cotaTotal > 0 : cotaTotal != null && (completo || gastos !== "parcial"));
+  const votou = senador ? (cob.ausencias === "nao_publicado" ? null : m.votou_pct) : m.participacao_votos;
+  const governo = senador ? m.governo_pct : m.alinhamento_governo;
+  const proprios = cob.projetos === "nao_publicado" ? null : senador ? m.projetos_principal : m.projetos_peso_autor_principal ?? 0;
+  const leis = cob.projetos === "nao_publicado" ? null : m.leis_principal;
+
+  const tse = senador ? null : (await opcional(d.json(`${pasta}tse.json`)));
+  const eleicao = tse?.deputados?.[id];
+  // Como na página: sem candidatura nem bens anteriores, o bloco da eleição não aparece.
+  const naTela = eleicao && (eleicao.cargo || eleicao.bens_antes != null);
+  const concorreu = eleicao?.cargo ? ` (candidatura a ${eleicao.cargo.toLowerCase()})` : "";
+
+  const linhas = [
+    ["Cargo", maiuscula(UM[cargo])], ["Partido", x.partido], ["Estado", NOME_UF[x.uf]], ["Situação", situacao],
+    ["Votações em que votou", votou != null && `${Math.round(votou)} de cada 100`],
+    ["Votou como o governo pediu", governo != null && `${Math.round(governo)} de cada 100 vezes`],
+    [senador ? "Projetos de lei em que é o primeiro autor" : "Projetos em que é o primeiro autor", proprios != null && fmtInt(proprios)],
+    ["Leis em que é o primeiro autor", leis != null && fmtInt(leis)],
+    ["Gasto médio por mês com a cota", comGasto && reais(m.cota_mensal)],
+    ["Quanto usou do limite da cota", !senador && comGasto && !completo && m.cota_teto_pct != null && `${Math.round(m.cota_teto_pct)}%`],
+    [naTela && `Votos na eleição de ${tse.ano}${concorreu}`, naTela && eleicao.votos > 0 && fmtInt(eleicao.votos)],
+    [naTela && `Bens declarados em ${tse.ano}`, naTela && eleicao.bens != null && (eleicao.bens ? milhar(eleicao.bens) : "nada declarado")],
+  ].filter(([, v]) => v);
+
+  const perguntas = [
+    votou != null && [`Como ${x.nome} vota?`, `${x.nome} votou em ${Math.round(votou)} de cada 100 votações.${governo != null ? ` Votou como o governo pediu em ${Math.round(governo)} de cada 100 vezes.` : ""}`],
+    comGasto && [`Quanto ${x.nome} gasta da cota?`, `${x.nome} gastou em média ${reais(m.cota_mensal)} por mês com a cota. É a cota que paga despesas do mandato; salário e equipe não entram nessa conta.`],
+    proprios != null && [`O que ${x.nome} propôs?`, `${x.nome} é o primeiro autor de ${fmtInt(proprios)} ${proprios === 1 ? "projeto" : "projetos"}${senador ? " de lei" : ""}.${leis != null ? ` Leis em que é o primeiro autor: ${fmtInt(leis)}.` : ""}`],
+  ].filter(Boolean);
+
+  const tem = juntar([votou != null && "votos", comGasto && "gastos", proprios != null && "projetos"].filter(Boolean).slice(0, 2));
+  const base = `${x.nome} (${x.partido}-${x.uf}), ${UM[cargo]}`;
+  const fonte = senador ? a("https://www12.senado.leg.br/dados-abertos", "Dados abertos do Senado Federal") : a("https://dadosabertos.camara.leg.br/", "Dados abertos da Câmara dos Deputados");
+  const resumo = `${maiuscula(UM[cargo])}, ${x.partido}, ${NOME_UF[x.uf]}. ${quando}`;
+  return {
+    titulo: caber(x.n ? `${base}, ${comeco}–${comeco + 4}` : `${base}: ${tem || "mandato"}`, base, `${x.nome} (${x.partido}-${x.uf})`),
+    descricao: `${resumo}${situacao ? ` ${situacao}.` : ""}`,
+    h1: x.nome,
+    migalhas: [inicio, politicos, listaDe(cargo), [x.nome]],
+    corpo: p(resumo) +
+      ul(linhas.map(([r, v]) => `<strong>${esc(r)}:</strong> ${esc(v)}`)) +
+      perguntas.map(([q, r]) => h2(q) + p(r)).join("") +
+      `<p>Fonte oficial: ${fonte}${naTela ? `; eleição e bens: ${a("https://dadosabertos.tse.jus.br/", "Tribunal Superior Eleitoral")}` : ""}. Dados de ${data(atual.gerado_em)}.</p>` +
+      ul([a(`/estado/${x.uf}`, `Quem representa ${NOME_UF[x.uf]}`), a(`/politicos?cargo=${cargo}`, `Lista de ${varios(cargo)}`),
+        a(`/comparar?${senador ? "cargo=senador&" : ""}a=${x.id}`, "Comparar com outro")]),
+    pessoa: { cargo: noCargoHoje && UM[cargo], partido: x.partido, foto: x.fotos[0] },
+  };
+}
+
+async function deEleito(d, ano, cargo, uf, sq) {
+  const pedida = (await d.pessoa(cargo, `${uf}-${sq}`, ano)) || naoExiste();
+  // Como na página: todas as eleições para o mesmo cargo no mesmo lugar, e os números da última que já começou.
+  const outras = await Promise.all(pedida.tambem.filter((t) => typeof t[0] === "number" && t[1] === cargo && t[2] === (pedida.uf || "BR") && legivel(t[4]) === pedida.municipio)
+    .map(([quando, , estado, outro]) => d.pessoa(cargo, `${estado}-${outro}`, quando)));
+  const eleicoes = [...new Map([pedida, ...outras.filter(Boolean)].map((e) => [`${e.ano}/${e.id}`, e])).values()].sort((v, w) => w.ano - v.ano);
+  const x = eleicoes.find((e) => jaComecou(cargo, e.ano)) || eleicoes[0];
+  const futura = eleicoes.find((e) => !jaComecou(cargo, e.ano));
+  const lugar = CARGOS[cargo].onde(x);
+  const executivo = ["presidente", "governador", "prefeito"].includes(cargo);
+  const m = x.m;
+  const linhas = [
+    ["Cargo", maiuscula(UM[cargo])], ["Partido", x.partido], ["Estado", NOME_UF[x.uf]], ["Cidade", x.municipio],
+    ["Eleição", String(x.ano)],
+    ["Votos", m.votos != null && fmtInt(m.votos)],
+    [executivo ? "Dos votos válidos" : "", m.pct != null && fmtPct(m.pct)],
+    ["Bens declarados", m.bens != null && (m.bens ? fmtBRL(m.bens) : "nada declarado")],
+    ["Vice", x.vice && `${x.vice[0]} (${x.vice[1]})`],
+  ].filter(([r, v]) => r && v);
+  const sigla = [x.partido, cargo === "presidente" ? "" : x.uf].filter(Boolean).join("-");
+  const nome = `${x.nome}${sigla ? ` (${sigla})` : ""}`;
+  const base = `${nome}, ${UM[cargo]}`;
+  const venceu = `Venceu a eleição para ${UM[cargo]} em ${juntar(eleicoes.map((e) => String(e.ano)).reverse())}.${futura ? ` O mandato da eleição de ${futura.ano} começa em ${futura.ano + 1}.` : ""}`;
+  const resumo = `${x.partido ? `${x.partido}, ` : ""}${lugar}. ${venceu}`;
+  return {
+    titulo: caber(x.municipio ? `${base} de ${x.municipio}: votos e bens` : `${base}: votos e bens`, x.municipio ? `${base} de ${x.municipio}` : `${base} em ${x.ano}`, base, nome),
+    descricao: resumo,
+    h1: x.nome,
+    migalhas: [inicio, politicos, listaDe(cargo), [x.nome]],
+    corpo: p(resumo) + ul(linhas.map(([r, v]) => `<strong>${esc(r)}:</strong> ${esc(v)}`)) +
+      p("O TSE informa quem venceu a eleição. Ele não diz se a pessoa assumiu ou se continua no cargo hoje.") +
+      p("Os bens são informados pela própria pessoa, sem correção pela inflação; um aumento não indica irregularidade.") +
+      `<p>Fonte oficial: ${a("https://dadosabertos.tse.jus.br/", "Tribunal Superior Eleitoral")}. Dados de ${data((await d.json("eleitos/meta.json")).gerado_em)}.</p>` +
+      ul([...(!NOME_UF[x.uf] ? [] : [a(`/estado/${x.uf}`, `Quem representa ${NOME_UF[x.uf]}`)]), a(`/politicos?cargo=${cargo}`, `Lista de ${varios(cargo)}`),
+        a(`/comparar?cargo=${cargo}&a=${x.id}.${x.ano}`, "Comparar com outro")]),
+    pessoa: { partido: x.partido, foto: x.fotos[0] },
+  };
+}
+
+// ---------- Listas ----------
+/** A legislatura do endereço e se o mandato dela já acabou. */
+async function mandatoEmTela(d) {
+  const [guardada, { legislatura }] = await Promise.all([d.guardado(), d.json("meta.json")]);
+  return { leg: guardada || legislatura, guardada, encerrado: Boolean(guardada) || mandatoAcabou(legislatura) };
+}
+
+async function dePoliticos(d, q, cargoFixo) {
+  const cargo = cargoFixo || (CARGOS_DE_LISTA.includes(q.get("cargo")) ? q.get("cargo") : "");
+  const uf = Object.hasOwn(NOME_UF, q.get("uf") || "") ? q.get("uf") : "";
+  if (!cargo) {
+    if (uf) return deEstado(d, uf);
+    const resumo = "Presidente, governadores, senadores, deputados, prefeitos e vereadores, com dados oficiais, em linguagem simples e sem opinião.";
+    return { titulo: "Políticos do Brasil, de presidente a vereador", descricao: resumo, h1: "Políticos", migalhas: [inicio, ["Políticos"]],
+      corpo: p(resumo) + h2("Por cargo") + linksDeCargo() + h2("Por estado") + linksDeEstado() };
+  }
+  const info = CARGOS[cargo];
+  const congresso = cargo === "deputado" || cargo === "senador";
+  // Nos cargos com gente demais, a lista é por estado.
+  const porEstado = info.porEstado && !uf;
+  const todos = porEstado ? [] : (await d.lista(cargo, { ano: q.get("ano"), uf })).filter((x) => !uf || cargo === "presidente" || x.uf === uf);
+  const lista = noCargo(todos);
+  const onde = uf && cargo !== "presidente" ? ` ${doEstado(uf)}` : "";
+  const nomes = lista.length === 1 ? UM[cargo] : varios(cargo);
+  let resumo = porEstado ? `Escolha o estado para ver ${varios(cargo)}.`
+    : `${fmtInt(lista.length)} ${nomes}${onde} ${lista.length === 1 ? "que venceu a eleição" : "que venceram a eleição"}${lista[0]?.ano ? ` de ${lista[0].ano}` : ""}.`;
+  if (congresso) {
+    // A frase da contagem na tela (politicos.js).
+    const { encerrado, leg } = await mandatoEmTela(d);
+    const quando = lista.length < todos.length ? (encerrado ? `no fim do mandato de ${periodoDe(leg)}` : "no cargo hoje") : `de ${periodoDe(leg)}`;
+    resumo = `${fmtInt(lista.length)} ${nomes}${onde} ${quando}.`;
+  }
+  return {
+    titulo: caber(`${info.varios}${onde}: ${congresso ? "votos e gastos" : "votos e bens"}`, `${info.varios}${onde}`),
+    descricao: `${resumo} ${congresso ? "Veja como votam, o que propõem e quanto gastam." : "Veja quem venceu, com quantos votos e os bens que declarou."}`,
+    h1: `${info.varios}${onde}`,
+    migalhas: onde ? [inicio, politicos, listaDe(cargo), [NOME_UF[uf]]] : [inicio, politicos, [info.varios]],
+    corpo: p(resumo) + ul(itensDe(lista)) + (cargo === "presidente" ? "" : h2("Por estado") + linksDeEstado(cargo)) + h2("Outros cargos") + linksDeCargo(),
+  };
+}
+
+async function deEstado(d, uf) {
+  if (!Object.hasOwn(NOME_UF, uf)) naoExiste();
+  const cargos = ["governador", "senador", "deputado"];
+  const listas = await Promise.all(cargos.map(async (c) => noCargo((await d.lista(c)).filter((x) => x.uf === uf))));
+  const artigo = { do: "o ", da: "a ", de: "" }[DE_UF[uf]];
+  const resumo = `Governador, senadores, deputados, prefeitos e vereadores ${doEstado(uf)}, com dados oficiais, em linguagem simples e sem opinião.`;
+  return {
+    titulo: caber(`Políticos ${doEstado(uf)}: governador, senadores e deputados`, `Políticos ${doEstado(uf)}`),
+    descricao: resumo,
+    h1: `Quem ${(await mandatoEmTela(d)).encerrado ? "representou" : "representa"} ${artigo}${NOME_UF[uf]}`,
+    migalhas: [inicio, politicos, [NOME_UF[uf]]],
+    corpo: p(resumo) + cargos.map((c, i) => h2(CARGOS[c].varios) + ul(itensDe(listas[i]))).join("") +
+      h2("Mais cargos") + ul(CARGOS_DE_LISTA.filter((c) => c !== "presidente" && !(uf === "DF" && (c === "prefeito" || c === "vereador")))
+        .map((c) => a(`/politicos?cargo=${c}&uf=${uf}`, `${CARGOS[c].varios} ${doEstado(uf)}`))),
+  };
+}
+
+// ---------- Propostas ----------
+/** As votações que decidiram o texto de alguma proposta, no mandato `n` (vazio: o atual). */
+export async function decisivas(d, n) {
+  const pasta = n ? `${n}/` : "";
+  const [todas, materias] = await Promise.all([d.json(`${pasta}votacoes.json`), opcional(d.json(`${pasta}materias.json`)).then((m) => m || {})]);
+  return todas.map((v) => ({ ...v, proposta: propostaDe(materias, v), materia: materias[v.id.split("-")[0]], info: classificar(v.descricao, v.aprovacao) }))
+    .filter((v) => v.info.peso >= 8 && /^\d+$/.test(v.proposta));
+}
+
+async function deProposta(d, pedido) {
+  const atuais = await decisivas(d);
+  const doParecer = (await d.json("votacoes.json")).find((v) => String(v.idProp) === pedido);
+  const id = doParecer ? propostaDe(await d.json("materias.json"), doParecer) : pedido;
+  const x = await carregarProposta(id);
+  if (x.naoExiste) naoExiste();
+  if (!x.codigo) throw new Error(`Câmara sem resposta para a proposta ${id}`);
+  let votos = atuais.filter((v) => v.proposta === id);
+  if (!votos.length) {
+    const { anteriores } = await d.json("meta.json");
+    votos = (await Promise.all(anteriores.map((n) => decisivas(d, n)))).flat().filter((v) => v.proposta === id);
+  }
+  const linhas = votos.sort((v, w) => w.data.localeCompare(v.data)).map((v) => {
+    const [, sim, nao] = /Sim:\s*(\d+)[;,.]?\s*N[ãa]o:\s*(\d+)/i.exec(v.descricao) || [];
+    return `${v.info.frase}, em ${data(v.data)}${nao ? `: ${sim} Sim e ${nao} Não` : ""}.`;
+  });
+  return {
+    titulo: caber(`${x.codigo}: ${x.titulo}`, `${x.codigo}: como os deputados votaram`),
+    descricao: `${x.codigo}. ${x.situacao ? `Situação: ${x.situacao}. ` : ""}Veja em que pé está e como os deputados votaram.`,
+    h1: `${x.codigo}: ${x.titulo}`,
+    migalhas: [inicio, ["Pautas", "/pautas"], [x.codigo]],
+    corpo: (x.situacao ? p(`Situação: ${x.situacao}.`) : "") + (x.ementa ? h2("O texto oficial resume assim") + p(x.ementa) : "") +
+      (linhas.length ? h2("Como os deputados votaram") + ul(linhas.map(esc)) : "") +
+      `<p>Fonte oficial: ${a(`https://www.camara.leg.br/proposicoesWeb/fichadetramitacao?idProposicao=${id}`, `${x.codigo} na Câmara dos Deputados`)}. Dados de ${data(await atualizadoEm(d))}.</p>`,
+  };
+}
+
+// ---------- Já votadas ----------
+/** A tela "Já votadas" (acervo.js): o mandato `n` (vazio: o atual, `leg`), das duas Casas, da mais nova para a mais antiga. */
+async function deAcervo(d, n, leg) {
+  const pasta = n ? `${n}/` : "";
+  const [camara, materias, senado, totais] = await Promise.all([
+    d.json(`${pasta}votacoes.json`), d.json(`${pasta}materias.json`).catch(() => ({})), d.json(`${pasta}senado/votacoes.json`),
+    d.json("totais.json").catch(() => null),
+  ]);
+  const propostas = [...acervoDaCamara(camara, materias, (id) => `/proposta/${id}`), ...acervoDoSenado(senado)].sort((x, y) => y.data.localeCompare(x.data));
+  const resumo = resumoDoAcervo(totais);
+  return {
+    titulo: caber(`${TITULO_DO_ACERVO} | ${SITE}`, TITULO_DO_ACERVO),
+    descricao: resumo,
+    h1: TITULO_DO_ACERVO,
+    corpo: p(resumo) + p(contagemDoAcervo(propostas.length, `de ${periodoDe(leg)}`)) +
+      ul(propostas.slice(0, 30).map((x) => `${x.href ? a(x.href, x.titulo) : esc(x.titulo)} ${esc(`(${x.casa}, ${dataCurta(x.data)}). ${detalheDoAcervo(x)}`)}`)),
+  };
+}
+
+// ---------- Telas fixas ----------
+/** Fontes citadas nos dados estruturados da metodologia. */
+const FONTES = [
+  "https://dadosabertos.camara.leg.br/",
+  "https://www12.senado.leg.br/dados-abertos",
+  "https://portaldatransparencia.gov.br/",
+  "https://siconfi.tesouro.gov.br/",
+  "https://datasus.saude.gov.br/informacoes-de-saude-tabnet/",
+  "https://www.gov.br/inep/pt-br/areas-de-atuacao/pesquisas-estatisticas-e-indicadores/ideb",
+  "https://sidra.ibge.gov.br/",
+  "https://terrabrasilis.dpi.inpe.br/",
+  "http://www.ipeadata.gov.br/",
+  "https://dadosabertos.almg.gov.br/",
+  "https://www.saopaulo.sp.leg.br/",
+  "https://dadosabertos.tse.jus.br/",
+  "https://commons.wikimedia.org/",
+];
+const FIXAS = {
+  pautas: ["O que a Câmara está decidindo", "Acompanhe as votações recentes e a próxima pauta, explicadas em linguagem simples.", "Pautas"],
+  afinidade: ["Quem vota mais parecido com você?", "Responda como votaria em propostas reais e veja os deputados que votam mais parecido.", "Teste de afinidade"],
+  rankings: ["O que os números mostram", "De presidente a vereador: quem está nas pontas de cada lista, cada cargo comparado só com ele mesmo.", "Rankings"],
+  jogos: ["Aprenda política jogando", "Cinco jogos com dados oficiais, de presidente a vereador.", "Jogos"],
+  comparar: ["Compare dois políticos", "Escolha duas pessoas do mesmo cargo e veja votos, projetos, gastos e bens lado a lado.", "Comparar"],
+  metodologia: ["De onde vêm os números", "As fontes oficiais, como cada conta é feita e o que ainda falta.", "Metodologia"],
+};
+/** O mesmo `h` das telas, em texto, para o que é montado por módulo comum. */
+const h = (tag, { class: classe } = {}, ...filhos) => ({
+  html: `<${tag}${classe ? ` class="${classe}"` : ""}>${filhos.flat(Infinity).filter((f) => f != null && f !== false).map((f) => f.html ?? esc(f)).join("")}</${tag}>`,
+});
+
+async function deMetodologia(d) {
+  const { guardada } = await mandatoEmTela(d);
+  const pasta = guardada ? `${guardada}/` : "";
+  const ler = (arquivo) => d.json(`${pasta}${arquivo}`);
+  const [meta, medianas, afinidade, custo, presenca, relatorias, senado, base] = await Promise.all([
+    ler("meta.json"), ler("medianas.json"), opcional(ler("afinidade.json")), opcional(ler("custo.json")), opcional(ler("presenca.json")),
+    opcional(ler("relatorias.json")), opcional(ler("senado/meta.json")), opcional(d.json("totais.json")),
+  ]);
+  if (!afinidade && !guardada) throw new Error("sem afinidade.json");
+  const partes = textoDaMetodologia(h, { atual: !guardada, meta, medianas, afinidade: afinidade || { pautas: [] }, custo, presenca, relatorias, senado, base });
+  return partes.flat(Infinity).filter(Boolean).map((x) => x.html).join("");
+}
+
+// ---------- Agora na Câmara ----------
+/** A tela padrão de /pautas: o que vai ser votado, o que acabou de ser decidido e as comissões. */
+async function agoraNaCamara() {
+  const get = (caminho) => ler(caminho).then((r) => r.dados);
+  const [{ dados: agenda, quando }, votacoes] = await Promise.all([
+    ler(`/eventos?dataInicio=${diaIso()}&dataFim=${diaIso(14)}&itens=100&ordem=ASC&ordenarPor=dataHoraInicio`),
+    get("/votacoes?itens=100&ordem=DESC&ordenarPor=dataHoraRegistro"),
+  ]);
+  const eventos = semAoVivoVelho(agenda, quando).filter((e) => isDeliberativo(e) && !terminou(e)).sort((x, y) => x.dataHoraInicio.localeCompare(y.dataHoraInicio));
+  const plenario = eventos.filter(isPlenario);
+  const vivo = plenario.find(aoVivo);
+  const primeira = vivo || plenario[0];
+  const titulo = (id, texto) => (id ? a(`/proposta/${id}`, texto) : esc(texto));
+
+  let proximas = "";
+  if (primeira) {
+    const assuntos = assuntosDaPauta((await get(`/eventos/${primeira.id}/pauta`)) || []);
+    const quem = (primeira.orgaos || []).some((o) => o.sigla === "CN") ? "Congresso (deputados e senadores)" : "Plenário (todos os deputados)";
+    proximas = h2("Vai ser votado") + p(`${diaHora(primeira.dataHoraInicio)}: ${quem}`) +
+      (assuntos.length ? ul(assuntos.slice(0, 6).map(({ prop, status }) => {
+        const { titulo: nome, altera } = tituloSimples(prop.ementa);
+        const codigo = `${prop.siglaTipo} ${prop.numero}/${prop.ano}`;
+        return `${esc(status.rotulo)}: ${titulo(prop.id, nome || codigo)}${esc(` (${codigo})${altera ? `. Altera: ${altera}` : ""}`)}`;
+      })) : p("A Câmara ainda não publicou os assuntos desta reunião.")) +
+      plenario.filter((e) => e !== primeira).map((e) => p(`Depois: ${diaHora(e.dataHoraInicio)}`)).join("");
+  }
+
+  const grupos = agrupar(votacoes || []).slice(0, 8);
+  const assuntos = new Map();
+  let semAssunto = 0;
+  let falhas = 0;
+  const resolvidos = await Promise.all(grupos.map((g) => resolverAssunto(get, g).catch(() => { falhas++; return undefined; })));
+  resolvidos.forEach((r, i) => {
+    if (r === null) semAssunto += grupos[i].votos.length;
+    if (!r) return;
+    const chave = chaveMateria(r.ref);
+    const assunto = assuntos.get(chave) || { ...r, votos: [] };
+    assunto.prop ||= r.prop;
+    assunto.votos.push(...grupos[i].votos);
+    assuntos.set(chave, assunto);
+  });
+  if (falhas && !assuntos.size) throw new Error("Câmara sem resposta para as últimas votações");
+  await Promise.all([...assuntos.values()].map(async (x) => {
+    x.principal = principalDe(x.votos);
+    x.data = x.votos.map((v) => v.dataHoraRegistro).sort().at(-1);
+    x.lista = await get(`/votacoes/${encodeURIComponent(x.principal.id)}/votos`).catch(() => null);
+  }));
+  const decididos = [...assuntos.values()].sort(maisRecente).map((x) => {
+    const { info } = x.principal;
+    const { titulo: nome, altera } = tituloSimples(x.prop?.ementa);
+    const codigo = chaveMateria(x.ref);
+    const depois = proximoPasso(x.ref.sigla, info.tipo, x.prop?.statusProposicao?.descricaoSituacao);
+    const n = x.lista?.length > 0 && contagemDeVotos(x.lista);
+    return `<h3>${titulo(x.prop?.id, nome || codigo)}</h3>` + p(info.rotulo || "Em discussão") +
+      (altera ? p(`Altera: ${altera}`) : "") +
+      (n ? p(`${n.sim} a favor${n.outros ? ", " : " e "}${n.nao} contra${n.outros ? ` e ${n.outros} ${n.outros > 1 ? "outros" : "outro"}` : ""}`) : "") +
+      (x.lista && !n ? p("Votação sem registro individual: não dá para saber como cada deputado votou.") : "") +
+      (depois ? p(`E agora? ${depois}`) : "") +
+      p(`${codigo}, ${diaLegivel(x.data)}`);
+  }).join("") + (semAssunto ? p(foraDaLista(semAssunto)) : "");
+
+  const comissoes = eventos.filter((e) => !isPlenario(e)).slice(0, 5)
+    .map((e) => esc(`${(e.orgaos || []).map((o) => o.nome || o.apelido || o.sigla).join(", ")}: ${diaHora(e.dataHoraInicio)}`));
+
+  return p(resumoDaAgenda(vivo, primeira)) + ul([a("/pautas?ver=historico", "Já votadas")]) + proximas +
+    (decididos ? h2("Acabou de ser decidido") + decididos : "") +
+    (comissoes.length ? h2("Nas comissões") + p("Grupos menores de deputados que analisam os projetos antes do Plenário.") + ul(comissoes) : "");
+}
+
+async function deFixa(d, rota, q) {
+  const [h1, texto, nome] = FIXAS[rota];
+  const tela = { titulo: caber(`${h1} | ${SITE}`, h1), descricao: texto, h1, migalhas: [inicio, [nome]], corpo: p(texto) };
+  if (rota === "pautas") {
+    const { guardada, leg } = await mandatoEmTela(d);
+    if (!guardada && q.get("ver") !== "historico") tela.corpo = await agoraNaCamara();
+    else Object.assign(tela, await deAcervo(d, guardada, leg));
+  }
+  if (rota === "metodologia") {
+    const gerado = await atualizadoEm(d);
+    tela.corpo = await deMetodologia(d);
+    tela.dados = { "@type": "Dataset", name: h1, description: texto, dateModified: gerado, isBasedOn: FONTES };
+  }
+  if (rota === "rankings" || rota === "comparar" || rota === "jogos") tela.corpo += h2("Por cargo") + linksDeCargo();
+  tela.corpo += ul([a("/politicos", "Políticos"), a("/metodologia", "De onde vêm os números")].filter((l) => !l.includes(`href="/${rota}"`)));
+  return tela;
+}
+
+/** A tela do endereço; lança NaoExiste se não há, e qualquer outro erro é falha de leitura. */
+async function telaPagina(d, url) {
+  const [rota, ...resto] = url.pathname.split("/").filter(Boolean);
+  const q = url.searchParams;
+  const numero = /^\d{1,12}$/.test(resto[0] || "");
+  switch (rota) {
+    case "politicos": return dePoliticos(d, q);
+    case "deputados": return dePoliticos(d, q, "deputado");
+    case "senadores": return dePoliticos(d, q, "senador");
+    case "estado": return deEstado(d, (resto[0] || "").toUpperCase());
+    case "deputado":
+    case "senador": return numero ? deCongresso(d, rota, resto[0]) : naoExiste();
+    case "eleito": {
+      const [ano, cargo, uf, sq] = resto;
+      if (!/^\d{4}$/.test(ano) || !Object.hasOwn(CARGOS, cargo) || cargo === "deputado" || cargo === "senador" || !sq) naoExiste();
+      // Arquivo que não existe (ex.: prefeito do DF) é endereço errado, não falha.
+      return deEleito(d, ano, cargo, uf, sq).catch((e) => (e.message.startsWith("404 eleitos/2") || e.message.startsWith("404 eleitos/1") ? naoExiste() : Promise.reject(e)));
+    }
+    case "proposta": return numero ? deProposta(d, resto[0]) : naoExiste();
+    default: return Object.hasOwn(FIXAS, rota) ? deFixa(d, rota, q) : naoExiste();
+  }
+}
+
+// ---------- HTML ----------
+const cascas = new Map();
+/** O index.html do próprio site, guardado por um minuto. */
+async function casca(origem) {
+  const guardada = cascas.get(origem);
+  if (guardada && Date.now() - guardada.quando < 60_000) return guardada.html;
+  const r = await fetch(`${origem}/`, { signal: AbortSignal.timeout(6000) });
+  if (!r.ok) throw new Error(`${r.status} index.html`);
+  const html = await r.text();
+  if (!/<main id="app"[^>]*>/.test(html)) throw new Error("index.html sem #app");
+  cascas.set(origem, { html, quando: Date.now() });
+  return html;
+}
+
+const jsonLd = (x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, "\\u003c")}</script>`;
+
+function montar(html, tela, { url, endereco, origem, previa }) {
+  const meta = (nome, valor) => {
+    html = html.replace(new RegExp(`(<meta (?:name|property)="${nome}" content=")[^"]*(")`), (_, de, ate) => de + esc(valor) + ate);
+  };
+  const migalhas = tela.migalhas.map(([nome, href]) => (href ? a(href, nome) : `<span aria-current="page">${esc(nome)}</span>`)).join(" ");
+  const corpo = `<div class="container section-pad prose"><nav aria-label="Você está em">${migalhas}</nav><h1 class="titulo-lg">${esc(tela.h1)}</h1>${tela.corpo}</div>`;
+  const extras = [];
+  if (url) {
+    html = html.replace(/<title>[\s\S]*?<\/title>/, () => `<title>${esc(tela.titulo)}</title>`);
+    meta("description", tela.descricao);
+    meta("og:title", previa.titulo);
+    meta("og:description", previa.texto);
+    meta("og:image", `${origem}/api/og?v=6&l=${encodeURIComponent(endereco)}`);
+    extras.push(`<meta property="og:url" content="${esc(url)}">`, `<link rel="canonical" href="${esc(url)}">`,
+      jsonLd({ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: tela.migalhas.map(([name, href], i) => ({ "@type": "ListItem", position: i + 1, name, item: href ? `${DOMINIO}${href}` : url })) }));
+    if (tela.pessoa) {
+      const { cargo, partido, foto } = tela.pessoa;
+      extras.push(jsonLd({ "@context": "https://schema.org", "@type": "Person", name: tela.h1, ...(cargo && { jobTitle: maiuscula(cargo) }), url,
+        ...(partido && { memberOf: { "@type": "Organization", name: partido } }), ...(foto && { image: new URL(foto, `${DOMINIO}/`).href }) }));
+    }
+    if (tela.dados) extras.push(jsonLd({ "@context": "https://schema.org", ...tela.dados, url }));
+  } else {
+    html = html.replace(/<title>[\s\S]*?<\/title>/, () => `<title>${esc(tela.titulo)}</title>`);
+    meta("description", tela.descricao);
+    extras.push('<meta name="robots" content="noindex">');
+  }
+  return html.replace("</head>", () => `${extras.join("\n")}\n</head>`)
+    .replace(/(<main id="app"[^>]*?)>[\s\S]*?<\/main>/, (_, abre) => `${abre} data-pronta>${corpo}</main>`);
+}
+
+const resposta = (status, html, controle, extras) => new Response(html, { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": controle, ...extras } });
+const falhou = () => resposta(503, `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Tente de novo em instantes</title></head><body><h1>Tente de novo em instantes</h1><p>Não foi possível ler os dados agora.</p></body></html>`, "no-store", { "Retry-After": "120" });
+
+export async function GET(request) {
+  const { origin } = new URL(request.url);
+  const endereco = enderecoDe(request);
+  const url = new URL(endereco, origin);
+  try {
+    const d = leitor(origin, url.searchParams.get("leg"));
+    const [html, tela] = await Promise.all([casca(origin), telaPagina(d, url)]);
+    const [previa, { anteriores }] = await Promise.all([telaDe(endereco, origin), d.json("meta.json")]);
+    return resposta(200, montar(html, tela, { url: canonico(endereco, { leg: url.searchParams.get("leg"), anteriores }), endereco, origem: origin, previa }), controleDe(endereco));
+  } catch (e) {
+    if (!(e instanceof NaoExiste)) {
+      console.error("página", endereco, e.message);
+      return falhou();
+    }
+    const tela = { titulo: `Página não encontrada | ${SITE}`, descricao: "Não encontramos esta página.", h1: "Página não encontrada",
+      migalhas: [inicio, ["Página não encontrada"]], corpo: ul([a("/", "Início"), a("/politicos", "Políticos")]) };
+    return casca(origin).then((html) => resposta(404, montar(html, tela, {}), "public, max-age=0, s-maxage=60"), falhou);
+  }
+}

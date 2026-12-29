@@ -3,11 +3,25 @@
 import { SITE, telaDe } from "./_telas.mjs";
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-// Com dados, a CDN guarda por 1 h; sem dados, tenta de novo logo.
-export const cache = (ok) => `public, max-age=0, s-maxage=${ok ? 3600 : 60}, stale-while-revalidate=86400`;
+// A CDN se renova a cada publicação, então o que sai só dos nossos arquivos pode ficar 7 dias. Mas nunca além
+// de 1º de janeiro ou de fevereiro (posses): telas mudam de texto nesses dias sem publicação. Sem dados, 60 s.
+function ateAPosse(agora = Date.now()) {
+  const ano = new Date(agora).getUTCFullYear();
+  const virada = [[ano, 0], [ano, 1], [ano + 1, 0]].map(([a, m]) => Date.UTC(a, m, 1, 3)).find((t) => t > agora); // 0h em Brasília
+  return Math.max(60, Math.min(7 * 86_400, Math.floor((virada - agora) / 1000)));
+}
+export const cache = (ok) => `public, max-age=0, s-maxage=${ok ? ateAPosse() : 60}, stale-while-revalidate=${ok ? 86400 : 60}`;
+
+/** Como `cache`, mas telas com dado da Câmara seguem o frescor de _camara.mjs. */
+export function controleDe(endereco, ok = true) {
+  const [, rota] = new URL(endereco, "http://x").pathname.split("/");
+  const fresca = rota === "pautas" ? 60 : rota === "proposta" ? 600 : 0;
+  if (!ok || !fresca) return cache(ok);
+  return `public, max-age=0, s-maxage=${fresca}, stale-while-revalidate=${fresca}, stale-if-error=86400`;
+}
 
 /** O endereço pedido, venha ele no caminho original ou nos parâmetros do rewrite. */
-function enderecoDe(request) {
+export function enderecoDe(request) {
   const url = new URL(request.url);
   const q = url.searchParams;
   const caminho = url.pathname.startsWith("/api/") ? `/${[q.get("rota"), q.get("resto")].filter(Boolean).join("/")}` : url.pathname;
@@ -22,7 +36,7 @@ export async function GET(request) {
   const { titulo, texto, ok } = await telaDe(endereco, origin);
   const metas = [
     ["og:type", "website"], ["og:site_name", SITE], ["og:locale", "pt_BR"], ["og:title", titulo], ["og:description", texto],
-    ["og:url", `${origin}${endereco}`], ["og:image", `${origin}/api/og?v=5&l=${encodeURIComponent(endereco)}`],
+    ["og:url", `${origin}${endereco}`], ["og:image", `${origin}/api/og?v=6&l=${encodeURIComponent(endereco)}`],
     ["og:image:type", "image/jpeg"], ["og:image:width", "1200"], ["og:image:height", "630"], ["og:image:alt", titulo],
   ].map(([p, c]) => `<meta property="${p}" content="${esc(c)}">`).join("\n");
   const html = `<!doctype html>
@@ -36,5 +50,5 @@ ${metas}
 </head>
 <body><h1>${esc(titulo)}</h1><p>${esc(texto)}</p></body>
 </html>`;
-  return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": cache(ok) } });
+  return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": controleDe(endereco, ok) } });
 }

@@ -1,7 +1,10 @@
+import { buscarDado } from "./dados.js";
 import {
-  TIPOS_MATERIA, chaveMateria, citacao, classificar, isDeliberativo, isPlenario,
-  norm, proximoPasso, statusPauta, tituloSimples,
+  agrupar, aoVivo, chaveMateria, classificar, contagemDeVotos, diaHora, diaIso, diaLegivel, foraDaLista, horaDe, isDeliberativo, isPlenario,
+  assuntosDaPauta, maisRecente, norm, principalDe, proximoPasso, resolverAssunto, resumoDaAgenda, terminou, tituloSimples,
+  TIPOS_MATERIA, citacao,
 } from "./pautas-regras.js";
+export { diaLegivel };
 import { caminho, enderecoDe, legislaturas } from "./legislatura.js";
 import { noEndereco, real } from "./rotas.js";
 import { icone } from "./icones.js";
@@ -45,6 +48,7 @@ export function botaoEnviar(tela, titulo, texto = "Compartilhar") {
 
 // ---------------------------------------------------------------------------
 // Cliente resiliente da API da Câmara
+// - Nossa API (/api/camara) primeiro, que tem cache e cópia para quando a Câmara cai; se falhar, direto nela.
 // - Requisições "simples" (sem headers customizados / sem cache:"no-store"):
 //   a Câmara responde 403 ao preflight CORS de qualquer header fora da lista
 //   segura, o que aparece no navegador como "Failed to fetch".
@@ -55,7 +59,7 @@ export function botaoEnviar(tela, titulo, texto = "Compartilhar") {
 const MAX_CONCURRENT = 2;
 let inFlight = 0;
 const waitQueue = [];
-const memCache = new Map(); // path -> { ts, data }
+const memCache = new Map(); // path -> { ts, data, quando, velha }: ts é daqui; quando, a hora dos dados
 const pending = new Map(); // path -> Promise
 
 function acquireSlot() {
@@ -74,18 +78,68 @@ function releaseSlot() {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function fetchCamara(path, { retries = 3, ttl = 20_000 } = {}) {
+// /api/camara, ou null. Sem a API (servidor simples, 404 em HTML), não pergunta de novo na visita.
+let semApi = false;
+let semApiAte = 0; // falhou ou demorou: por 30 s vai direto na Câmara
+async function nossaApi(consulta) {
+  if (semApi || Date.now() < semApiAte) return null;
+  try {
+    const res = await fetch(`api/camara?${consulta}`, { signal: AbortSignal.timeout(14_000) });
+    const json = res.headers.get("content-type")?.includes("json");
+    if (res.status === 404 && !json) semApi = true;
+    if (res.status >= 500 && consulta.startsWith("tela=")) semApiAte = Date.now() + 30_000;
+    return res.ok && json ? await res.json() : null;
+  } catch {
+    semApiAte = Date.now() + 30_000;
+    return null;
+  }
+}
+
+const guardar = (path, dados, quando, velha) => memCache.set(path, { ts: Date.now(), data: { dados }, quando, velha });
+
+/** Pede de uma vez o que a tela vai ler; o que não vier segue o caminho normal. */
+let semeando = null;
+export function semear(consulta) {
+  const pedido = nossaApi(consulta).then((t) => {
+    for (const [path, dados] of Object.entries(t?.mapa || {})) guardar(path, dados, t.quando[path], t.velhas.includes(path));
+  });
+  semeando = pedido.catch(() => {});
+}
+
+const horaDosDados = (path) => memCache.get(path)?.quando ?? Date.now();
+
+/** "às 12:17", com o dia quando não é hoje. */
+function horaLegivel(quando) {
+  const dia = (t) => new Date(t).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+  const hora = new Date(quando).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  return `às ${hora}${dia(quando) === dia(Date.now()) ? "" : ` de ${dia(quando)}`}`;
+}
+
+/** Frase com a hora dos dados se `inicio`, ou algo abaixo dele, veio de cópia porque a Câmara falhou; senão, null. */
+export function avisoDeCopia(inicio) {
+  const velhas = [...memCache].filter(([path, x]) => x.velha && (path === inicio || path.startsWith(`${inicio}/`) || path.startsWith(`${inicio}?`))).map(([, x]) => x.quando);
+  return velhas.length ? h("p", { class: "pt-nota" }, `A Câmara não respondeu agora. Estes dados foram consultados ${horaLegivel(Math.min(...velhas))}.`) : null;
+}
+
+async function fetchCamara(path, { retries = 3, ttl = 20_000, direto = false } = {}) {
+  await semeando;
   const cached = memCache.get(path);
   if (cached && Date.now() - cached.ts < ttl) return cached.data;
   if (pending.has(path)) return pending.get(path);
 
   const task = (async () => {
+    // /deputados fica fora da nossa API.
+    const nossa = !direto && !path.startsWith("/deputados") && (await nossaApi(`c=${encodeURIComponent(path)}`));
+    if (nossa) {
+      guardar(path, nossa.dados, nossa.quando, nossa.velha);
+      return { dados: nossa.dados };
+    }
     let lastErr;
     for (let attempt = 0; attempt <= retries; attempt++) {
       let waitMs = 600 * (attempt + 1);
       await acquireSlot();
       try {
-        const res = await fetch(`${CAMARA_API}${path}`);
+        const res = await fetch(`${CAMARA_API}${path}`, { signal: AbortSignal.timeout(10_000) });
         if (res.status === 429 || res.status === 503) {
           const ra = Number(res.headers.get("retry-after"));
           waitMs = (Number.isFinite(ra) && ra > 0 ? Math.min(ra, 10) : 1.5 * (attempt + 1)) * 1000;
@@ -93,10 +147,11 @@ async function fetchCamara(path, { retries = 3, ttl = 20_000 } = {}) {
         }
         if (!res.ok) throw new Error(`Câmara API HTTP ${res.status}`);
         const data = await res.json();
-        memCache.set(path, { ts: Date.now(), data });
+        memCache.set(path, { ts: Date.now(), data, quando: Date.now() });
         return data;
       } catch (err) {
         lastErr = err;
+        if (err.name === "TimeoutError") attempt = retries; // já esperou demais
       } finally {
         releaseSlot();
       }
@@ -116,31 +171,14 @@ async function fetchCamara(path, { retries = 3, ttl = 20_000 } = {}) {
 }
 
 export const get = (path, ttl = 600_000) => fetchCamara(path, { ttl }).then((r) => r.dados);
+// No perfil, o complemento das votações ao vivo são muitos pedidos: vai direto na Câmara para não gastar o plano.
+const direto = (path, ttl = 600_000) => fetchCamara(path, { ttl, direto: true }).then((r) => r.dados);
 
-// A data "de hoje" é a de Brasília, não a UTC.
-const diaIso = (offset = 0) =>
-  new Date(Date.now() + offset * 86_400_000).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
 
-export function diaLegivel(iso) {
-  const dia = iso.slice(0, 10);
-  const data = new Date(`${dia}T12:00:00`);
-  const semana = data.toLocaleDateString("pt-BR", { weekday: "long" }).replace("-feira", "");
-  const curta = `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
-  if (dia === diaIso()) return `hoje, ${curta}`;
-  if (dia === diaIso(1)) return `amanhã, ${curta}`;
-  return `${semana}, ${curta}`;
-}
-
-const horaDe = (iso) => (iso && iso.length > 11 ? iso.slice(11, 16).replace(":", "h") : "");
-
-const diaHora = (iso) => [diaLegivel(iso), horaDe(iso)].filter(Boolean).join(", às ");
 
 /** Lista de acontecimentos com a data em coluna própria. */
 export const linhaPasso = (quando, texto, title) => h("li", { title }, h("strong", null, quando), h("span", null, texto));
 
-const situacaoEvento = (ev) => norm(ev.situacao);
-const aoVivo = (ev) => situacaoEvento(ev).includes("andamento");
-const terminou = (ev) => /encerrad|cancelad/.test(situacaoEvento(ev));
 
 /** Link para fora do site, sempre com o mesmo ícone e em outra aba. */
 export const linkFora = (href, texto) =>
@@ -169,7 +207,7 @@ export const lerDep = () => {
 };
 
 let listaDeputados;
-export const carregarDeputados = () => (listaDeputados ||= caminho("data/deputados.json").then((u) => fetch(u)).then((r) => r.json()));
+export const carregarDeputados = () => (listaDeputados ||= caminho("data/deputados.json").then((u) => buscarDado(u)).then((r) => r.json()));
 
 export function seletorDeputado(aoMudar) {
   const caixa = h("div", { class: "pt-meudep" });
@@ -228,19 +266,6 @@ export function seletorDeputado(aoMudar) {
 }
 
 // ---------- O que vai ser votado ----------
-function assuntosDaPauta(itens) {
-  const porId = new Map();
-  for (const item of itens) {
-    const rel = item.proposicaoRelacionada_;
-    const prop = rel?.ementa ? rel : item.proposicao_;
-    if (!prop?.id) continue;
-    const status = statusPauta(item.topico);
-    const atual = porId.get(prop.id);
-    if (!atual || status.ordem < atual.status.ordem) porId.set(prop.id, { prop, status });
-  }
-  return [...porId.values()].sort((a, b) => a.status.ordem - b.status.ordem);
-}
-
 function cartaoPauta({ prop, status }) {
   const { titulo, altera } = tituloSimples(prop.ementa);
   const codigo = `${prop.siglaTipo} ${prop.numero}/${prop.ano}`;
@@ -328,57 +353,8 @@ function reuniaoComissao(ev) {
 }
 
 // ---------- O que acabou de ser decidido ----------
-async function buscarMateria(ref, afetadas) {
-  // Antes de 2019, o projeto de decreto legislativo tinha a sigla PDC.
-  const siglas = ref.sigla === "PDL" ? ["PDL", "PDC"] : [ref.sigla];
-  const igual = (p) => siglas.includes(p.siglaTipo) && Number(p.numero) === ref.numero && Number(p.ano) === ref.ano;
-  let achada = (afetadas || []).find(igual);
-  for (const sigla of siglas) {
-    if (achada) break;
-    achada = (await get(`/proposicoes?siglaTipo=${sigla}&numero=${ref.numero}&ano=${ref.ano}`))?.[0];
-  }
-  return achada ? get(`/proposicoes/${achada.id}`) : null;
-}
-
-/**
- * Descobre de qual projeto trata um grupo de votações.
- * O número citado no texto da votação manda: o vínculo `proposicoesAfetadas`
- * da API às vezes aponta para outra proposta.
- */
-async function resolverAssunto(grupo) {
-  const citada = grupo.votos.map((v) => citacao(v.descricao)).find(Boolean);
-  const alvo = [...grupo.votos].sort((a, b) => b.info.peso - a.info.peso)[0];
-  const det = await get(`/votacoes/${encodeURIComponent(alvo.id)}`);
-
-  let ref = citada;
-  if (!ref) {
-    const base = await get(`/proposicoes/${grupo.idBase}`).catch(() => null);
-    if (base && TIPOS_MATERIA.includes(base.siglaTipo)) {
-      return { ref: { sigla: base.siglaTipo, numero: base.numero, ano: base.ano }, prop: base };
-    }
-    ref = citacao(base?.ementa);
-  }
-  if (!ref) return null;
-  return { ref, prop: await buscarMateria(ref, det?.proposicoesAfetadas) };
-}
-
-function agrupar(votacoes) {
-  const grupos = new Map();
-  for (const v of votacoes) {
-    if (v.siglaOrgao !== "PLEN") continue;
-    const idBase = String(v.id).split("-")[0];
-    if (!grupos.has(idBase)) grupos.set(idBase, { idBase, votos: [] });
-    grupos.get(idBase).votos.push({ ...v, info: classificar(v.descricao, v.aprovacao) });
-  }
-  return [...grupos.values()];
-}
-
 export function placar(votos) {
-  const n = { sim: 0, nao: 0, outros: 0 };
-  for (const v of votos) {
-    const t = norm(v.tipoVoto);
-    n[t === "sim" ? "sim" : t === "nao" ? "nao" : "outros"]++;
-  }
+  const n = contagemDeVotos(votos);
   const total = n.sim + n.nao + n.outros;
   return h(
     "div",
@@ -519,13 +495,13 @@ async function gruposDoDeputado(dep, meusVotos, votacoes) {
   if (!arquivada) try {
     const conhecidas = new Set(votacoes.map((v) => v.id));
     const corte = votacoes.reduce((m, v) => (v.data > m ? v.data : m), "");
-    const recentes = ((await get("/votacoes?itens=100&ordem=DESC&ordenarPor=dataHoraRegistro", 60_000)) || []).filter(
+    const recentes = ((await direto("/votacoes?itens=100&ordem=DESC&ordenarPor=dataHoraRegistro", 60_000)) || []).filter(
       // Só as que trazem placar no texto: votação simbólica não tem voto individual.
       (v) => v.siglaOrgao === "PLEN" && !conhecidas.has(v.id) && v.dataHoraRegistro.slice(0, 10) >= corte && /Sim:\s*\d/i.test(v.descricao || "")
     );
     await Promise.all(
       recentes.map(async (v) => {
-        const lista = await get(`/votacoes/${encodeURIComponent(v.id)}/votos`).catch(() => {
+        const lista = await direto(`/votacoes/${encodeURIComponent(v.id)}/votos`).catch(() => {
           semAoVivo = true;
           return null;
         });
@@ -587,7 +563,7 @@ function daColeta(g, m) {
 }
 
 /** Ementas salvas pela coleta; sem o arquivo, tudo vem da API. */
-export const lerMaterias = () => caminho("data/materias.json").then((u) => fetch(u)).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+export const lerMaterias = () => caminho("data/materias.json").then((u) => buscarDado(u)).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
 
 /** Texto em que a busca procura: título simples, ementa, número e termos de indexação da Câmara. */
 function textoBusca(g, materias) {
@@ -721,15 +697,13 @@ export function secaoDecididos() {
   let semAssunto = 0;
 
   function desenhar() {
-    const ordenados = [...assuntos.values()].sort(
-      (a, b) => b.data.slice(0, 10).localeCompare(a.data.slice(0, 10)) || b.principal.info.peso - a.principal.info.peso
-    );
+    const ordenados = [...assuntos.values()].sort(maisRecente);
+    const copia = avisoDeCopia("/votacoes");
     lista.replaceChildren(
+      ...(copia ? [copia] : []),
       ...ordenados.map(cartaoDecisao),
       ...(semAssunto
-        ? [h("p", { class: "pt-nota" }, semAssunto > 1
-              ? `Fora da lista: ${semAssunto} votações internas ou sem projeto identificado.`
-              : "Fora da lista: 1 votação interna ou sem projeto identificado.")]
+        ? [h("p", { class: "pt-nota" }, foraDaLista(semAssunto))]
         : [])
     );
   }
@@ -740,7 +714,7 @@ export function secaoDecididos() {
     await Promise.all(
       lote.map(async (grupo) => {
         try {
-          const r = await resolverAssunto(grupo);
+          const r = await resolverAssunto(get, grupo);
           if (!r) {
             semAssunto += grupo.votos.length;
             return;
@@ -758,9 +732,7 @@ export function secaoDecididos() {
 
     await Promise.all(
       [...assuntos.values()].map(async (a) => {
-        const principal = [...a.votos].sort(
-          (x, y) => y.info.peso - x.info.peso || y.dataHoraRegistro.localeCompare(x.dataHoraRegistro)
-        )[0];
+        const principal = principalDe(a.votos);
         if (principal.id === a.principal?.id && a.lista) return;
         a.principal = principal;
         a.data = a.votos.map((v) => v.dataHoraRegistro).sort().at(-1);
@@ -811,16 +783,21 @@ export async function paginaPautas() {
   const blocoProximas = h("div", null, h("h2", null, "Vai ser votado"), proximas);
   const rodape = h("p", { class: "pt-nota" });
   let assinatura = "";
+  semear("tela=pautas");
 
   async function carregarAgenda() {
     try {
-      const eventos = (
-        await get(`/eventos?dataInicio=${diaIso()}&dataFim=${diaIso(14)}&itens=100&ordem=ASC&ordenarPor=dataHoraInicio`, 30_000)
-      )
+      const agendaDe = `/eventos?dataInicio=${diaIso()}&dataFim=${diaIso(14)}&itens=100&ordem=ASC&ordenarPor=dataHoraInicio`;
+      const agenda = await get(agendaDe, 30_000);
+      const quando = horaDosDados(agendaDe);
+      // Cópia antiga não sustenta "ao vivo": o evento volta a aparecer só como marcado.
+      const velho = Date.now() - quando > 600_000;
+      const eventos = agenda
+        .map((e) => (velho && aoVivo(e) ? { ...e, situacao: "" } : e))
         .filter((e) => isDeliberativo(e) && !terminou(e))
         .sort((a, b) => a.dataHoraInicio.localeCompare(b.dataHoraInicio));
 
-      rodape.textContent = `Dados oficiais da Câmara, consultados às ${new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}. Um assunto na pauta pode ser adiado.`;
+      rodape.textContent = `Dados oficiais da Câmara, consultados ${horaLegivel(quando)}. Um assunto na pauta pode ser adiado.`;
 
       const nova = JSON.stringify(eventos.map((e) => [e.id, e.situacao, e.dataHoraInicio]));
       if (nova === assinatura) return;
@@ -830,11 +807,7 @@ export async function paginaPautas() {
       const vivo = plenario.find(aoVivo);
       const primeira = vivo || plenario[0];
 
-      resumo.textContent = vivo
-        ? "Os deputados estão votando agora."
-        : primeira
-          ? `Próxima votação de todos os deputados: ${diaLegivel(primeira.dataHoraInicio)}, às ${horaDe(primeira.dataHoraInicio)}.`
-          : "Não há votação de todos os deputados marcada para os próximos 14 dias.";
+      resumo.textContent = resumoDaAgenda(vivo, primeira);
       // Sem nada marcado (recesso), a frase acima já diz tudo: os blocos vazios saem.
       blocoProximas.hidden = !primeira;
       blocoComissoes.hidden = !eventos.some((e) => !isPlenario(e));
@@ -876,10 +849,18 @@ export async function paginaPautas() {
   const decididos = secaoDecididos();
   carregarAgenda();
 
+  // Aba esquecida aberta não fica pedindo: para depois de 30 min sem ninguém mexer.
+  let mexeu = Date.now();
+  const sinais = ["pointerdown", "keydown", "scroll", "pointermove", "visibilitychange"];
+  const marcar = () => { mexeu = Date.now(); };
+  for (const sinal of sinais) document.addEventListener(sinal, marcar, { passive: true });
   const timer = window.setInterval(() => {
-    if (document.visibilityState === "visible") carregarAgenda();
+    if (document.visibilityState === "visible" && Date.now() - mexeu < 30 * 60_000) carregarAgenda();
   }, 60_000);
-  window.addEventListener("rota", () => window.clearInterval(timer), { once: true });
+  window.addEventListener("rota", () => {
+    window.clearInterval(timer);
+    for (const sinal of sinais) document.removeEventListener(sinal, marcar);
+  }, { once: true });
 
   return h(
     "section",

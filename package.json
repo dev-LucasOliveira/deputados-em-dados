@@ -3,7 +3,11 @@
   "type": "module",
   "dependencies": {
     "@fontsource/schibsted-grotesk": "^5.3.1",
+    "@vercel/functions": "4.0.8",
     "@vercel/og": "^1.4.0",
     "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
   }
 }

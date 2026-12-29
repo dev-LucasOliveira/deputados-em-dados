@@ -1,16 +1,12 @@
 // Peças visuais do início e do perfil: barra com o risco do comum, barra em partes, colunas de quantos
 // votam assim, folhas de projetos, meia-lua do plenário e lista de caminhos.
+import { reais } from "./formato.js";
 import { h } from "./pautas.js";
 import { icone } from "./icones.js";
 
+export { reais };
 const num = (n) => Math.round(n).toLocaleString("pt-BR");
 const lado = (v) => Math.max(0, Math.min(100, v)).toFixed(1);
-
-/** "R$ 214 mil", "R$ 3,2 milhões": o valor exato fica no detalhe. */
-export function reais(n) {
-  if (n >= 999500) return `R$ ${(n / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} ${n >= 2e6 ? "milhões" : "milhão"}`;
-  return n >= 1000 ? `R$ ${num(n / 1000)} mil` : `R$ ${num(n)}`;
-}
 
 /** Número grande com a unidade ao lado. */
 export const numeroGrande = (valor, unidade) => h("p", { class: "numero-grande" }, valor, unidade && h("small", null, ` ${unidade}`));

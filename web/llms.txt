@@ -1,0 +1,31 @@
+# República Transparente
+
+> O que os políticos brasileiros fazem no cargo, com dados oficiais, em linguagem simples e sem opinião. Os números são fatos com contexto, não notas.
+
+## Cobertura
+- Deputados federais e senadores acompanhados voto a voto desde 1991.
+- Quem venceu as eleições desde 1994, de presidente a vereador.
+
+## Fontes
+Câmara dos Deputados, Senado Federal, Portal da Transparência, Tesouro Nacional, Ministério da Saúde, Inep, IBGE, Inpe, Ministério do Trabalho (pelo Ipea), Assembleias Legislativas estaduais, Câmara Municipal de São Paulo, Tribunal Superior Eleitoral e Wikimedia Commons (parte das fotos). Detalhes em https://republicatransparente.com.br/metodologia
+
+## Limites
+- Só entram votações em que o voto de cada um fica registrado.
+- O TSE informa quem venceu a eleição, não quem assumiu ou continua no cargo.
+- Há lacunas em dados antigos; a metodologia diz o que falta.
+
+## Seções
+- [Políticos](https://republicatransparente.com.br/politicos)
+- [Pautas na Câmara](https://republicatransparente.com.br/pautas)
+- [Comparar](https://republicatransparente.com.br/comparar)
+- [Rankings](https://republicatransparente.com.br/rankings)
+- [Teste de afinidade](https://republicatransparente.com.br/afinidade)
+- [Jogos](https://republicatransparente.com.br/jogos)
+- [De onde vêm os números](https://republicatransparente.com.br/metodologia)
+
+## Endereços de perfil
+- https://republicatransparente.com.br/deputado/{id da Câmara}
+- https://republicatransparente.com.br/senador/{código do Senado}
+- https://republicatransparente.com.br/eleito/{ano}/{cargo}/{UF ou BR}/{número do candidato no TSE}
+- https://republicatransparente.com.br/estado/{UF}
+- https://republicatransparente.com.br/proposta/{id da Câmara}

@@ -1,5 +1,6 @@
 // Senado: leitura dos dados e perfil (#/senador/{id}); a lista fica em politicos.js. Dados de collector/senado.py.
 // app.js e este arquivo se importam: nada daqui pode usar app.js antes de uma página abrir.
+import { buscarDado } from "./dados.js";
 import { h } from "./pautas.js";
 import { CARGOS, MORADIA_SENADO } from "./cargos.js";
 import { compararMandatos, enderecoDe, legislaturas, mandatoAcabou, outrosMandatos, periodoDe } from "./legislatura.js";
@@ -214,13 +215,13 @@ const linhaDe = (url, ...filhos) => h(url ? "a" : "div", { class: "pt-linha", hr
 function linhaVoto({ v, voto }, simples = false) {
   const [sim, nao] = v.placar;
   const partes = [
-    v.id.replace(" ", "\u00a0"),
+    v.id?.replace(" ", "\u00a0"), // votações de 1991 a 1995 vêm sem número de proposta
     `${v.aprovada == null ? "Resultado" : v.aprovada ? "Aprovado" : "Rejeitado"}, ${sim}\u00a0a\u00a0${nao}`,
     v.gov && `Governo orientou ${VOTO[v.gov]}`,
   ].filter(Boolean);
   return linhaDe(v.url,
     h("span", { class: `pauta-voto-pill ${classeVoto(voto)}` }, VOTO[voto]),
-    h("span", { class: "pt-linha-titulo" }, tituloSimples(v.ementa, 160).titulo || v.id),
+    h("span", { class: "pt-linha-titulo" }, tituloSimples(v.ementa, 160).titulo || v.id || v.o_que),
     h("span", { class: "pt-linha-data" }, fmtData(v.data)),
     h("span", { class: "pt-linha-meta" }, simples ? `${v.aprovada == null ? "Sem resultado publicado" : v.aprovada ? "Passou" : "Não passou"}.` : `${partes.join(". ")}. O que foi votado: ${v.o_que.replace(/^Votação nominal (d[aeo]s? )?/i, "").replace(/\.$/, "")}.`));
 }
@@ -229,7 +230,7 @@ const votosPublicos = (s, votacoes) => votacoes.map((v, i) => ({ v, voto: s.voto
 
 function abaVotos(s, votacoes) {
   return listaComBusca({
-    itens: votosPublicos(s, votacoes), linha: linhaVoto, texto: ({ v }) => `${v.id} ${v.ementa} ${v.o_que}`, nomes: ["votação", "votações"], dica: "Buscar por assunto ou número",
+    itens: votosPublicos(s, votacoes), linha: linhaVoto, texto: ({ v }) => `${v.id || ""} ${v.ementa} ${v.o_que}`, nomes: ["votação", "votações"], dica: "Buscar por assunto ou número",
     nota: "Só as votações abertas do Plenário do Senado, em que o voto de cada um é público. Cada linha abre a página do Senado.",
     filtro: filtroDeOpcoes([["", "Todos"], ["sim", "Sim"], ["nao", "Não"], ["outro", "Outros"]], (x, f) => !f || classeVoto(x.voto) === f),
   });
@@ -278,9 +279,9 @@ export async function paginaSenador(id) {
   ]);
   const s = comFoto(bruto);
   const [doTse, ligacoes, credito, emendas, recursos] = await Promise.all([
-    fetch("data/senado/tse.json").then((r) => (r.ok ? r.json() : null)).catch(() => null), // o mesmo arquivo serve a todos os mandatos
+    buscarDado("data/senado/tse.json").then((r) => (r.ok ? r.json() : null)).catch(() => null), // o mesmo arquivo serve a todos os mandatos
     lerLigacoes().then((l) => blocoLigacoes(l[`senador/${id}`])),
-    fetch("data/senado/fotos.json").then((r) => (r.ok ? r.json() : null)).then((trocas) => trocas && creditoDoSenador(trocas[id])).catch(() => null),
+    buscarDado("data/senado/fotos.json").then((r) => (r.ok ? r.json() : null)).then((trocas) => trocas && creditoDoSenador(trocas[id])).catch(() => null),
     getJSON("data/senado/emendas.json").catch(() => null),
     getJSON("data/senado/recursos.json").then((r) => (r.legislatura === meta.legislatura ? r : null)).catch(() => null),
   ]);
