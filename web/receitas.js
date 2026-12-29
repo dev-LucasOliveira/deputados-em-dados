@@ -43,7 +43,7 @@ const meio = (valores) => {
 const recusadosDe = (contas, l) => (a) => contas.conferidos?.[l]?.[a]?.[2] === false;
 const codigoDe = (p, contas) => (p.cargo === "governador" ? p.uf : codigoDaCidade(p, contas.nomes));
 /** O mandato de uma pessoa; null fora dos estados e das capitais ou antes da posse. */
-function doMandato(p, eleicao, contas, receitas) {
+export function doMandato(p, eleicao, contas, receitas) {
   const codigo = contas && codigoDe(p, contas);
   const lugar = receitas.lugares[codigo];
   return lugar && jaComecou(p.cargo, eleicao) ? resumir(lugar, recusadosDe(contas, codigo), eleicao, receitas.campos, contas) : null;

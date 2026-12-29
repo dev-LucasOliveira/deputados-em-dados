@@ -306,9 +306,18 @@ async function telaProposta(d, pedido) {
 const FIXAS = {
   pautas: ["O que a Câmara está decidindo", "Acompanhe as votações recentes e a próxima pauta, explicadas em linguagem simples.", "Pautas"],
   afinidade: ["Quem vota mais parecido com você?", "Responda como votaria em propostas reais e veja os deputados que votam mais parecido.", "Teste de afinidade", "votos"],
-  rankings: ["O que os números mostram", "Quem está nas pontas em presença, projetos e gastos, cada cargo comparado só com ele mesmo.", "Rankings", "lupa"],
+  rankings: ["O que os números mostram", "De presidente a vereador: quem está nas pontas de cada lista, cada cargo comparado só com ele mesmo.", "Rankings", "lupa"],
   metodologia: ["De onde vêm os números", "As fontes oficiais, como cada conta é feita e o que ainda falta.", "Sobre os dados", "lupa"],
 };
+/** Rankings de um cargo: diz o cargo e o lugar, sem adiantar quem está na ponta. */
+function telaRankings(q) {
+  const [titulo, texto, topo, desenho] = FIXAS.rankings;
+  const cargo = nomeado(CARGOS, q.get("cargo"));
+  const uf = nomeado(NOME_UF, q.get("uf"));
+  if (!cargo) return { titulo, texto, imagem: { tipo: "texto", topo, titulo, desenho } };
+  const nome = `Rankings: ${CARGOS[cargo].varios.toLocaleLowerCase("pt-BR")}${uf ? `, ${NOME_UF[uf]}` : ""}`;
+  return { titulo: nome, texto, imagem: { tipo: "texto", topo, titulo: nome, desenho } };
+}
 /** O início, com o rosto de quem está no cargo; sem os dados, só o texto. */
 async function telaInicio(d) {
   const { imagem } = await telaPoliticos(d, new URLSearchParams());
@@ -341,6 +350,7 @@ export async function telaDe(endereco, origem) {
         return /^\d{4}$/.test(ano) && nomeado(CARGOS, cargo) && !ehCongresso(cargo) ? telaPessoa(d, await d.pessoa(cargo, `${uf}-${id}`, ano)) : null;
       }
       case "comparar": return telaComparar(d, q);
+      case "rankings": return telaRankings(q);
       case "jogos": return telaJogos(q);
       case "proposta": return numero ? telaProposta(d, resto[0]) : null;
       default: {
