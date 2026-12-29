@@ -1,5 +1,11 @@
 // O que a prévia de cada link do site diz e mostra. Recebe o endereço (/politicos?cargo=presidente&leg=55) e devolve
 // { titulo, texto, imagem, ok }. Vale sozinho para mandato, eleição ou pessoa nova: tudo sai dos dados do site.
+import { ARQUIVO, CASAS, daCasa, GRUPOS, textos } from "../web/renovacao-regras.js";
+import { ABERTURA_SEGUINDO, TITULO_SEGUINDO } from "../web/seguir-regras.js";
+import { ABERTURA_CORRECOES, TITULO_CORRECOES } from "../web/correcoes-regras.js";
+import { ABERTURA_DADOS, TITULO_DADOS } from "../web/dados-regras.js";
+import { ABERTURA_REPRESENTA, TITULO_REPRESENTA } from "../web/representa-regras.js";
+import { aberturaTrocas, ARQUIVO_TROCAS, CASAS_TROCAS, daCasaTrocas, TITULO_TROCAS } from "../web/trocas-regras.js";
 import { DE_UF, fmtBRL, fmtDec, fmtInt, fmtPct, fmtPct0, NOME_UF } from "../web/formato.js";
 import { anosDosMandatos, anosNoGoverno, contagensDoSenado, somarCarreira } from "../web/carreira.js";
 import { conhecidosPrimeiro } from "../web/conhecidos.js";
@@ -307,7 +313,7 @@ async function telaProposta(d, pedido) {
 const FIXAS = {
   pautas: ["O que a Câmara está decidindo", "Acompanhe as votações recentes e a próxima pauta, explicadas em linguagem simples.", "Pautas"],
   afinidade: ["Quem vota mais parecido com você?", "Responda como votaria em propostas reais e veja os deputados que votam mais parecido.", "Teste de afinidade", "votos"],
-  rankings: ["O que os números mostram", "De presidente a vereador: quem está nas pontas de cada lista, cada cargo comparado só com ele mesmo.", "Rankings", "lupa"],
+  rankings: ["Rankings dos políticos", "De presidente a vereador: quem está nas pontas de cada lista, cada cargo comparado só com ele mesmo.", "Rankings", "lupa"],
   metodologia: ["De onde vêm os números", "As fontes oficiais, como cada conta é feita e o que ainda falta.", "Sobre os dados", "lupa"],
 };
 /** Quem entra nos rankings do cargo, com os números que a prévia alcança: contas, obras e casas locais ficam só na página. */
@@ -346,28 +352,34 @@ async function paraRankings(d, cargo, uf) {
 }
 const NAO_DEPENDE = /^O resultado não depende só de quem governa\. /;
 /** Rankings: a pergunta da lista e os números dela. Presidente, um mandato ao lado do outro; nos outros cargos, quem está nas pontas. */
-async function telaRankings(d, q) {
-  const [geral, textoGeral, topo, desenho] = FIXAS.rankings;
+/** O ranking que o endereço pede, com quem está nele e na ordem; null se não há cargo. A prévia e a página para robôs partem daqui. */
+export async function rankingPedido(d, q) {
   const cargo = nomeado(CARGOS, q.get("cargo"));
-  if (!cargo) return { titulo: geral, texto: textoGeral, imagem: { tipo: "texto", topo, titulo: geral, desenho } };
+  if (!cargo) return null;
   const uf = cargo === "presidente" || cargo === "governador" ? "" : nomeado(NOME_UF, q.get("uf"));
   const cidade = cargo === "vereador" ? (q.get("cidade") || "").slice(0, 60) : "";
-  const pedida = q.get("lista");
   // Sem o estado (ou a cidade, no caso de vereador) não dá para saber quem comparar: vai só a pergunta.
   const comGente = !CARGOS[cargo].porEstado || cargo === "prefeito" || (uf && (cargo !== "vereador" || cidade));
   const { pessoas: todas, listas } = comGente ? await paraRankings(d, cargo, uf) : { pessoas: [], listas: LISTAS[cargo] };
   const pessoas = cidade ? todas.filter((p) => mesmaCidade(p.municipio, cidade)) : todas;
-  const chave = nomeado(listas, pedida) || Object.keys(listas).find((k) => serve(listas[k], pessoas)) || Object.keys(listas)[0];
+  const servem = Object.keys(listas).filter((k) => serve(listas[k], pessoas));
+  const chave = nomeado(listas, q.get("lista")) || servem[0] || Object.keys(listas)[0];
   const cfg = listas[chave];
   const { itens, periodo } = ordenar(cfg, uf && ehCongresso(cargo) ? pessoas.filter((p) => p.uf === uf) : pessoas);
   const lugar = cidade && pessoas.length ? `${pessoas[0].municipio}, ${uf}` : uf ? NOME_UF[uf] : cargo === "prefeito" ? "capitais" : "";
-  const sub = cfg.sub.replace(NAO_DEPENDE, "");
-  const explica = sub.split(/(?<=\.) /)[0];
   const quando = cargo === "presidente" ? "" : periodo ? `Dados de ${periodo}` : pessoas[0]?.tse ? `Eleição de ${pessoas[0].ano}` : ehCongresso(cargo) ? await d.periodo() : "";
   const quem = cargo === "presidente" ? "Presidentes, mandato por mandato" : `${CARGOS[cargo].varios}${lugar ? `, ${lugar}` : ""}`;
-  const base = { topo: [quem, quando].filter(Boolean).join(". "), titulo: cfg.titulo, linha: explica };
+  return { cargo, uf, municipio: cidade && pessoas[0]?.municipio, listas, servem, chave, cfg, itens, comGente, topo: [quem, quando].filter(Boolean).join(". "), quem };
+}
+async function telaRankings(d, q) {
+  const [geral, textoGeral, topo, desenho] = FIXAS.rankings;
+  const r = await rankingPedido(d, q);
+  if (!r) return { titulo: geral, texto: textoGeral, imagem: { tipo: "texto", topo, titulo: geral, desenho } };
+  const { cargo, cfg, itens } = r;
+  const explica = cfg.sub.replace(NAO_DEPENDE, "").split(/(?<=\.) /)[0];
+  const base = { topo: r.topo, titulo: cfg.titulo, linha: explica };
   const tela = { titulo: cfg.titulo, texto: `${base.topo}. ${cfg.sub}`.trim() };
-  if (itens.length < 2 || !serve(cfg, pessoas)) return { ...tela, imagem: { ...base, tipo: "texto", desenho: "barras" } };
+  if (itens.length < 2 || !r.servem.includes(r.chave)) return { ...tela, imagem: { ...base, tipo: "texto", desenho: "barras" } };
   if (cargo === "presidente") {
     const barras = [...itens].sort((a, b) => a.d.ano - b.d.ano).map(({ d: p }) => ({ foto: p, nome: p.nome, quando: p.mandato || String(p.ano), v: p.m[cfg.chave] }));
     // Nas listas de mudança o sinal diz se subiu ou caiu; "caiu 12%" não cabe em cima da barra.
@@ -381,6 +393,27 @@ async function telaRankings(d, q) {
   return { ...tela, imagem: { ...base, tipo: "pontas", grupos } };
 }
 /** O início: a capa é só a logo e o nome. */
+async function telaRenovacao(d, q) {
+  const dados = await d.json(ARQUIVO);
+  const casa = nomeado(CASAS, q.get("cargo")) || "deputado";
+  const { titulo, abertura } = textos(dados);
+  const ver = nomeado(GRUPOS, q.get("ver")) || "chegam";
+  const uf = nomeado(NOME_UF, q.get("uf"));
+  const c = daCasa(dados, casa);
+  const gente = c[ver].filter((p) => (!uf || p.uf === uf) && p.fotos.length).slice(0, 6);
+  const texto = `${abertura} ${c.frase}`;
+  if (!gente.length) return { titulo, texto, imagem: { tipo: "texto", topo: CASAS[casa].nome, titulo } };
+  return { titulo, texto, imagem: { tipo: "lista", topo: `${GRUPOS[ver]} ${CASAS[casa].na}${uf ? `, ${NOME_UF[uf]}` : ""}`, gente } };
+}
+
+async function telaTrocas(d, q) {
+  const dados = await d.json(ARQUIVO_TROCAS);
+  const casa = nomeado(CASAS_TROCAS, q.get("cargo")) || "deputado";
+  const uf = nomeado(NOME_UF, q.get("uf"));
+  const topo = `${CASAS_TROCAS[casa].nome}${uf ? `, ${NOME_UF[uf]}` : ""}`;
+  return { titulo: TITULO_TROCAS, texto: `${aberturaTrocas(dados)} ${topo}: ${daCasaTrocas(dados, casa, uf || "").resumo}`, imagem: { tipo: "texto", topo, titulo: TITULO_TROCAS } };
+}
+
 const INICIO = {
   titulo: SITE,
   texto: `Como os políticos votam, o que propõem, quanto gastam e quem os elegeu: de presidente a vereador. ${LEMA}`,
@@ -409,6 +442,12 @@ export async function telaDe(endereco, origem) {
       }
       case "comparar": return telaComparar(d, q);
       case "rankings": return telaRankings(d, q);
+      case "renovacao": return telaRenovacao(d, q);
+      case "trocas": return telaTrocas(d, q);
+      case "quem-me-representa": return { titulo: TITULO_REPRESENTA, texto: ABERTURA_REPRESENTA, imagem: { tipo: "texto", topo: "Sua cidade e seu estado", titulo: TITULO_REPRESENTA } };
+      case "dados-abertos": return { titulo: TITULO_DADOS, texto: ABERTURA_DADOS, imagem: { tipo: "texto", topo: "Para baixar", titulo: TITULO_DADOS } };
+      case "seguindo": return { titulo: TITULO_SEGUINDO, texto: ABERTURA_SEGUINDO, imagem: { tipo: "texto", topo: "Sem cadastro", titulo: TITULO_SEGUINDO } };
+      case "correcoes": return { titulo: TITULO_CORRECOES, texto: ABERTURA_CORRECOES, imagem: { tipo: "texto", topo: "O que já corrigimos", titulo: TITULO_CORRECOES } };
       case "jogos": return telaJogos(q);
       case "proposta": return numero ? telaProposta(d, resto[0]) : null;
       default: {

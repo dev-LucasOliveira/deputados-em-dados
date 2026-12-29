@@ -1,5 +1,7 @@
 // Senado: leitura dos dados e perfil (#/senador/{id}); a lista fica em politicos.js. Dados de collector/senado.py.
 // app.js e este arquivo se importam: nada daqui pode usar app.js antes de uma página abrir.
+import { botaoSeguir } from "./seguir.js";
+import { linhaDosPartidos } from "./trocas.js";
 import { buscarDado } from "./dados.js";
 import { h } from "./pautas.js";
 import { CARGOS, MORADIA_SENADO } from "./cargos.js";
@@ -9,10 +11,11 @@ import { lerLigacoes } from "./eleitos-dados.js";
 import { barraComum, barraEmPartes, caminhos, listaDeBarras, numeroGrande, reais } from "./visual.js";
 import { bloco, corpoDoPerfil, detalhes, nota } from "./perfil.js";
 import { avisoSituacao, partidoDe, voltarAoEstado } from "./politicos.js";
+import { CONTA_DA_MAIORIA } from "./metodologia.js";
 import { tituloSimples } from "./pautas-regras.js";
 import {
   barras, blocoContato, blocoEmendas, blocoGoverno, blocoPergunta, criarTabela, dadoNaoPublicado, faixa, fmtBRL, fmtData, fmtInt, fmtPct0, getJSON, imgDeputado,
-  norm, SEM_DADO_OFICIAL,
+  linhaDaMaioria, norm, SEM_DADO_OFICIAL,
 } from "./app.js";
 
 const comFoto = (s) => ({ ...s, urlFoto: `data/senado/fotos/${s.id}.webp`, urlFotoReserva: `https://legis.senado.leg.br/senadores/fotos-oficiais/${s.id}` });
@@ -116,8 +119,10 @@ function perguntas(s, votacoes, todos, meta, abrir, encerrado, comPerfil, { elei
 
   const lado = blocoGoverno(m.governo_pct, comum.governo_pct, todos.map((x) => x.m.governo_pct).filter((x) => x != null),
     comum.governo_pct == null ? "Não encontramos o que o governo pediu em cada votação." : "Há poucos votos para dizer.", "senadores",
+    linhaDaMaioria(m, comum),
     detalhes("Como fazemos a conta",
-      comum.governo_pct != null && p("Comparamos cada voto com o que o líder do governo pediu. Só entram as votações abertas em que ele pediu Sim ou Não."), fonte()));
+      comum.governo_pct != null && p("Comparamos cada voto com o que o líder do governo pediu. Só entram as votações abertas em que ele pediu Sim ou Não."),
+      m.maioria_partido != null && p(CONTA_DA_MAIORIA), fonte()));
 
   // Uma linha por proposta: a mesma pode ter ido a voto mais de uma vez.
   const vistas = new Set();
@@ -286,8 +291,8 @@ export async function paginaSenador(id) {
     getJSON("data/senado/recursos.json").then((r) => (r.legislatura === meta.legislatura ? r : null)).catch(() => null),
   ]);
   const eleicoes = doTse && blocoEleicoesSenador(doTse.senadores[id], Number(s.mandato[0].slice(0, 4)) - 1);
-  const outros = await outrosMandatos(id, CARGOS.senador.rota, CARGOS.senador.pasta);
   const nesta = meta.legislatura;
+  const [outros, partidos] = await Promise.all([outrosMandatos(id, CARGOS.senador.rota, CARGOS.senador.pasta), linhaDosPartidos("senador", id, nesta)]);
   const encerrado = arquivada || mandatoAcabou(atual);
   const comPerfil = new Set(lista.map((x) => x.id));
 
@@ -312,10 +317,12 @@ export async function paginaSenador(id) {
           h("p", { class: "perfil-partido" }, `Senado Federal, ${partidoDe(s)}, ${s.uf}`),
           h("p", { class: "quiz-meta", style: "margin:0.35rem 0 0;" },
             s.suplente ? `Vaga de ${s.suplente_de}, mandato de ${anos}.` : `Mandato de ${anos}.`),
+          partidos,
           credito && h("p", { class: "foto-credito" }, credito))),
       avisoSituacao({ ...s, cargo: "senador", noCargo: s.no_cargo }, { encerrado, comPerfil }),
       h("div", { class: "perfil-acoes" },
-        h("a", { class: "btn-dark btn-sm", href: `#/comparar?cargo=senador&a=${id}` }, "Comparar com outro"))),
+        h("a", { class: "btn-dark btn-sm", href: `#/comparar?cargo=senador&a=${id}` }, "Comparar com outro"),
+        botaoSeguir({ ...s, cargo: "senador" }))),
     outros.length > 0 && h("p", { class: "quiz-meta" }, "Outro mandato: ", outros.map((o, i) => [i > 0 && ", ", h("a", { class: "link", href: o.href }, o.periodo)]), ". ",
       h("a", { class: "link", href: compararMandatos("senador", id, nesta, outros[0].n) }, "Comparar os dois mandatos")),
     h("p", { class: "notice-banner", role: "note" }, `Os números contam desde fevereiro de ${2023 + 4 * (meta.legislatura - 57)}${s.dias ? `, ${fmtInt(s.dias)} dias no cargo` : ". O Senado não publica as datas de entrada e saída desta pessoa"}.`),

@@ -23,6 +23,16 @@ export function canonico(endereco, { leg, anteriores = [] } = {}) {
     const busca = [temCargo && `cargo=${cargo}`, temCargo && temUf && `uf=${uf}`].filter(Boolean).join("&");
     return com(`/politicos${busca ? `?${busca}` : ""}`);
   }
+  if (rota === "rankings") {
+    // Cada lista é uma página; o estado e a cidade só contam dentro de um cargo.
+    if (!CARGOS_DE_LISTA.includes(cargo)) return com("/rankings");
+    const uf = (q.get("uf") || "").toUpperCase();
+    const busca = new URLSearchParams({ cargo });
+    if (/^[\w]{1,30}$/.test(q.get("lista") || "")) busca.set("lista", q.get("lista"));
+    if (Object.hasOwn(NOME_UF, uf)) busca.set("uf", uf);
+    if (cargo === "vereador" && busca.has("uf") && q.get("cidade")) busca.set("cidade", q.get("cidade").slice(0, 60));
+    return com(`/rankings?${busca}`);
+  }
   if (rota === "estado" && resto[0]) resto = [resto[0].toUpperCase()];
   return com(`/${[rota, ...resto].join("/")}`);
 }

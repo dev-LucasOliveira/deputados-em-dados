@@ -1,0 +1,24 @@
+name: Avisar de um erro no site
+description: Um número, um nome ou um texto que não bate com a fonte oficial.
+title: "Erro: "
+body:
+  - type: markdown
+    attributes:
+      value: Este aviso fica público. Não escreva CPF, telefone, e-mail nem outro dado pessoal.
+  - type: input
+    id: pagina
+    attributes:
+      label: Em qual página está?
+      placeholder: https://republicatransparente.com.br/deputado/...
+    validations:
+      required: true
+  - type: textarea
+    id: erro
+    attributes:
+      label: O que está errado?
+    validations:
+      required: true
+  - type: input
+    id: fonte
+    attributes:
+      label: Link da fonte oficial, se tiver

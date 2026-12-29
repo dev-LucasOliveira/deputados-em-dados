@@ -3,7 +3,7 @@
 import { canonico, CARGOS_DE_LISTA, DOMINIO } from "../web/canonico.js";
 import { jaComecou } from "../web/eleitos-regras.js";
 import { NOME_UF } from "../web/formato.js";
-import { leitor } from "./_telas.mjs";
+import { leitor, rankingPedido } from "./_telas.mjs";
 import { decisivas } from "./pagina.mjs";
 
 const MAX_PROPOSTAS = 2000;
@@ -19,8 +19,12 @@ const PARTES = {
     const { gerado_em } = await d.json("meta.json");
     const noCargo = {};
     for (const c of ["deputado", "senador"]) noCargo[c] = new Set((await d.lista(c)).filter((x) => x.noCargo).map((x) => x.uf));
+    // Os rankings do país inteiro, um endereço por lista; os de cada estado são achados pelos links.
+    const rankings = await Promise.all(["presidente", "governador", "senador", "deputado", "prefeito"].map(async (cargo) =>
+      (await rankingPedido(d, new URLSearchParams({ cargo }))).servem.map((lista) => url(`/rankings?cargo=${cargo}&lista=${lista}`, gerado_em))));
     return [
-      ...["/", "/politicos", "/pautas", "/afinidade", "/comparar", "/jogos", "/rankings", "/metodologia"].map((e) => url(e)),
+      ...rankings.flat(),
+      ...["/", "/politicos", "/pautas", "/afinidade", "/comparar", "/jogos", "/rankings", "/quem-me-representa", "/seguindo", "/renovacao", "/trocas", "/dados-abertos", "/correcoes", "/metodologia"].map((e) => url(e)),
       ...Object.keys(NOME_UF).map((uf) => url(`/estado/${uf}`, gerado_em)),
       ...CARGOS_DE_LISTA.map((c) => url(`/politicos?cargo=${c}`)),
       ...CARGOS_DE_LISTA.filter((c) => c !== "presidente").flatMap((c) => Object.keys(NOME_UF)

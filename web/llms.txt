@@ -16,12 +16,29 @@ Câmara dos Deputados, Senado Federal, Portal da Transparência, Tesouro Naciona
 
 ## Seções
 - [Políticos](https://republicatransparente.com.br/politicos)
+- [Quem me representa](https://republicatransparente.com.br/quem-me-representa)
 - [Pautas na Câmara](https://republicatransparente.com.br/pautas)
 - [Comparar](https://republicatransparente.com.br/comparar)
 - [Rankings](https://republicatransparente.com.br/rankings)
+- [Quem chega e quem sai do Congresso](https://republicatransparente.com.br/renovacao)
+- [Quem mudou de partido](https://republicatransparente.com.br/trocas)
 - [Teste de afinidade](https://republicatransparente.com.br/afinidade)
 - [Jogos](https://republicatransparente.com.br/jogos)
+- [Dados para a sua IA](https://republicatransparente.com.br/dados-abertos)
+- [Quem você segue](https://republicatransparente.com.br/seguindo)
+- [Correções](https://republicatransparente.com.br/correcoes)
 - [De onde vêm os números](https://republicatransparente.com.br/metodologia)
+
+## Dados completos em texto
+Cada arquivo tem fonte, data e explicação. Troque .md por .json para a versão em JSON.
+- [Deputados federais](https://republicatransparente.com.br/dados/deputados.md): Partido, estado, votos, projetos, leis e gasto com a cota de cada um.
+- [Senadores](https://republicatransparente.com.br/dados/senadores.md): Partido, estado, votos, projetos, leis e gasto com a cota de cada um.
+- [Votações da Câmara](https://republicatransparente.com.br/dados/votacoes-camara.md): O que foi votado, o resultado e o que o governo pediu.
+- [Votações do Senado](https://republicatransparente.com.br/dados/votacoes-senado.md): O que foi votado, o placar e o que o governo pediu.
+- [Presidentes e governadores](https://republicatransparente.com.br/dados/executivo.md): Quem venceu cada eleição desde 1994, com os votos.
+- [O país ano a ano](https://republicatransparente.com.br/dados/pais.md): Homicídios, mortes de bebês, escola, água, esgoto, desemprego e desmatamento.
+- [Quem chega e quem sai do Congresso](https://republicatransparente.com.br/dados/renovacao.md): Os eleitos, os que ficam e os que saem.
+- [Quem mudou de partido](https://republicatransparente.com.br/dados/trocas.md): De onde saiu, para onde foi e em que data.
 
 ## Endereços de perfil
 - https://republicatransparente.com.br/deputado/{id da Câmara}

@@ -209,3 +209,10 @@ export function serve(cfg, pessoas) {
   const empate = (x) => v.filter((y) => y === x).length > Math.max(10, v.length / 10);
   return v.length > 0 && v[0] !== v.at(-1) && !empate(v[0]) && !(cfg.pontas && empate(v.at(-1)));
 }
+/** O aviso embaixo de toda lista: que não é nota, e quem ficou de fora. `tempo` é o mínimo no cargo, já por extenso. */
+export function notaDosRankings(cargo, { tempo, semDatas }) {
+  if (cargo === "presidente") return "Os números não são notas: crises, pandemia, Congresso e o governo anterior também pesam. Quando um governo foi interrompido, ele fica fora das listas que misturariam os anos de quem assumiu.";
+  if (cargo === "estadual" || cargo === "vereador") return "Os números não são notas. Quem passou parte do mandato fora do cargo tende a ter menos projetos.";
+  if (cargo === "governador" || cargo === "prefeito") return "Os números não são notas. Cada um aparece pelo mandato para o qual foi eleito: se saiu antes do fim, os anos de quem ficou no lugar também entram.";
+  return `Só entra quem ficou pelo menos ${tempo} ${semDatas && cargo === "deputado" ? "entre a primeira e a última votação, porque a Câmara não publica as datas deste mandato" : "no cargo"}. Os números não são notas: viagens oficiais, por exemplo, também reduzem a participação.`;
+}

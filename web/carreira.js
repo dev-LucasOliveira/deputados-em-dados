@@ -29,6 +29,7 @@ const CONTAS = {
     presenca_plenario: refeita((m) => m.presencas_plenario, (m) => m.sessoes_plenario),
     alinhamento_governo: refeita((m) => (m.alinhamento_governo * m.n_alinhamento_governo) / 100, (m) => m.n_alinhamento_governo),
     alinhamento_partido: refeita((m) => (m.alinhamento_partido * m.n_alinhamento_partido) / 100, (m) => m.n_alinhamento_partido),
+    maioria_partido: refeita((m) => (m.maioria_partido * m.n_maioria_partido) / 100, (m) => m.n_maioria_partido),
     projetos_peso_autor_principal: total(null, "projetos_principal_por_ano"),
     projetos_peso: total(null, "projetos_peso_por_ano"),
     leis_principal: total(),
@@ -41,6 +42,7 @@ const CONTAS = {
   senador: {
     votou_pct: refeita((m) => m.contagens.votou, (m) => m.contagens.contam),
     governo_pct: refeita((m) => m.contagens.comGoverno, (m) => m.contagens.pedidos),
+    maioria_partido: refeita((m) => (m.maioria_partido * m.n_maioria_partido) / 100, (m) => m.n_maioria_partido),
     projetos_principal: total(),
     projetos: total(),
     pecs_principal: total(),

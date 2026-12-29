@@ -5,9 +5,17 @@
 import { botaoEnviar, linkFora, paginaPautas, secaoVotosDe } from "./pautas.js";
 import { paginaProposta } from "./proposta.js";
 import { NOME_UF } from "./formato.js";
+import { paginaRenovacao } from "./renovacao.js";
+import { emCartaz } from "./renovacao-regras.js";
+import { linhaDosPartidos, paginaTrocas } from "./trocas.js";
+import { paginaRepresenta } from "./representa.js";
+import { botaoSeguir, paginaSeguindo } from "./seguir.js";
+import { paginaCorrecoes } from "./correcoes.js";
+import { paginaDadosAbertos } from "./dados-abertos.js";
+import "./menu.js";
 import { ir, real, telaAgora, trocarEndereco, marcarCanonico, primeiraTelaPronta } from "./rotas.js";
 import { milhar } from "./formato.js";
-import { textoDaMetodologia } from "./metodologia.js";
+import { CONTA_DA_MAIORIA, textoDaMetodologia } from "./metodologia.js";
 import { avisoGastoRecente, enderecoDe, legislaturas, mandatoAcabou, outrosMandatos, periodoDe, compararMandatos } from "./legislatura.js";
 import { CARGOS, cargoPadrao, cargoPorRota, cargoPorRotaAntiga, fmtBRL, fmtDec, fmtInt, fmtPct, fmtPct0, getJSON, juntarLista, lerTotais, METRICAS_CAMARA, projetosTxt, textoLeis, VOTO_CAMARA } from "./cargos.js";
 import { ehConhecido } from "./conhecidos.js";
@@ -785,11 +793,29 @@ async function paginaHome() {
   const encerrado = arquivada || mandatoAcabou(atual);
 
   const rostos = [...cargos].sort((a, b) => Number(Boolean(CARGOS[b].padrao)) - Number(Boolean(CARGOS[a].padrao))).flatMap((c) => CARGOS[c].vitrine?.(noCargo.filter((p) => p.cargo === c), meta).pessoas.slice(0, 4) || []);
+  // Tudo o que o site tem, na primeira tela, sem rolar.
+  const indiceDoSite = h("nav", { class: "indice-site", "aria-label": "O que tem no site" }, h("ul", {}, [
+    ["#/politicos", "Todos os políticos"],
+    ["#/rankings", "Rankings"],
+    ["#/pautas", "Pautas e votações"],
+    ["#/quem-me-representa", "Quem me representa"],
+    ["#/seguindo", "Quem você segue"],
+    ["#estados", "Seu estado"],
+    ["#/comparar", "Comparar dois políticos"],
+    temTeste() && ["#/afinidade", "Quem vota como você"],
+    emCartaz() && ["#/renovacao", "Quem chega e quem sai"],
+    ["#/trocas", "Quem mudou de partido"],
+    ["#/jogos", "Jogos"],
+    ["#/dados-abertos", "Dados para a sua IA"],
+    ["#/metodologia", "De onde vêm os números"],
+    ["#/correcoes", "Achou um erro?"],
+  ].filter(Boolean).map(([href, nome]) => h("li", {}, h("a", { href }, nome)))));
   const secHero = h(
     "section",
     { class: "container hero-section" },
     h("h1", { class: "titulo-xl" }, "O que os seus políticos fizeram?"),
     formBusca,
+    indiceDoSite,
     rostos.length > 0 && h("ul", { class: "hero-rostos", "aria-label": "Alguns políticos do site" }, rostos.map((p) =>
       h("li", {}, h("a", { href: linkDe(p) }, h("span", { class: "rosto" }, imgDeputado(p)), h("strong", {}, p.nome), h("small", {}, CARGOS[p.cargo].casa)))))
   );
@@ -845,14 +871,6 @@ async function paginaHome() {
     leituraUF
   );
 
-  const secMais = h("section", { class: "container secao-caminhos" },
-    h("h2", { class: "titulo-bloco" }, "Descubra mais"),
-    caminhos([
-      temTeste() && ["#/afinidade", "Quem vota como você?", "Responda cinco perguntas e veja os nomes"],
-      ["#/comparar", "Compare dois políticos", "Do mesmo cargo, com os mesmos números"],
-      ["#/jogos", "Jogue e aprenda", "Adivinhe quem votou o quê"],
-    ]));
-
   const secPesquisa = h("section", { class: "faixa-pesquisa" },
     h("div", { class: "container secao-caminhos" },
       h("h2", { class: "titulo-bloco" }, "Para pesquisar a fundo"),
@@ -860,11 +878,10 @@ async function paginaHome() {
       caminhos([
         ["#/pautas?ver=historico", base ? `Todas as votações desde ${base.votacoes_desde}` : "Todas as votações", base && `${fmtInt(base.votacoes.deputado + base.votacoes.senador)} votações da Câmara e do Senado`],
         ["#/politicos", "Listas completas, com filtros", base ? `${fmtInt(base.pessoas)} pessoas, de presidente a vereador, desde ${base.eleicoes_desde}` : "De presidente a vereador"],
-        ["#/rankings", "Rankings", "Quem está nas pontas em presença, projetos e gastos"],
         ["#/metodologia", "De onde vem cada número", "Só fontes oficiais, com a conta explicada"],
       ])));
 
-  return h("div", {}, secHero, secPainel, h("section", { class: `container${secCusto ? " lado-a-lado" : ""} custo-e-estados` }, secCusto, secEstados), secMais, secPesquisa);
+  return h("div", {}, secHero, secPainel, h("section", { class: `container${secCusto ? " lado-a-lado" : ""} custo-e-estados` }, secCusto, secEstados), secPesquisa);
 }
 
 // Link de quem não está na legislatura em tela (não se reelegeu, ou é novo).
@@ -1116,6 +1133,10 @@ function linhasDoPlenario(dias, comum) {
 const fonteCamara = (deVotos = true) => h("p", { class: "pergunta-fonte" }, deVotos && meta.cobertura?.votacoes_antigas ? "Fonte: Câmara dos Deputados, dados abertos e serviço antigo de votações." : "Fonte: Câmara dos Deputados.");
 
 /** Blocos que a Câmara e o Senado mostram igual. */
+/** Fica junto do voto com o governo, para o leitor ver os dois lados do mesmo voto. */
+export const linhaDaMaioria = (m, comum) => m.maioria_partido != null
+  && nota("Votou igual à maioria do próprio partido em ", h("strong", {}, de100(m.maioria_partido)), ` vezes.${comum.maioria_partido != null ? ` O comum é ${Math.round(comum.maioria_partido)}.` : ""}`);
+
 export function blocoGoverno(valor, comum, todos, vazio, casa, ...extras) {
   if (valor == null) return bloco("governo", "Vota com o governo?", {}, nota(vazio), ...extras);
   return bloco("governo", "Vota com o governo?", {},
@@ -1150,9 +1171,11 @@ function perguntasDoPerfil(d, vots, abrir, { tse, emendas, custo, presenca, rela
   const lado = blocoGoverno(m.alinhamento_governo, medianas.alinhamento_governo, ativos.map((x) => x.m.alinhamento_governo).filter((v) => v != null),
     semVotos ? SEM_DADO_OFICIAL : meta.cobertura?.orientacoes === "nao_publicado" ? "Não encontramos o que o governo pediu em cada votação." : "Há poucos votos para dizer.", "deputados",
     m.n_alinhamento_governo > 0 && m.n_alinhamento_governo < 50 && linha(`A conta usa só ${fmtInt(m.n_alinhamento_governo)} votações, as que têm o pedido do governo registrado.`),
+    linhaDaMaioria(m, medianas),
     detalhes("Como fazemos a conta",
       m.alinhamento_governo != null && linha("Comparamos cada voto com o que o líder do governo pediu na mesma votação."),
       m.alinhamento_partido != null && linha(`Votou como o próprio partido pediu em ${de100(m.alinhamento_partido)} vezes.`),
+      m.maioria_partido != null && linha(CONTA_DA_MAIORIA),
       fonteCamara()));
 
   const votou = !semVotos && d.votos?.length > 0 && bloco("votos", "Como votou nas últimas propostas?", { largo: true },
@@ -1240,7 +1263,7 @@ async function paginaDeputado(id, cargo = cargoPadrao()) {
       numeros: ["Todos os números", () => todosOsNumeros(d)],
     },
   });
-  const outros = await outrosMandatos(d.id, CARGOS[cargo].rota, CARGOS[cargo].pasta);
+  const [outros, partidos] = await Promise.all([outrosMandatos(d.id, CARGOS[cargo].rota, CARGOS[cargo].pasta), linhaDosPartidos("deputado", d.id, legislatura())]);
 
   return h(
     "div",
@@ -1258,7 +1281,8 @@ async function paginaDeputado(id, cargo = cargoPadrao()) {
           { style: "min-inline-size:0;" },
           h("h1", { class: "titulo-lg" }, d.nome),
           h("p", { class: "perfil-partido" }, `Câmara dos Deputados, ${partidoDe(d)}, ${d.siglaUf}`),
-          h("p", { class: "quiz-meta", style: "margin:0.35rem 0 0;" }, !d.m.inicio && semHistorico() ? "A Câmara não publica as datas de entrada e saída deste mandato." : d.m.dias ? `${noCargo ? `No cargo desde ${fmtData(d.m.inicio)}` : `No cargo entre ${fmtData(d.m.inicio)} e ${fmtData(d.no_cargo === false ? d.saida[1] : d.m.fim)}`}. Ao todo, ${fmtInt(d.m.dias)} dias.` : "Sem período no cargo registrado")
+          h("p", { class: "quiz-meta", style: "margin:0.35rem 0 0;" }, !d.m.inicio && semHistorico() ? "A Câmara não publica as datas de entrada e saída deste mandato." : d.m.dias ? `${noCargo ? `No cargo desde ${fmtData(d.m.inicio)}` : `No cargo entre ${fmtData(d.m.inicio)} e ${fmtData(d.no_cargo === false ? d.saida[1] : d.m.fim)}`}. Ao todo, ${fmtInt(d.m.dias)} dias.` : "Sem período no cargo registrado"),
+          partidos
         )
       ),
       avisoSituacao({ ...d, cargo, noCargo: ateOFim }, { encerrado }),
@@ -1266,7 +1290,8 @@ async function paginaDeputado(id, cargo = cargoPadrao()) {
       h(
         "div",
         { class: "perfil-acoes" },
-        h("a", { class: "btn-dark btn-sm", href: `#/comparar?a=${d.id}` }, "Comparar com outro")
+        h("a", { class: "btn-dark btn-sm", href: `#/comparar?a=${d.id}` }, "Comparar com outro"),
+        botaoSeguir({ ...d, cargo })
       )
     ),
     outros.length > 0 && h("p", { class: "quiz-meta" }, "Outro mandato: ", outros.map((o, i) => [i > 0 && ", ", h("a", { class: "link", href: o.href }, o.periodo)]), ". ", h("a", { class: "link", href: compararMandatos(cargo, d.id, legislatura(), outros[0].n) }, "Comparar os dois mandatos")),
@@ -2982,13 +3007,19 @@ async function rotear() {
     comparar: "comparar",
     afinidade: "afinidade",
     jogos: "jogos",
-    rankings: "politicos",
+    rankings: "rankings",
+    renovacao: "politicos",
+    trocas: "politicos",
+    "quem-me-representa": "politicos",
     metodologia: "metodologia",
+    "dados-abertos": "metodologia",
+    correcoes: "metodologia",
+    seguindo: "politicos",
   };
   const navAtiva = mapaNav[rotaRaiz] || (cargoPorRota(rotaRaiz) || cargoPorRotaAntiga(rotaRaiz) ? "politicos" : "home");
 
   document.querySelectorAll("[data-nav]").forEach((a) => {
-    if (a.dataset.nav === navAtiva) a.setAttribute("aria-current", "page");
+    if (a.matches("a") && a.dataset.nav === navAtiva) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   });
 
@@ -3014,6 +3045,12 @@ async function rotear() {
     else if (partes[0] === "afinidade") view = await paginaAfinidade(params);
     else if (partes[0] === "jogos") view = await paginaJogos(params);
     else if (partes[0] === "rankings") view = await paginaRankings(params);
+    else if (partes[0] === "renovacao") view = await paginaRenovacao(params);
+    else if (partes[0] === "trocas") view = await paginaTrocas(params);
+    else if (partes[0] === "quem-me-representa") view = await paginaRepresenta(params);
+    else if (partes[0] === "dados-abertos") view = paginaDadosAbertos();
+    else if (partes[0] === "seguindo") view = await paginaSeguindo();
+    else if (partes[0] === "correcoes") view = paginaCorrecoes();
     else if (partes[0] === "metodologia") view = await paginaMetodologia();
     else view = await paginaHome();
 
