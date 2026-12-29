@@ -15,6 +15,17 @@ function abrirLista(li, abrir) {
   if (abrir) for (const outro of itens) if (outro !== li) abrirLista(outro, false);
   li.classList.toggle("aberta", abrir);
   setaDe(li).setAttribute("aria-expanded", String(abrir));
+  if (abrir && !estreito.matches) alinhar(li);
+}
+// A lista começa embaixo do nome do item; se não couber até a borda do conteúdo, recua o necessário.
+function alinhar(li) {
+  const lista = li.querySelector("ul");
+  const link = li.querySelector("a");
+  const inicio = link.getBoundingClientRect().left + parseFloat(getComputedStyle(link).paddingLeft);
+  const ultimo = Math.max(...[...lista.children].map((x) => x.getBoundingClientRect().right));
+  const largura = ultimo - lista.firstElementChild.getBoundingClientRect().left;
+  const borda = nav.getBoundingClientRect().right;
+  lista.style.setProperty("--recuo", `${Math.max(16, Math.min(inicio, borda - largura))}px`);
 }
 const fecharListas = () => itens.forEach((li) => abrirLista(li, false));
 
@@ -40,10 +51,16 @@ for (const li of itens) {
   li.addEventListener("pointerenter", (e) => {
     if (!comMouse(e)) return;
     clearTimeout(espera);
-    abrirLista(li, true);
+    // Com outra lista aberta, espera um instante: o mouse pode só estar passando a caminho dela.
+    if (itens.some((x) => x !== li && x.classList.contains("aberta"))) espera = setTimeout(() => abrirLista(li, true), 120);
+    else abrirLista(li, true);
   });
   // A folga perdoa o mouse que sai por um instante a caminho da lista.
-  li.addEventListener("pointerleave", (e) => { if (comMouse(e)) espera = setTimeout(() => abrirLista(li, false), 160); });
+  li.addEventListener("pointerleave", (e) => {
+    if (!comMouse(e)) return;
+    clearTimeout(espera);
+    espera = setTimeout(() => abrirLista(li, false), 160);
+  });
   // Com o mouse, a lista já abriu ao passar por cima: o clique na seta não a fecha.
   setaDe(li).addEventListener("click", (e) => abrirLista(li, (e.pointerType === "mouse" && !estreito.matches) || !li.classList.contains("aberta")));
   li.addEventListener("focusout", (e) => { if (!estreito.matches && e.relatedTarget && !li.contains(e.relatedTarget)) abrirLista(li, false); });
