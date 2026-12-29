@@ -3547,3 +3547,29 @@ button.no-tempo-mandato[aria-pressed="true"] { background: var(--areia); }
 .seguindo-votos li { display: grid; gap: 0.15rem; padding-block: 0.6rem; border-block-start: 1px solid var(--line); }
 .seguindo-votos small { display: flex; align-items: center; gap: 0.5rem; color: var(--ink-soft); }
 .seguindo-votos .etiqueta { margin: 0; }
+
+/* O país ano a ano (linha-do-tempo.js): o cartão é o .no-tempo, com duas linhas no lugar das colunas */
+.ano-a-ano h2 { margin: 0; font-size: 1.25rem; line-height: 1.25; letter-spacing: -0.01em; font-weight: 700; }
+.ano-escolhido { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-block-start: 1.1rem; text-align: center; }
+.ano-escolhido strong { font-size: 1.5rem; line-height: 1.2; }
+.ano-escolhido .btn-sm { flex: none; min-inline-size: var(--target-size); min-block-size: var(--target-size); padding: 0; font-size: 1.25rem; }
+.ano-escolhido .btn-sm:disabled { opacity: 0.35; cursor: default; }
+.ano-escolhido p { min-block-size: 2.6em; line-height: 1.3; }
+.ano-a-ano .no-tempo-resumo { margin-block-start: 0.5rem; }
+.ano-area { position: relative; block-size: 200px; margin-block-start: 1.25rem; cursor: pointer; touch-action: pan-y; border-block-end: 1px solid var(--line); }
+.ano-area > * { position: absolute; pointer-events: none; }
+.ano-area svg { inset: 0; inline-size: 100%; block-size: 100%; overflow: visible; }
+.ano-area path { fill: none; stroke: var(--cor-lado); stroke-width: 2px; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.ano-faixa { inset-block: 0; border-inline-start: 1px solid var(--line); }
+.ano-faixa.escolhido { background: var(--areia); }
+.ano-marca { inset-inline: 0; border-block-start: 1px solid var(--line); }
+.ano-marca b { position: absolute; inset-block-end: 1px; inset-inline-start: 3px; font-size: 0.75rem; line-height: 1.2; font-weight: 400; color: var(--ink-soft); }
+.ano-guia { inset-block: 0; inline-size: 1px; background: var(--ink-soft); }
+.ano-bola { inline-size: 10px; block-size: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--cor-lado); box-shadow: 0 0 0 2px var(--bg-suave); }
+.ano-pe { margin-block: 0.35rem 0.9rem; font-size: 0.8125rem; line-height: 1.3; color: var(--ink-soft); }
+.ano-pe > div { position: relative; block-size: 1.3em; }
+.ano-pe > .ano-governos { block-size: 2.8em; margin-block-start: 0.35rem; }
+.ano-pe span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.ano-numeros span:first-child { transform: translateX(-0.4em); }
+.ano-governo.embaixo { inset-block-start: 1.45em; }
+.ano-governo.escolhido { font-weight: 700; color: var(--ink); }

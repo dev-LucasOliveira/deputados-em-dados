@@ -8,6 +8,7 @@ import { NOME_UF } from "./formato.js";
 import { paginaRenovacao } from "./renovacao.js";
 import { emCartaz } from "./renovacao-regras.js";
 import { linhaDosPartidos, paginaTrocas } from "./trocas.js";
+import { paginaLinhaDoTempo } from "./linha-do-tempo.js";
 import { paginaRepresenta } from "./representa.js";
 import { botaoSeguir, paginaSeguindo } from "./seguir.js";
 import { paginaCorrecoes } from "./correcoes.js";
@@ -3010,6 +3011,7 @@ async function rotear() {
     rankings: "rankings",
     renovacao: "politicos",
     trocas: "politicos",
+    "linha-do-tempo": "politicos",
     "quem-me-representa": "politicos",
     metodologia: "metodologia",
     "dados-abertos": "metodologia",
@@ -3047,6 +3049,7 @@ async function rotear() {
     else if (partes[0] === "rankings") view = await paginaRankings(params);
     else if (partes[0] === "renovacao") view = await paginaRenovacao(params);
     else if (partes[0] === "trocas") view = await paginaTrocas(params);
+    else if (partes[0] === "linha-do-tempo") view = await paginaLinhaDoTempo(params);
     else if (partes[0] === "quem-me-representa") view = await paginaRepresenta(params);
     else if (partes[0] === "dados-abertos") view = paginaDadosAbertos();
     else if (partes[0] === "seguindo") view = await paginaSeguindo();
