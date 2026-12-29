@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Quadro Político — fundo branco, areia e dourado
+   República Transparente — fundo branco, areia e dourado
    ========================================================================== */
 
 :root {
@@ -326,7 +326,14 @@ select {
 .brand-link {
   display: inline-flex;
   align-items: center;
+  gap: 0.65rem;
   min-block-size: var(--target-size);
+}
+
+.brand-logo {
+  flex: none;
+  inline-size: 23px;
+  block-size: 36px;
 }
 
 .brand-title {

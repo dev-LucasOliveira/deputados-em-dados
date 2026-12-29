@@ -5,7 +5,7 @@
   "cleanUrls": true,
   "functions": {
     "api/og.mjs": {
-      "includeFiles": "node_modules/@fontsource/schibsted-grotesk/files/schibsted-grotesk-latin-*-normal.woff",
+      "includeFiles": "{node_modules/@fontsource/schibsted-grotesk/files/schibsted-grotesk-latin-*-normal.woff,web/logo.svg}",
       "maxDuration": 20
     }
   },

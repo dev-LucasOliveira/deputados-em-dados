@@ -37,7 +37,7 @@ def periodo(eleicao):
 
 
 def ler(url):
-    pedido = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "Mozilla/5.0 quadro-politico/1.0"})
+    pedido = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "Mozilla/5.0 republica-transparente/1.0"})
     for tentativa in range(5):
         try:
             with urllib.request.urlopen(pedido, timeout=60) as r:

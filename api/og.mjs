@@ -39,7 +39,11 @@ function curto(v) {
   const x = (n / divisor).toLocaleString("pt-BR", { maximumFractionDigits: 1 });
   return `${rs}${x} ${parseFloat(x) < 2 ? um : varios}`;
 }
-const marca = (extra = {}) => texto(30, SITE, { fontWeight: 700, ...extra });
+const logo = `data:image/svg+xml;base64,${(await readFile(new URL("../web/logo.svg", import.meta.url))).toString("base64")}`;
+const marca = (extra = {}) => caixa({ alignItems: "center", ...extra }, [
+  { type: "img", props: { src: logo, width: 37, height: 58, style: { marginRight: 16 } } },
+  texto(30, SITE, { fontWeight: 700 }),
+]);
 const barra = (v, largura) => (/^[\d,]+%$/.test(v) ? caixa({ width: largura, height: 14, borderRadius: 7, background: "#fff", marginTop: 12 }, [
   caixa({ width: Math.round((largura * Math.min(parseFloat(v.replace(",", ".")), 100)) / 100), height: 14, borderRadius: 7, background: DOURADO }, []),
 ]) : null);

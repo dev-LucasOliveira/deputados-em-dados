@@ -1,4 +1,4 @@
-// Cadastro de cargos do Quadro Político: tudo o que muda de um cargo para outro mora aqui.
+// Cadastro de cargos da República Transparente: tudo o que muda de um cargo para outro mora aqui.
 // Não importa app.js (evita ciclo). Cargo novo entra em CARGOS só quando tiver dados.
 import { arquivoDe, avisoGastoRecente, caminho, legislaturas, mandatoAcabou } from "./legislatura.js";
 import { h } from "./pautas.js";

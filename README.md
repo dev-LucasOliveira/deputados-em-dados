@@ -1,4 +1,4 @@
-# Quadro Político
+# República Transparente
 
 Plataforma aberta de transparência política que reúne o trabalho e a produção dos representantes públicos a partir de dados oficiais, de presidente a vereador. São mais de 300 mil pessoas, as votações da Câmara e do Senado desde 1991 e as eleições desde 1994. Deputados federais e senadores são acompanhados no cargo: proposições, leis aprovadas, votações nominais, presença, cota parlamentar, comparador lado a lado (mesmo cargo, no mesmo mandato ou em mandatos diferentes), teste de afinidade em 3 níveis com bússola política e desafios cívicos. O site mostra a legislatura em curso, calculada pela data, e permite consultar as anteriores guardadas em `web/data/{n}/`.
 
@@ -33,4 +33,4 @@ O repositório já inclui `vercel.json` apontando `outputDirectory` para `web` (
 O código é distribuído sob a [licença MIT](LICENSE).
 
 - **Dados:** os arquivos em `web/data/` são gerados a partir dos [Dados Abertos da Câmara dos Deputados](https://dadosabertos.camara.leg.br/) e dos dados da [cota parlamentar](https://www.camara.leg.br/cotas). A licença MIT não se aplica aos dados de origem. Segundo o [FAQ dos Dados Abertos](https://dadosabertos.camara.leg.br/faq/faq-home.html), não há restrição a cobrar por aplicativos ou serviços que usem esses dados.
-- **Nome:** a licença do código não autoriza o uso do nome "Quadro Político" para se apresentar como este projeto ou sugerir vínculo com ele.
+- **Nome:** a licença do código não autoriza o uso do nome "República Transparente" para se apresentar como este projeto ou sugerir vínculo com ele.

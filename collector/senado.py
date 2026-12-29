@@ -48,7 +48,7 @@ def usar_mandato(n):
 
 
 def ler(url):
-    req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "quadro-politico/1.0"})
+    req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "republica-transparente/1.0"})
     for tentativa in range(8):
         try:
             with urllib.request.urlopen(req, timeout=120) as r:

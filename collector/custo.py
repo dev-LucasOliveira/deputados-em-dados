@@ -77,7 +77,7 @@ def baixar(item):
     dep, ano = item
     for tentativa in range(4):
         try:
-            req = urllib.request.Request(URL.format(dep, ano), headers={"User-Agent": "quadro-politico/1.0"})
+            req = urllib.request.Request(URL.format(dep, ano), headers={"User-Agent": "republica-transparente/1.0"})
             with urllib.request.urlopen(req, timeout=60) as r:
                 dados = ler(r.read().decode("utf-8", "replace"))
             if dados:

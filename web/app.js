@@ -1,5 +1,5 @@
 // ============================================================================
-// Quadro Político — início, perfil do deputado, comparador, teste, jogos e rotas
+// República Transparente — início, perfil do deputado, comparador, teste, jogos e rotas
 // ============================================================================
 
 import { botaoEnviar, linkFora, paginaPautas, secaoVotosDe } from "./pautas.js";
@@ -1928,7 +1928,7 @@ function jogoPainel10(mesas, params, endereco) {
       h(
         "div",
         { class: "board10-header" },
-        h("p", { class: "rotulo", style: "margin-bottom:0.35rem;" }, `Quadro Político, rodada ${seed}`),
+        h("p", { class: "rotulo", style: "margin-bottom:0.35rem;" }, `República Transparente, rodada ${seed}`),
         h("p", { class: "board10-mesa" }, mesa.rotulo),
         h("h2", { class: "board10-question" }, tema.titulo),
         h("p", { style: "margin:0; font-size:0.84rem; color:var(--ink-soft);" }, tema.sub),
@@ -3161,7 +3161,7 @@ async function rotear() {
     });
     if (rota !== rotaAtual) return;
     document.title =
-      mapaNav[rotaRaiz] && partes[0] && h1 ? `${textoCorrido(h1)} | Quadro Político` : "Quadro Político: o que fazem os seus políticos";
+      mapaNav[rotaRaiz] && partes[0] && h1 ? `${textoCorrido(h1)} | República Transparente` : "República Transparente: o que fazem os seus políticos";
 
     // Se houver âncora de seção interna na home (ex: #estados)
     if (!hashLimpo.startsWith("/")) {

@@ -14,7 +14,7 @@ REDES = {"instagram.com": "Instagram", "facebook.com": "Facebook", "twitter.com"
 
 
 def ler(url):
-    req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "quadro-politico/1.0"})
+    req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "republica-transparente/1.0"})
     for tentativa in range(5):
         try:
             with urllib.request.urlopen(req, timeout=30) as r:
