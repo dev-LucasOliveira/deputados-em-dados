@@ -32,17 +32,14 @@ export const primeiraTelaPronta = () => { doServidor = false; };
 export async function marcarCanonico() {
   if (doServidor) return;
   const endereco = telaAgora().startsWith("#/") ? telaAgora().slice(1) : "/";
-  const pessoa = /^\/(deputado|senador)\/(\d+)/.exec(endereco);
-  // `leg` só fica para quem não está no mandato atual.
-  let leg = "";
-  if (mandato && pessoa) {
-    const pasta = pessoa[1] === "senador" ? "senado/senadores" : "deputados";
-    if (!(await fetch(`data/${pasta}/${pessoa[2]}.json`, { method: "HEAD" }).then((r) => r.ok, () => false))) leg = mandato;
-    if (!telaAgora().startsWith(`#${endereco}`)) return; // já mudou de tela
+  let anteriores = [];
+  if (mandato) {
+    anteriores = await fetch("data/meta.json").then((r) => r.json()).then((m) => m.anteriores || [], () => []);
+    if ((telaAgora().startsWith("#/") ? telaAgora().slice(1) : "/") !== endereco) return; // já mudou de tela
   }
   let link = document.querySelector('link[rel="canonical"]');
   if (!link) document.head.append((link = Object.assign(document.createElement("link"), { rel: "canonical" })));
-  link.href = canonico(endereco, { leg });
+  link.href = canonico(endereco, { leg: mandato, anteriores });
 }
 
 const avisar = () => window.dispatchEvent(new Event("rota"));

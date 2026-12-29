@@ -1,5 +1,6 @@
 // Qual legislatura está na tela. A atual fica em data/; as encerradas, em data/{n}/.
 // `?leg=57` escolhe uma encerrada e acompanha a navegação (rotas.js).
+import { mandatoAcabou } from "./eleitos-regras.js";
 import { real, telaAgora } from "./rotas.js";
 
 const pedida = Number(new URLSearchParams(location.search).get("leg"));
@@ -31,11 +32,7 @@ export const compararMandatos = (cargo, id, n, outro) => `#/comparar?cargo=${car
 /** Endereço da tela no mandato `n`; sem `hash`, a que está aberta. */
 export const enderecoDe = (n, atual, hash = telaAgora()) => real(hash, n === atual ? "" : n);
 
-// O mandato acaba em 31 de janeiro, mas os dados só trocam em maio (collector/legislatura.py).
-export function mandatoAcabou(n) {
-  const hoje = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
-  return hoje >= `${2027 + 4 * (n - 57)}-02-01`;
-}
+export { mandatoAcabou };
 
 /** Aviso de gasto da cota que ainda pode subir no mandato `n`; null passados 90 dias do fim (Ato da Mesa 43/2009, art. 4º, § 12). */
 export const avisoGastoRecente = (n) =>

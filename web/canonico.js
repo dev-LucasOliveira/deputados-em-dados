@@ -4,23 +4,25 @@ import { NOME_UF } from "./formato.js";
 export const DOMINIO = "https://republicatransparente.com.br";
 export const CARGOS_DE_LISTA = ["presidente", "governador", "senador", "deputado", "estadual", "prefeito", "vereador"];
 
-/** `endereco` é o caminho com a busca. `leg`: o mandato encerrado, só para quem não está no atual. */
-export function canonico(endereco, { leg } = {}) {
+/** `endereco` é o caminho com a busca. `leg` (o ?leg= pedido) só fica se for um dos mandatos `anteriores`: outra legislatura, outro conteúdo. */
+export function canonico(endereco, { leg, anteriores = [] } = {}) {
   const url = new URL(endereco, DOMINIO);
   let [rota, ...resto] = url.pathname.split("/").filter(Boolean);
   const q = url.searchParams;
-  if (!rota) return `${DOMINIO}/`;
+  // A eleição (pelo ano) e a proposta (pelo número) são as mesmas em qualquer mandato.
+  const guardado = anteriores.includes(Number(leg)) && rota !== "eleito" && rota !== "proposta" ? `leg=${Number(leg)}` : "";
+  const com = (caminho) => `${DOMINIO}${caminho}${guardado ? `${caminho.includes("?") ? "&" : "?"}${guardado}` : ""}`;
+  if (!rota) return com("/");
   let cargo = q.get("cargo");
   if (rota === "deputados" || rota === "senadores") [rota, cargo] = ["politicos", rota.slice(0, -1).replace(/e$/, "")];
   if (rota === "politicos") {
     const uf = (q.get("uf") || "").toUpperCase();
     const temCargo = CARGOS_DE_LISTA.includes(cargo);
     const temUf = Object.hasOwn(NOME_UF, uf);
-    if (temUf && !temCargo) return `${DOMINIO}/estado/${uf}`;
+    if (temUf && !temCargo) return com(`/estado/${uf}`);
     const busca = [temCargo && `cargo=${cargo}`, temCargo && temUf && `uf=${uf}`].filter(Boolean).join("&");
-    return `${DOMINIO}/politicos${busca ? `?${busca}` : ""}`;
+    return com(`/politicos${busca ? `?${busca}` : ""}`);
   }
   if (rota === "estado" && resto[0]) resto = [resto[0].toUpperCase()];
-  const pessoa = (rota === "deputado" || rota === "senador") && resto.length;
-  return `${DOMINIO}/${[rota, ...resto].join("/")}${pessoa && leg ? `?leg=${leg}` : ""}`;
+  return com(`/${[rota, ...resto].join("/")}`);
 }

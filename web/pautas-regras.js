@@ -1,3 +1,5 @@
+import { fmtInt } from "./formato.js";
+
 // Regras fixas que traduzem o procedimento da Câmara para português comum.
 // Funções puras, sem DOM e sem rede.
 
@@ -196,3 +198,167 @@ export const isPlenario = (ev) => (ev.orgaos || []).some((o) => o.sigla === "PLE
 
 /** [sim, não] de uma votação da Câmara: campo próprio nas antigas, no texto das outras; undefined se não houver. */
 export const placarDe = (v) => v.placar || v.descricao.match(/sim: (\d+); n[ãa]o: (\d+)/i)?.slice(1).map(Number);
+
+// ---------- Tela "Agora na Câmara" (pautas.js e api/pagina.mjs) ----------
+// A data "de hoje" é a de Brasília, não a UTC.
+export const diaIso = (offset = 0) =>
+  new Date(Date.now() + offset * 86_400_000).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+export function diaLegivel(iso) {
+  const dia = iso.slice(0, 10);
+  const data = new Date(`${dia}T12:00:00`);
+  const semana = data.toLocaleDateString("pt-BR", { weekday: "long" }).replace("-feira", "");
+  const curta = `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
+  if (dia === diaIso()) return `hoje, ${curta}`;
+  if (dia === diaIso(1)) return `amanhã, ${curta}`;
+  return `${semana}, ${curta}`;
+}
+
+export const horaDe = (iso) => (iso && iso.length > 11 ? iso.slice(11, 16).replace(":", "h") : "");
+
+export const diaHora = (iso) => [diaLegivel(iso), horaDe(iso)].filter(Boolean).join(", às ");
+
+const situacaoEvento = (ev) => norm(ev.situacao);
+export const aoVivo = (ev) => situacaoEvento(ev).includes("andamento");
+export const terminou = (ev) => /encerrad|cancelad/.test(situacaoEvento(ev));
+
+export function assuntosDaPauta(itens) {
+  const porId = new Map();
+  for (const item of itens) {
+    const rel = item.proposicaoRelacionada_;
+    const prop = rel?.ementa ? rel : item.proposicao_;
+    if (!prop?.id) continue;
+    const status = statusPauta(item.topico);
+    const atual = porId.get(prop.id);
+    if (!atual || status.ordem < atual.status.ordem) porId.set(prop.id, { prop, status });
+  }
+  return [...porId.values()].sort((a, b) => a.status.ordem - b.status.ordem);
+}
+
+export function agrupar(votacoes) {
+  const grupos = new Map();
+  for (const v of votacoes) {
+    if (v.siglaOrgao !== "PLEN") continue;
+    const idBase = String(v.id).split("-")[0];
+    if (!grupos.has(idBase)) grupos.set(idBase, { idBase, votos: [] });
+    grupos.get(idBase).votos.push({ ...v, info: classificar(v.descricao, v.aprovacao) });
+  }
+  return [...grupos.values()];
+}
+
+async function buscarMateria(get, ref, afetadas) {
+  // Antes de 2019, o projeto de decreto legislativo tinha a sigla PDC.
+  const siglas = ref.sigla === "PDL" ? ["PDL", "PDC"] : [ref.sigla];
+  const igual = (p) => siglas.includes(p.siglaTipo) && Number(p.numero) === ref.numero && Number(p.ano) === ref.ano;
+  let achada = (afetadas || []).find(igual);
+  for (const sigla of siglas) {
+    if (achada) break;
+    achada = (await get(`/proposicoes?siglaTipo=${sigla}&numero=${ref.numero}&ano=${ref.ano}`))?.[0];
+  }
+  return achada ? get(`/proposicoes/${achada.id}`) : null;
+}
+
+/**
+ * Descobre de qual projeto trata um grupo de votações.
+ * O número citado no texto da votação manda: o vínculo `proposicoesAfetadas`
+ * da API às vezes aponta para outra proposta.
+ */
+export async function resolverAssunto(get, grupo) {
+  const citada = grupo.votos.map((v) => citacao(v.descricao)).find(Boolean);
+  const alvo = [...grupo.votos].sort((a, b) => b.info.peso - a.info.peso)[0];
+  const det = await get(`/votacoes/${encodeURIComponent(alvo.id)}`);
+
+  let ref = citada;
+  if (!ref) {
+    const base = await get(`/proposicoes/${grupo.idBase}`).catch(() => null);
+    if (base && TIPOS_MATERIA.includes(base.siglaTipo)) {
+      return { ref: { sigla: base.siglaTipo, numero: base.numero, ano: base.ano }, prop: base };
+    }
+    ref = citacao(base?.ementa);
+  }
+  if (!ref) return null;
+  return { ref, prop: await buscarMateria(get, ref, det?.proposicoesAfetadas) };
+}
+
+export const principalDe = (votos) => [...votos].sort((x, y) => y.info.peso - x.info.peso || y.dataHoraRegistro.localeCompare(x.dataHoraRegistro))[0];
+export const maisRecente = (a, b) => b.data.slice(0, 10).localeCompare(a.data.slice(0, 10)) || b.principal.info.peso - a.principal.info.peso;
+export const foraDaLista = (n) => (n > 1 ? `Fora da lista: ${n} votações internas ou sem projeto identificado.` : "Fora da lista: 1 votação interna ou sem projeto identificado.");
+
+export function contagemDeVotos(votos) {
+  const n = { sim: 0, nao: 0, outros: 0 };
+  for (const v of votos) {
+    const t = norm(v.tipoVoto);
+    n[t === "sim" ? "sim" : t === "nao" ? "nao" : "outros"]++;
+  }
+  return n;
+}
+
+export const resumoDaAgenda = (vivo, primeira) => (vivo
+  ? "Os deputados estão votando agora."
+  : primeira
+    ? `Próxima votação de todos os deputados: ${diaLegivel(primeira.dataHoraInicio)}, às ${horaDe(primeira.dataHoraInicio)}.`
+    : "Não há votação de todos os deputados marcada para os próximos 14 dias.");
+
+// ---------- "Já votadas": as duas Casas (acervo.js e api/) ----------
+export const TITULO_DO_ACERVO = "O que o Congresso já votou";
+export const resumoDoAcervo = (totais) => (totais
+  ? `A base tem ${fmtInt(totais.votacoes.deputado + totais.votacoes.senador)} votações da Câmara e do Senado desde ${totais.votacoes_desde}. Procure por assunto ou escolha o período.`
+  : "Procure por assunto ou escolha o período.");
+export const DECIDE_NO_SENADO = /^votação (nominal )?(d[aoe]s? )?(projetos?|propostas?|substitutivo|medida|plp?|pec|mpv|pdl|pls|plc|prs)\b/i;
+const SENADO_DE_LADO = /destac|requerimento|urgência/i;
+
+/** Uma entrada por proposta: a votação que mais decide representa o assunto; no empate, a mais recente. */
+function porProposta(votos) {
+  const propostas = new Map();
+  for (const v of votos) {
+    const p = propostas.get(v.chave);
+    if (!p) propostas.set(v.chave, { ...v, quantas: 1 });
+    else propostas.set(v.chave, { ...(v.peso > p.peso || (v.peso === p.peso && v.data > p.data) ? v : p), quantas: p.quantas + 1 });
+  }
+  return [...propostas.values()];
+}
+
+const comTitulo = (ementa, cod, extra = "") => ({
+  titulo: tituloSimples(ementa).titulo || cod,
+  // "PEC 45" e "PEC 45/2019" acham a mesma proposta.
+  busca: norm(`${cod} ${ementa} ${extra}`),
+});
+
+/** `href(id)`: o endereço da proposta, para quem chama. */
+export function acervoDaCamara(vots, materias, href) {
+  return porProposta(vots.flatMap((v) => {
+    const m = materias[v.id.split("-")[0]];
+    if (!m?.[4]) return []; // sem a ementa, não há como dizer do que se trata
+    const [sigla, numero, ano, id, ementa, termos] = m;
+    const cod = chaveMateria({ sigla, numero, ano });
+    const { peso, frase } = classificar(v.descricao, v.aprovacao);
+    return [{ chave: cod, cod, casa: "Câmara", data: v.data, peso, frase, placar: placarDe(v), href: id ? href(id) : null, ementa, termos }];
+  })).map((p) => ({ ...p, ...comTitulo(p.ementa, p.cod, p.termos) }));
+}
+
+export function acervoDoSenado(vots) {
+  return porProposta(vots.flatMap((v) => {
+    if (!v.id || !v.ementa) return [];
+    const decide = DECIDE_NO_SENADO.test(v.o_que) && !SENADO_DE_LADO.test(v.o_que);
+    const frase = decide ? (v.aprovada ? "Aprovaram o texto" : "Rejeitaram o texto") : v.aprovada ? "Aprovaram uma parte ou um pedido" : "Rejeitaram uma parte ou um pedido";
+    const cod = v.id.replace(/ \(.*$/, ""); // "PEC 32/2022 (fase 2)" é a mesma proposta
+    return [{ chave: cod, cod, casa: "Senado", data: v.data, peso: decide ? 8 : 1, frase: v.aprovada == null ? "O Senado não diz o resultado" : frase, placar: v.placar, href: v.url, fora: true, ementa: v.ementa }];
+  })).map((p) => ({ ...p, ...comTitulo(p.ementa, p.cod) }));
+}
+
+export const dataCurta = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
+
+/** A segunda linha de cada proposta. */
+export function detalheDoAcervo(p) {
+  const outras = p.quantas - 1;
+  return [
+    p.cod.replace(" ", "\u00a0"),
+    `${p.frase}${p.placar ? `, ${p.placar[0]}\u00a0a\u00a0${p.placar[1]}` : ""}`,
+    outras > 0 && `Teve mais ${fmtInt(outras)} ${outras === 1 ? "votação" : "votações"}`,
+    p.fora && p.href && "Abre a página do Senado",
+  ].filter(Boolean).join(". ") + ".";
+}
+
+/** `quando`: "de 2023 a 2027" ou "desde 1995". */
+export const contagemDoAcervo = (n, quando) => (n
+  ? `${fmtInt(n)} ${n === 1 ? "proposta votada" : "propostas votadas"} ${quando}`
+  : `Nenhuma proposta votada ${quando} com esses filtros.`);

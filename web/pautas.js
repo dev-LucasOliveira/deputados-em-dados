@@ -1,7 +1,9 @@
 import {
-  TIPOS_MATERIA, chaveMateria, citacao, classificar, isDeliberativo, isPlenario,
-  norm, proximoPasso, statusPauta, tituloSimples,
+  agrupar, aoVivo, chaveMateria, classificar, contagemDeVotos, diaHora, diaIso, diaLegivel, foraDaLista, horaDe, isDeliberativo, isPlenario,
+  assuntosDaPauta, maisRecente, norm, principalDe, proximoPasso, resolverAssunto, resumoDaAgenda, terminou, tituloSimples,
+  TIPOS_MATERIA, citacao,
 } from "./pautas-regras.js";
+export { diaLegivel };
 import { caminho, enderecoDe, legislaturas } from "./legislatura.js";
 import { noEndereco, real } from "./rotas.js";
 import { icone } from "./icones.js";
@@ -117,30 +119,11 @@ async function fetchCamara(path, { retries = 3, ttl = 20_000 } = {}) {
 
 export const get = (path, ttl = 600_000) => fetchCamara(path, { ttl }).then((r) => r.dados);
 
-// A data "de hoje" é a de Brasília, não a UTC.
-const diaIso = (offset = 0) =>
-  new Date(Date.now() + offset * 86_400_000).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
 
-export function diaLegivel(iso) {
-  const dia = iso.slice(0, 10);
-  const data = new Date(`${dia}T12:00:00`);
-  const semana = data.toLocaleDateString("pt-BR", { weekday: "long" }).replace("-feira", "");
-  const curta = `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
-  if (dia === diaIso()) return `hoje, ${curta}`;
-  if (dia === diaIso(1)) return `amanhã, ${curta}`;
-  return `${semana}, ${curta}`;
-}
-
-const horaDe = (iso) => (iso && iso.length > 11 ? iso.slice(11, 16).replace(":", "h") : "");
-
-const diaHora = (iso) => [diaLegivel(iso), horaDe(iso)].filter(Boolean).join(", às ");
 
 /** Lista de acontecimentos com a data em coluna própria. */
 export const linhaPasso = (quando, texto, title) => h("li", { title }, h("strong", null, quando), h("span", null, texto));
 
-const situacaoEvento = (ev) => norm(ev.situacao);
-const aoVivo = (ev) => situacaoEvento(ev).includes("andamento");
-const terminou = (ev) => /encerrad|cancelad/.test(situacaoEvento(ev));
 
 /** Link para fora do site, sempre com o mesmo ícone e em outra aba. */
 export const linkFora = (href, texto) =>
@@ -228,19 +211,6 @@ export function seletorDeputado(aoMudar) {
 }
 
 // ---------- O que vai ser votado ----------
-function assuntosDaPauta(itens) {
-  const porId = new Map();
-  for (const item of itens) {
-    const rel = item.proposicaoRelacionada_;
-    const prop = rel?.ementa ? rel : item.proposicao_;
-    if (!prop?.id) continue;
-    const status = statusPauta(item.topico);
-    const atual = porId.get(prop.id);
-    if (!atual || status.ordem < atual.status.ordem) porId.set(prop.id, { prop, status });
-  }
-  return [...porId.values()].sort((a, b) => a.status.ordem - b.status.ordem);
-}
-
 function cartaoPauta({ prop, status }) {
   const { titulo, altera } = tituloSimples(prop.ementa);
   const codigo = `${prop.siglaTipo} ${prop.numero}/${prop.ano}`;
@@ -328,57 +298,8 @@ function reuniaoComissao(ev) {
 }
 
 // ---------- O que acabou de ser decidido ----------
-async function buscarMateria(ref, afetadas) {
-  // Antes de 2019, o projeto de decreto legislativo tinha a sigla PDC.
-  const siglas = ref.sigla === "PDL" ? ["PDL", "PDC"] : [ref.sigla];
-  const igual = (p) => siglas.includes(p.siglaTipo) && Number(p.numero) === ref.numero && Number(p.ano) === ref.ano;
-  let achada = (afetadas || []).find(igual);
-  for (const sigla of siglas) {
-    if (achada) break;
-    achada = (await get(`/proposicoes?siglaTipo=${sigla}&numero=${ref.numero}&ano=${ref.ano}`))?.[0];
-  }
-  return achada ? get(`/proposicoes/${achada.id}`) : null;
-}
-
-/**
- * Descobre de qual projeto trata um grupo de votações.
- * O número citado no texto da votação manda: o vínculo `proposicoesAfetadas`
- * da API às vezes aponta para outra proposta.
- */
-async function resolverAssunto(grupo) {
-  const citada = grupo.votos.map((v) => citacao(v.descricao)).find(Boolean);
-  const alvo = [...grupo.votos].sort((a, b) => b.info.peso - a.info.peso)[0];
-  const det = await get(`/votacoes/${encodeURIComponent(alvo.id)}`);
-
-  let ref = citada;
-  if (!ref) {
-    const base = await get(`/proposicoes/${grupo.idBase}`).catch(() => null);
-    if (base && TIPOS_MATERIA.includes(base.siglaTipo)) {
-      return { ref: { sigla: base.siglaTipo, numero: base.numero, ano: base.ano }, prop: base };
-    }
-    ref = citacao(base?.ementa);
-  }
-  if (!ref) return null;
-  return { ref, prop: await buscarMateria(ref, det?.proposicoesAfetadas) };
-}
-
-function agrupar(votacoes) {
-  const grupos = new Map();
-  for (const v of votacoes) {
-    if (v.siglaOrgao !== "PLEN") continue;
-    const idBase = String(v.id).split("-")[0];
-    if (!grupos.has(idBase)) grupos.set(idBase, { idBase, votos: [] });
-    grupos.get(idBase).votos.push({ ...v, info: classificar(v.descricao, v.aprovacao) });
-  }
-  return [...grupos.values()];
-}
-
 export function placar(votos) {
-  const n = { sim: 0, nao: 0, outros: 0 };
-  for (const v of votos) {
-    const t = norm(v.tipoVoto);
-    n[t === "sim" ? "sim" : t === "nao" ? "nao" : "outros"]++;
-  }
+  const n = contagemDeVotos(votos);
   const total = n.sim + n.nao + n.outros;
   return h(
     "div",
@@ -721,15 +642,11 @@ export function secaoDecididos() {
   let semAssunto = 0;
 
   function desenhar() {
-    const ordenados = [...assuntos.values()].sort(
-      (a, b) => b.data.slice(0, 10).localeCompare(a.data.slice(0, 10)) || b.principal.info.peso - a.principal.info.peso
-    );
+    const ordenados = [...assuntos.values()].sort(maisRecente);
     lista.replaceChildren(
       ...ordenados.map(cartaoDecisao),
       ...(semAssunto
-        ? [h("p", { class: "pt-nota" }, semAssunto > 1
-              ? `Fora da lista: ${semAssunto} votações internas ou sem projeto identificado.`
-              : "Fora da lista: 1 votação interna ou sem projeto identificado.")]
+        ? [h("p", { class: "pt-nota" }, foraDaLista(semAssunto))]
         : [])
     );
   }
@@ -740,7 +657,7 @@ export function secaoDecididos() {
     await Promise.all(
       lote.map(async (grupo) => {
         try {
-          const r = await resolverAssunto(grupo);
+          const r = await resolverAssunto(get, grupo);
           if (!r) {
             semAssunto += grupo.votos.length;
             return;
@@ -758,9 +675,7 @@ export function secaoDecididos() {
 
     await Promise.all(
       [...assuntos.values()].map(async (a) => {
-        const principal = [...a.votos].sort(
-          (x, y) => y.info.peso - x.info.peso || y.dataHoraRegistro.localeCompare(x.dataHoraRegistro)
-        )[0];
+        const principal = principalDe(a.votos);
         if (principal.id === a.principal?.id && a.lista) return;
         a.principal = principal;
         a.data = a.votos.map((v) => v.dataHoraRegistro).sort().at(-1);
@@ -830,11 +745,7 @@ export async function paginaPautas() {
       const vivo = plenario.find(aoVivo);
       const primeira = vivo || plenario[0];
 
-      resumo.textContent = vivo
-        ? "Os deputados estão votando agora."
-        : primeira
-          ? `Próxima votação de todos os deputados: ${diaLegivel(primeira.dataHoraInicio)}, às ${horaDe(primeira.dataHoraInicio)}.`
-          : "Não há votação de todos os deputados marcada para os próximos 14 dias.";
+      resumo.textContent = resumoDaAgenda(vivo, primeira);
       // Sem nada marcado (recesso), a frase acima já diz tudo: os blocos vazios saem.
       blocoProximas.hidden = !primeira;
       blocoComissoes.hidden = !eventos.some((e) => !isPlenario(e));

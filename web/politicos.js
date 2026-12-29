@@ -1,6 +1,7 @@
 // O que vale para qualquer cargo: cartão, lista (#/politicos) e página do estado (#/estado/{UF}).
 // Cargo novo entra em CARGOS, só quando tiver dados. Os que vêm da Justiça Eleitoral têm lista própria em eleitos.js.
 // app.js e este arquivo se importam: nada daqui pode usar app.js antes de uma página abrir.
+import { afastado, entrouSuplente, tituloSituacao } from "./eleitos-regras.js";
 import { DE_UF } from "./formato.js";
 import { ir, telaAgora, trocarEndereco } from "./rotas.js";
 import { h } from "./pautas.js";
@@ -27,8 +28,6 @@ export const contar = (n, cargo) => `${fmtInt(n)} ${n === 1 ? CARGOS[cargo].um :
 const porNome = (a, b) => a.nome.localeCompare(b.nome, "pt-BR");
 
 const SAIU = { renuncia: "Renunciou ao mandato", morte: "Morreu", perda: "Perdeu o mandato", recontagem: "Perdeu a vaga na recontagem dos votos", afastamento: "Se afastou do cargo" };
-const entrouSuplente = (p) => p.suplente || p.entrou === "suplente";
-const afastado = (p) => p.saida?.[0] === "afastamento" && !entrouSuplente(p); // a vaga continua no nome da pessoa
 /** "Renunciou ao mandato em 20/02/2024"; sem motivo oficial, só a data. */
 function comoSaiu([motivo, dia], suplente) {
   return `${SAIU[motivo] || (suplente ? "Era suplente e saiu" : "Saiu")} em ${fmtData(dia)}`;
@@ -36,9 +35,10 @@ function comoSaiu([motivo, dia], suplente) {
 // Quem saiu, ou entrou como suplente, tem de ser reconhecido sem abrir o perfil.
 function etiquetaDe(p, encerrado) {
   if (p.tse) return null; // a fonte só conta a eleição
-  if (!p.noCargo) return encerrado ? "Saiu antes do fim do mandato" : afastado(p) ? "Fora do cargo hoje" : "Não está mais no cargo";
+  if (!p.noCargo) return tituloSituacao(p, encerrado);
   if (!entrouSuplente(p)) return null;
-  return p.suplente_de ? `Suplente, no lugar de ${p.suplente_de}` : "Suplente em exercício";
+  if (p.suplente_de) return `Suplente, no lugar de ${p.suplente_de}`;
+  return encerrado ? tituloSituacao(p, encerrado) : "Suplente em exercício";
 }
 
 /** Aviso no topo do perfil: a pessoa está no cargo? Se não foi a eleita para a vaga, por que está ou esteve nela? */
@@ -53,7 +53,7 @@ export function avisoSituacao(p, { encerrado = false, comPerfil = new Set() } = 
     const fora = afastado(p);
     const agora = !encerrado && p.chapa?.find(([, id]) => id === p.na_vaga);
     const licenca = fora && p.m?.licencas?.findLast((l) => !l.fim);
-    return caixa(encerrado ? "Saiu antes do fim do mandato" : fora ? "Fora do cargo hoje" : "Não está mais no cargo",
+    return caixa(tituloSituacao(p, encerrado),
       suplente && !minha && "Era suplente e ocupou a vaga de um deputado por um tempo.",
       p.entrou === "efetivado" && "Entrou como suplente e ficou com a vaga de vez.",
       minha?.[0] > 0 && [`Era ${minha[0]}º suplente de `, comLink(titular), " e ocupou a vaga por um tempo."],
@@ -62,15 +62,15 @@ export function avisoSituacao(p, { encerrado = false, comPerfil = new Set() } = 
   }
   if (suplente && minha) {
     const s = p.titular_saiu;
-    return caixa(encerrado ? "Terminou o mandato como suplente" : "Está no cargo como suplente",
+    return caixa(tituloSituacao(p, encerrado),
       ["A vaga era de ", comLink(titular), s ? `, que ${SAIU[s[0]].charAt(0).toLowerCase()}${SAIU[s[0]].slice(1)} em ${fmtData(s[1])}.` : "."],
       `Entrou porque era ${minha[0]}º suplente na mesma chapa.`);
   }
   if (suplente) {
-    return caixa(encerrado ? "Terminou o mandato como suplente" : "Está no cargo como suplente",
+    return caixa(tituloSituacao(p, encerrado),
       "Não ficou entre os eleitos. Entrou porque um deputado se afastou e era a sua vez na lista de suplentes do partido ou da federação.");
   }
-  return p.entrou === "efetivado" ? caixa("Entrou como suplente", "Não ficou entre os eleitos no começo. Era suplente, entrou quando uma vaga abriu e ficou com ela de vez.") : null;
+  return p.entrou === "efetivado" ? caixa(tituloSituacao(p, encerrado), "Não ficou entre os eleitos no começo. Era suplente, entrou quando uma vaga abriu e ficou com ela de vez.") : null;
 }
 
 /** Todas as pessoas do mandato em tela, menos as dos cargos que só abrem por estado, em ordem alfabética, com `cargo`, `noCargo` e `etiqueta`. */

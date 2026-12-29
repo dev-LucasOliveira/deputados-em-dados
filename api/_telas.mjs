@@ -3,8 +3,8 @@
 import { DE_UF, fmtBRL, fmtInt, fmtPct, fmtPct0, NOME_UF } from "../web/formato.js";
 import { anosDosMandatos, anosNoGoverno, contagensDoSenado, somarCarreira } from "../web/carreira.js";
 import { conhecidosPrimeiro } from "../web/conhecidos.js";
-import { classificar, norm } from "../web/pautas-regras.js";
-import { anoDaEleicao, jaComecou, legivel, marcarTrocas, mesmaCidade, MUNICIPAIS, pessoaDe, siglaLegivel, TSE_COMPLETO } from "../web/eleitos-regras.js";
+import { classificar, norm, resumoDoAcervo, TITULO_DO_ACERVO } from "../web/pautas-regras.js";
+import { anoDaEleicao, jaComecou, legivel, mandatoAcabou, marcarTrocas, mesmaCidade, MUNICIPAIS, pessoaDe, siglaLegivel, tituloSituacao, TSE_COMPLETO } from "../web/eleitos-regras.js";
 import { doLugar, MEDIDAS } from "../web/resultados-conta.js";
 import { carregarProposta } from "./_proposta.mjs";
 
@@ -49,7 +49,7 @@ export function leitor(origem, leg) {
     const n = await guardado(pedido);
     if (cargo === "senador") {
       return (await json(`${pasta(n)}senado/senadores.json`)).map((s) => ({
-        id: s.id, cargo, n, nome: s.nome, partido: siglaLegivel(s.partido), uf: s.uf, m: s.m, noCargo: s.no_cargo,
+        id: s.id, cargo, n, nome: s.nome, partido: siglaLegivel(s.partido), uf: s.uf, m: s.m, noCargo: s.no_cargo, saida: s.saida,
         votou: s.m.votou_pct, governo: s.m.governo_pct, proprios: s.m.projetos_principal,
         suplente: Boolean(s.suplente), fotos: [`data/senado/fotos/${s.id}.webp`, `https://legis.senado.leg.br/senadores/fotos-oficiais/${s.id}`],
       }));
@@ -59,7 +59,7 @@ export function leitor(origem, leg) {
     return lista.map((d) => ({
       id: d.id, cargo, n, nome: d.nome === d.nome.toUpperCase() ? legivel(d.nome) : d.nome, partido: siglaLegivel((d.siglaPartido || "").replace(/\*+$/, "")), uf: d.siglaUf, m: d.m,
       votou: d.m.participacao_votos, governo: d.m.alinhamento_governo, proprios: d.m.projetos_peso_autor_principal,
-      noCargo: d.no_cargo ?? (!fim || d.m.fim === fim), suplente: d.entrou === "suplente", fotos: [d.urlFoto],
+      noCargo: d.no_cargo ?? (!fim || d.m.fim === fim), suplente: d.entrou === "suplente", entrou: d.entrou, saida: d.saida, fotos: [d.urlFoto],
     }));
   }
 
@@ -149,7 +149,7 @@ async function numerosDoMandato(d, p) {
       .filter(([, , x]) => x?.quando).map(([rot, fmt, x]) => [rot, fmt(x.depois), x.antes != null && `era ${fmt(x.antes)}`]);
   } catch { return []; }
 }
-const situacao = (p) => (p.tse ? "" : !p.noCargo ? (p.n ? "Saiu antes do fim do mandato" : "Fora do cargo hoje") : p.suplente ? "Suplente em exercício" : "");
+const situacao = async (d, p) => (p.tse ? "" : tituloSituacao(p, Boolean(p.n) || mandatoAcabou((await d.json("meta.json")).legislatura)) || "");
 
 // Cada aba do perfil tem prévia própria.
 const ABAS = {
@@ -166,7 +166,7 @@ async function telaPessoa(d, p, aba) {
   if (!p) return null;
   const onde = CARGOS[p.cargo].onde(p);
   const quando = p.tse ? `Eleição de ${p.ano}` : await d.periodo(p.n, p.cargo);
-  const base = { tipo: "pessoa", foto: p, topo: onde, nome: p.nome, linha: [p.partido, quando].filter(Boolean).join(". "), aviso: situacao(p) };
+  const base = { tipo: "pessoa", foto: p, topo: onde, nome: p.nome, linha: [p.partido, quando].filter(Boolean).join(". "), aviso: await situacao(d, p) };
   const frase = (ns) => ns.map(([rot, v]) => `${v} ${rot}`).join(", ");
 
   if (aba === "emendas" && p.cargo === "deputado" && !p.n) {
@@ -350,6 +350,11 @@ export async function telaDe(endereco, origem) {
       case "jogos": return telaJogos(q);
       case "proposta": return numero ? telaProposta(d, resto[0]) : null;
       default: {
+        // Como na tela (pautas.js): em mandato guardado ou em "Já votadas", Pautas é o acervo das duas Casas.
+        if (rota === "pautas" && (q.get("ver") === "historico" || (await d.guardado()))) {
+          const texto = resumoDoAcervo(await d.json("totais.json").catch(() => null));
+          return { titulo: TITULO_DO_ACERVO, texto, imagem: { tipo: "texto", topo: FIXAS.pautas[2], titulo: TITULO_DO_ACERVO } };
+        }
         const f = Object.hasOwn(FIXAS, rota) && FIXAS[rota];
         return f ? { titulo: f[0], texto: f[1], imagem: { tipo: "texto", topo: f[2], titulo: f[0], desenho: f[3] } } : null;
       }

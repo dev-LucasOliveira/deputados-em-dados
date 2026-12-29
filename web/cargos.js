@@ -2,8 +2,9 @@
 // Não importa app.js (evita ciclo). Cargo novo entra em CARGOS só quando tiver dados.
 import { arquivoDe, avisoGastoRecente, caminho, legislaturas, mandatoAcabou } from "./legislatura.js";
 import { h } from "./pautas.js";
-import { chaveMateria, classificar, tituloSimples } from "./pautas-regras.js";
+import { chaveMateria, classificar, DECIDE_NO_SENADO, tituloSimples } from "./pautas-regras.js";
 import { fmtBRL, fmtDec, fmtInt, fmtPct, fmtPct0 } from "./formato.js";
+import { METRICAS_CAMARA } from "./metodologia.js";
 import { CARGOS_TSE } from "./eleitos-dados.js";
 import { contagensDoSenado } from "./carreira.js";
 import { conhecidosPrimeiro, ehConhecido, elencoDosJogos, temConhecidos } from "./conhecidos.js";
@@ -59,22 +60,9 @@ export const VOTO_CAMARA = { S: "Sim", N: "Não", A: "Abstenção", O: "Obstruç
 export const VOTO_SENADO = { S: "Sim", N: "Não", A: "Abstenção", P: "Presente, não votou", M: "Em atividade do Senado", L: "De licença", F: "Faltou", X: "Presidia a sessão" };
 
 const contou = (v) => ["S", "N", "A", "O"].includes(v);
-export const DECIDE_NO_SENADO = /^votação (nominal )?(d[aoe]s? )?(projetos?|propostas?|substitutivo|medida|plp?|pec|mpv|pdl|pls|plc|prs)\b/i;
+export { DECIDE_NO_SENADO };
 
-// ---------- Métricas da Câmara ----------
-export const METRICAS_CAMARA = [
-  { k: "participacao_votos", rot: "Votações em que votou", dica: "De cada 100 votações com nome registrado no Plenário, em quantas votou. O tempo de licença não conta.", fmt: fmtPct, pct: true },
-  { k: "presenca_plenario", rot: "Sessões em que esteve presente", dica: "De cada 100 sessões de votação do Plenário, em quantas registrou presença. O tempo de licença não conta.", fmt: fmtPct, pct: true },
-  { k: "alinhamento_governo", rot: "Votou como o governo pediu", dica: "De cada 100 votos Sim ou Não, quantos foram iguais ao que o líder do governo pediu. Mostra posição, não qualidade.", fmt: fmtPct, pct: true },
-  { k: "alinhamento_partido", rot: "Votou como o partido pediu", dica: "De cada 100 votos, quantos foram iguais ao que o partido (ou a federação) pediu no dia. Só aparece com pelo menos 20 votações desse tipo.", fmt: fmtPct, pct: true },
-  { k: "projetos_peso_autor_principal", rot: "Projetos em que é o primeiro autor", dica: "Projetos de lei e propostas de mudança na Constituição em que o deputado é o primeiro a assinar.", fmt: fmtInt },
-  { k: "projetos_principal_por_ano", rot: "Projetos por ano, como primeiro autor", dica: "Os projetos em que é o primeiro autor, divididos pelos anos em que esteve no cargo. O tempo de licença não conta.", fmt: fmtDec },
-  { k: "projetos_peso", rot: "Projetos que assinou, sozinho ou com colegas", dica: "Todos os projetos de lei e propostas de mudança na Constituição com a assinatura do deputado, mesmo sem ser o primeiro da lista.", fmt: fmtInt },
-  { k: "leis_principal", rot: "Leis em que é o primeiro autor", dica: "Propostas que viraram lei e que têm o deputado como o primeiro a assinar.", fmt: fmtInt },
-  { k: "leis_coautor", rot: "Leis que assinou junto", dica: "Outras leis em que assinou com colegas, sem ser o primeiro da lista.", fmt: fmtInt },
-  { k: "cota_mensal", rot: "Gasto médio por mês com a cota", dica: "A cota é o dinheiro público para passagens, combustível, escritório e divulgação. O limite muda conforme o estado.", fmt: fmtBRL },
-  { k: "cota_teto_pct", rot: "Quanto usou do limite da cota", dica: "Parte do limite do seu estado que foi usada. Serve para comparar estados com limites diferentes. Pode passar de 100%: líderes e presidentes de comissão têm um adicional, e há passagens pagas fora do limite.", fmt: fmtPct, pct: true },
-];
+export { METRICAS_CAMARA };
 
 const MEDIDAS_SENADO = [
   { k: "votou_pct", rot: "Votações em que votou", fmt: fmtPct, pct: true },
