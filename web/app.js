@@ -9,6 +9,7 @@ import { paginaRenovacao } from "./renovacao.js";
 import { emCartaz } from "./renovacao-regras.js";
 import { linhaDosPartidos, paginaTrocas } from "./trocas.js";
 import { paginaRepresenta } from "./representa.js";
+import { paginaDadosAbertos } from "./dados-abertos.js";
 import "./menu.js";
 import { ir, real, telaAgora, trocarEndereco, marcarCanonico, primeiraTelaPronta } from "./rotas.js";
 import { milhar } from "./formato.js";
@@ -802,6 +803,7 @@ async function paginaHome() {
     emCartaz() && ["#/renovacao", "Quem chega e quem sai"],
     ["#/trocas", "Quem mudou de partido"],
     ["#/jogos", "Jogos"],
+    ["#/dados-abertos", "Dados para a sua IA"],
     ["#/metodologia", "De onde vêm os números"],
   ].filter(Boolean).map(([href, nome]) => h("li", {}, h("a", { href }, nome)))));
   const secHero = h(
@@ -3005,6 +3007,7 @@ async function rotear() {
     trocas: "politicos",
     "quem-me-representa": "politicos",
     metodologia: "metodologia",
+    "dados-abertos": "metodologia",
   };
   const navAtiva = mapaNav[rotaRaiz] || (cargoPorRota(rotaRaiz) || cargoPorRotaAntiga(rotaRaiz) ? "politicos" : "home");
 
@@ -3038,6 +3041,7 @@ async function rotear() {
     else if (partes[0] === "renovacao") view = await paginaRenovacao(params);
     else if (partes[0] === "trocas") view = await paginaTrocas(params);
     else if (partes[0] === "quem-me-representa") view = await paginaRepresenta(params);
+    else if (partes[0] === "dados-abertos") view = paginaDadosAbertos();
     else if (partes[0] === "metodologia") view = await paginaMetodologia();
     else view = await paginaHome();
 

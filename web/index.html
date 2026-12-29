@@ -91,7 +91,14 @@
               <li><a href="/jogos?modo=cegas">Escolha às cegas</a></li>
             </ul>
           </li>
-          <li><a href="/metodologia" data-nav="metodologia">Sobre</a></li>
+          <li class="tem-lista">
+            <a href="/metodologia" data-nav="metodologia">Sobre</a>
+            <button type="button" class="abre-lista" aria-expanded="false" aria-controls="lista-sobre" aria-label="Opções de Sobre"></button>
+            <ul id="lista-sobre">
+              <li><a href="/metodologia">De onde vêm os números</a></li>
+              <li><a href="/dados-abertos">Dados para a sua IA</a></li>
+            </ul>
+          </li>
         </ul>
       </nav>
     </div>
@@ -117,6 +124,7 @@
           <li><a href="/trocas">Quem mudou de partido</a></li>
           <li><a href="/afinidade">Afinidade</a></li>
           <li><a href="/jogos">Jogos</a></li>
+          <li><a href="/dados-abertos">Dados para a sua IA</a></li>
           <li><a href="/metodologia">De onde vêm os números</a></li>
         </ul>
       </div>

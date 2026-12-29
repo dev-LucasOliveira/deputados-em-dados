@@ -435,6 +435,7 @@ select {
   .site-nav > ul > li:is(:hover, .aberta) > a { color: var(--ink); }
   .site-nav > ul > li > a[aria-current="page"] { color: var(--ink); font-weight: 600; box-shadow: inset 0 -3px var(--dourado); }
   .site-nav ul ul { display: none; position: absolute; z-index: 1; inset-block-start: calc(100% - 6px); inset-inline-start: -0.45rem; min-inline-size: 14rem; padding: 0.5rem; border: 1px solid var(--line); border-radius: var(--raio-g); background: var(--bg); box-shadow: var(--sombra-alta); }
+  .site-nav > ul > li:last-child > ul { inset-inline: auto -0.45rem; }
   .site-nav .aberta > ul { display: block; }
   .site-nav ul ul a { padding-inline: 0.75rem; border-radius: var(--raio); font-size: 0.94rem; white-space: nowrap; }
   .site-nav ul ul a:hover { background: var(--trilho); }
@@ -3508,3 +3509,15 @@ button.no-tempo-mandato[aria-pressed="true"] { background: var(--areia); }
 .renova-escolha > .filter-field:has([autocomplete="postal-code"]) { flex: 0 1 14rem; }
 @media (max-width: 480px) { .renova-escolha > .filter-field:has([autocomplete="postal-code"]) { flex: 1 1 100%; } }
 .rep-lugar + .quiz-meta { margin-top: .6rem; max-width: 68ch; }
+
+/* Dados para a sua IA */
+.arquivos { list-style: none; margin: 0.75rem 0; padding: 0; max-inline-size: 52rem; }
+.arquivos li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 1.5rem; padding-block: 0.9rem; border-block-end: 1px solid var(--line); }
+.arquivos li > div:first-child { flex: 1 1 18rem; display: grid; gap: 0.15rem; }
+.arquivos span { color: var(--ink-soft); }
+.arquivos-botoes { display: flex; gap: 0.5rem; }
+.pedido-ia { margin: 0.75rem 0 1rem; padding-inline-start: 1rem; border-inline-start: 3px solid var(--dourado); max-inline-size: 60ch; }
+.perguntas-ia { margin: 0.75rem 0 1.25rem; padding-inline-start: 1.2rem; max-inline-size: 60ch; }
+.perguntas-ia li { margin-block: 0.4rem; }
+.pagina-lista > .arquivos ~ .titulo-bloco { margin-block-start: 2rem; }
+.pagina-lista > .pagina-topo + .titulo-bloco { margin-block-start: 1.75rem; }

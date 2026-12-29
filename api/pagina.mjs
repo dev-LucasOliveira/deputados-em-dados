@@ -2,6 +2,7 @@
 // a descrição, o canonical, os dados estruturados e o conteúdo da tela pedida. Separado de previa.mjs porque a
 // CDN guarda por URL, não por user-agent. Quem entra aqui é decidido em vercel.json.
 import { ARQUIVO, CASAS, daCasa, explica, GRUPOS, textos } from "../web/renovacao-regras.js";
+import { ABERTURA_DADOS, ARQUIVOS_DADOS, AVISO_DADOS, PASTA_DADOS, PEDIDO_DADOS, PERGUNTAS_DADOS, TITULO_DADOS } from "../web/dados-regras.js";
 import { ABERTURA_REPRESENTA, SEGREDO_CEP, TITULO_REPRESENTA } from "../web/representa-regras.js";
 import { aberturaTrocas, ARQUIVO_TROCAS, CASAS_TROCAS, daCasaTrocas, frase, NOTA_TROCAS, partidosDoMandato, TITULO_TROCAS } from "../web/trocas-regras.js";
 import { canonico, CARGOS_DE_LISTA, DOMINIO } from "../web/canonico.js";
@@ -498,6 +499,22 @@ async function deRenovacao(d) {
   };
 }
 
+function deDadosAbertos() {
+  const arquivos = Object.entries(ARQUIVOS_DADOS);
+  return {
+    titulo: `${TITULO_DADOS}: baixe em texto ou JSON | ${SITE}`, h1: TITULO_DADOS, migalhas: [inicio, [TITULO_DADOS]],
+    descricao: ABERTURA_DADOS,
+    corpo: p(ABERTURA_DADOS) + h2("Arquivos") +
+      ul(arquivos.map(([nome, [titulo, oQueTem]]) => `${esc(titulo)}: ${esc(oQueTem)} ${a(`/${PASTA_DADOS}/${nome}.md`, "Texto")}, ${a(`/${PASTA_DADOS}/${nome}.json`, "JSON")}`)) +
+      h2("Pedido para mandar à IA junto com o arquivo") + p(PEDIDO_DADOS) + h2("Perguntas para fazer") + ul(PERGUNTAS_DADOS.map(esc)) +
+      p(AVISO_DADOS) + ul([a("/politicos", "Políticos"), a("/metodologia", "De onde vêm os números")]),
+    dados: { "@type": "DataCatalog", name: TITULO_DADOS, description: ABERTURA_DADOS, isAccessibleForFree: true, dataset: arquivos.map(([nome, [titulo, oQueTem]]) => ({
+      "@type": "Dataset", name: titulo, description: `${titulo}, do site ${SITE}. ${oQueTem}`, isAccessibleForFree: true, creator: { "@type": "Organization", name: SITE, url: DOMINIO },
+      distribution: [["md", "text/markdown"], ["json", "application/json"]].map(([tipo, formato]) => ({ "@type": "DataDownload", encodingFormat: formato, contentUrl: `${DOMINIO}/${PASTA_DADOS}/${nome}.${tipo}` })),
+    })) },
+  };
+}
+
 function deRepresenta() {
   return {
     titulo: `${TITULO_REPRESENTA}: veja pelo CEP | ${SITE}`, h1: TITULO_REPRESENTA, migalhas: [inicio, politicos, [TITULO_REPRESENTA]],
@@ -546,6 +563,7 @@ async function telaPagina(d, url) {
     }
     case "renovacao": return deRenovacao(d);
     case "trocas": return deTrocas(d);
+    case "dados-abertos": return deDadosAbertos();
     case "quem-me-representa": return deRepresenta();
     case "rankings": return deRankings(d, q);
     case "proposta": return numero ? deProposta(d, resto[0]) : naoExiste();

@@ -6,6 +6,7 @@ import * as esbuild from "esbuild";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { escrever } from "./dados-em-texto.mjs";
 
 const raiz = import.meta.dirname;
 const parar = (motivo) => {
@@ -21,7 +22,7 @@ const dados = path.join(raiz, "web/data");
 if (destino) {
   fs.mkdirSync(site, { recursive: true });
   for (const nome of fs.readdirSync(path.join(raiz, "web"))) {
-    if (nome !== "data" && nome !== "montado") fs.cpSync(path.join(raiz, "web", nome), path.join(site, nome), { recursive: true });
+    if (!["data", "montado", "dados"].includes(nome)) fs.cpSync(path.join(raiz, "web", nome), path.join(site, nome), { recursive: true });
   }
   for (const nome of ["api", "vercel.json", "package.json"]) fs.cpSync(path.join(raiz, nome), path.join(destino, nome), { recursive: true });
   for (const [de, para] of [[dados, path.join(site, "data")], [path.join(raiz, "node_modules"), path.join(destino, "node_modules")]]) {
@@ -69,6 +70,9 @@ for (const nome of arquivos) {
 const indice = JSON.stringify(mandatos);
 const arquivoIndice = `montado/mandatos-${hash(indice)}.json`;
 fs.writeFileSync(path.join(site, arquivoIndice), indice);
+
+// ---------- Dados em texto, para as IAs ----------
+escrever(site, dados);
 
 // ---------- index.html ----------
 let html = fs.readFileSync(path.join(site, "index.html"), "utf8");
