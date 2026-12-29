@@ -2,6 +2,7 @@
 // a descrição, o canonical, os dados estruturados e o conteúdo da tela pedida. Separado de previa.mjs porque a
 // CDN guarda por URL, não por user-agent. Quem entra aqui é decidido em vercel.json.
 import { ARQUIVO, CASAS, daCasa, explica, GRUPOS, textos } from "../web/renovacao-regras.js";
+import { ABERTURA_CORRECOES, COMO_AVISAR, CORRECOES, ERRO_NA_FONTE, LINK_AVISAR, TITULO_CORRECOES } from "../web/correcoes-regras.js";
 import { ABERTURA_DADOS, ARQUIVOS_DADOS, AVISO_DADOS, PASTA_DADOS, PEDIDO_DADOS, PERGUNTAS_DADOS, TITULO_DADOS } from "../web/dados-regras.js";
 import { ABERTURA_REPRESENTA, SEGREDO_CEP, TITULO_REPRESENTA } from "../web/representa-regras.js";
 import { aberturaTrocas, ARQUIVO_TROCAS, CASAS_TROCAS, daCasaTrocas, frase, NOTA_TROCAS, partidosDoMandato, TITULO_TROCAS } from "../web/trocas-regras.js";
@@ -499,6 +500,17 @@ async function deRenovacao(d) {
   };
 }
 
+function deCorrecoes() {
+  return {
+    titulo: `${TITULO_CORRECOES}: o que já mudou e como avisar de um erro | ${SITE}`, h1: TITULO_CORRECOES, migalhas: [inicio, [TITULO_CORRECOES]],
+    descricao: ABERTURA_CORRECOES,
+    corpo: p(ABERTURA_CORRECOES) + h2("Achou um erro?") + p(COMO_AVISAR) + ul([a(LINK_AVISAR, "Avisar de um erro")]) + h2("O que já corrigimos") +
+      ul(CORRECOES.map((c) => `${data(c.data)}. ${esc(c.titulo)}. Estava errado: ${esc(c.errado)} Como ficou: ${esc(c.certo)} ${a(c.link, "Ver a mudança no código")}`)) +
+      p(ERRO_NA_FONTE) + ul([a("/metodologia", "De onde vêm os números")]),
+    dados: { "@type": "WebPage", name: TITULO_CORRECOES, description: ABERTURA_CORRECOES, dateModified: CORRECOES[0].data },
+  };
+}
+
 function deDadosAbertos() {
   const arquivos = Object.entries(ARQUIVOS_DADOS);
   return {
@@ -563,6 +575,7 @@ async function telaPagina(d, url) {
     }
     case "renovacao": return deRenovacao(d);
     case "trocas": return deTrocas(d);
+    case "correcoes": return deCorrecoes();
     case "dados-abertos": return deDadosAbertos();
     case "quem-me-representa": return deRepresenta();
     case "rankings": return deRankings(d, q);

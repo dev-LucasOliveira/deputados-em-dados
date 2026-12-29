@@ -3521,3 +3521,12 @@ button.no-tempo-mandato[aria-pressed="true"] { background: var(--areia); }
 .perguntas-ia li { margin-block: 0.4rem; }
 .pagina-lista > .arquivos ~ .titulo-bloco { margin-block-start: 2rem; }
 .pagina-lista > .pagina-topo + .titulo-bloco { margin-block-start: 1.75rem; }
+
+/* Correções */
+.correcoes-texto { margin: 0.6rem 0 1rem; max-inline-size: 60ch; }
+.pagina-lista > .quiz-meta ~ .titulo-bloco { margin-block-start: 2rem; }
+.correcoes { list-style: none; margin: 0.5rem 0 1.25rem; padding: 0; max-inline-size: 44rem; }
+.correcoes li { padding-block: 1.1rem; border-block-end: 1px solid var(--line); }
+.correcoes time { color: var(--ink-soft); font-size: 0.9rem; }
+.correcoes h3 { margin: 0.1rem 0 0.4rem; font-size: 1.1rem; }
+.correcoes p { margin: 0 0 0.35rem; }

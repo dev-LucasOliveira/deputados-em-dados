@@ -25,6 +25,7 @@ Câmara dos Deputados, Senado Federal, Portal da Transparência, Tesouro Naciona
 - [Teste de afinidade](https://republicatransparente.com.br/afinidade)
 - [Jogos](https://republicatransparente.com.br/jogos)
 - [Dados para a sua IA](https://republicatransparente.com.br/dados-abertos)
+- [Correções](https://republicatransparente.com.br/correcoes)
 - [De onde vêm os números](https://republicatransparente.com.br/metodologia)
 
 ## Dados completos em texto
