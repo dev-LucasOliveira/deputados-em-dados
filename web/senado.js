@@ -1,5 +1,6 @@
 // Senado: leitura dos dados e perfil (#/senador/{id}); a lista fica em politicos.js. Dados de collector/senado.py.
 // app.js e este arquivo se importam: nada daqui pode usar app.js antes de uma página abrir.
+import { linhaDosPartidos } from "./trocas.js";
 import { buscarDado } from "./dados.js";
 import { h } from "./pautas.js";
 import { CARGOS, MORADIA_SENADO } from "./cargos.js";
@@ -289,8 +290,8 @@ export async function paginaSenador(id) {
     getJSON("data/senado/recursos.json").then((r) => (r.legislatura === meta.legislatura ? r : null)).catch(() => null),
   ]);
   const eleicoes = doTse && blocoEleicoesSenador(doTse.senadores[id], Number(s.mandato[0].slice(0, 4)) - 1);
-  const outros = await outrosMandatos(id, CARGOS.senador.rota, CARGOS.senador.pasta);
   const nesta = meta.legislatura;
+  const [outros, partidos] = await Promise.all([outrosMandatos(id, CARGOS.senador.rota, CARGOS.senador.pasta), linhaDosPartidos("senador", id, nesta)]);
   const encerrado = arquivada || mandatoAcabou(atual);
   const comPerfil = new Set(lista.map((x) => x.id));
 
@@ -315,6 +316,7 @@ export async function paginaSenador(id) {
           h("p", { class: "perfil-partido" }, `Senado Federal, ${partidoDe(s)}, ${s.uf}`),
           h("p", { class: "quiz-meta", style: "margin:0.35rem 0 0;" },
             s.suplente ? `Vaga de ${s.suplente_de}, mandato de ${anos}.` : `Mandato de ${anos}.`),
+          partidos,
           credito && h("p", { class: "foto-credito" }, credito))),
       avisoSituacao({ ...s, cargo: "senador", noCargo: s.no_cargo }, { encerrado, comPerfil }),
       h("div", { class: "perfil-acoes" },

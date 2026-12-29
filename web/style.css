@@ -3489,3 +3489,10 @@ button.no-tempo-mandato[aria-pressed="true"] { background: var(--areia); }
 .dep-grid-4.compacta .dep-photo-frame:has(~ .renova-detalhe) { grid-row-end: span 3; }
 .renova-detalhe { margin: 0; color: var(--ink-soft); font-size: 0.875rem; }
 @media (max-width: 480px) { .renova-escolha { inline-size: 100%; } .renova-escolha .pt-filtros { gap: 0.4rem; } .renova-escolha .pt-chip { padding-inline: 0.7rem; } .renova-escolha .filter-field { flex: 1 1 100%; } }
+
+/* Quem mudou de partido: nome e data na mesma linha, também no celular. */
+.pagina-topo + .renova-escolha { margin-top: 1.5rem; }
+.trocas .pt-linha { grid-template-columns: minmax(0, 1fr) auto; }
+.trocas .pt-linha .pt-linha-titulo { grid-area: 1 / 1; }
+.trocas .pt-linha .pt-linha-data { grid-area: 1 / 2; }
+.trocas .pt-linha .pt-linha-meta { grid-column: 1 / -1; }

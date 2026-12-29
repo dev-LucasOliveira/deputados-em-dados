@@ -1,6 +1,7 @@
 // O que a prévia de cada link do site diz e mostra. Recebe o endereço (/politicos?cargo=presidente&leg=55) e devolve
 // { titulo, texto, imagem, ok }. Vale sozinho para mandato, eleição ou pessoa nova: tudo sai dos dados do site.
 import { ARQUIVO, CASAS, daCasa, GRUPOS, textos } from "../web/renovacao-regras.js";
+import { aberturaTrocas, ARQUIVO_TROCAS, CASAS_TROCAS, daCasaTrocas, TITULO_TROCAS } from "../web/trocas-regras.js";
 import { DE_UF, fmtBRL, fmtDec, fmtInt, fmtPct, fmtPct0, NOME_UF } from "../web/formato.js";
 import { anosDosMandatos, anosNoGoverno, contagensDoSenado, somarCarreira } from "../web/carreira.js";
 import { conhecidosPrimeiro } from "../web/conhecidos.js";
@@ -401,6 +402,14 @@ async function telaRenovacao(d, q) {
   return { titulo, texto, imagem: { tipo: "lista", topo: `${GRUPOS[ver]} ${CASAS[casa].na}${uf ? `, ${NOME_UF[uf]}` : ""}`, gente } };
 }
 
+async function telaTrocas(d, q) {
+  const dados = await d.json(ARQUIVO_TROCAS);
+  const casa = nomeado(CASAS_TROCAS, q.get("cargo")) || "deputado";
+  const uf = nomeado(NOME_UF, q.get("uf"));
+  const topo = `${CASAS_TROCAS[casa].nome}${uf ? `, ${NOME_UF[uf]}` : ""}`;
+  return { titulo: TITULO_TROCAS, texto: `${aberturaTrocas(dados)} ${topo}: ${daCasaTrocas(dados, casa, uf || "").resumo}`, imagem: { tipo: "texto", topo, titulo: TITULO_TROCAS } };
+}
+
 const INICIO = {
   titulo: SITE,
   texto: `Como os políticos votam, o que propõem, quanto gastam e quem os elegeu: de presidente a vereador. ${LEMA}`,
@@ -430,6 +439,7 @@ export async function telaDe(endereco, origem) {
       case "comparar": return telaComparar(d, q);
       case "rankings": return telaRankings(d, q);
       case "renovacao": return telaRenovacao(d, q);
+      case "trocas": return telaTrocas(d, q);
       case "jogos": return telaJogos(q);
       case "proposta": return numero ? telaProposta(d, resto[0]) : null;
       default: {

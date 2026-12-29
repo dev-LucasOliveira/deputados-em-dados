@@ -7,6 +7,7 @@ import { paginaProposta } from "./proposta.js";
 import { NOME_UF } from "./formato.js";
 import { paginaRenovacao } from "./renovacao.js";
 import { emCartaz } from "./renovacao-regras.js";
+import { linhaDosPartidos, paginaTrocas } from "./trocas.js";
 import "./menu.js";
 import { ir, real, telaAgora, trocarEndereco, marcarCanonico, primeiraTelaPronta } from "./rotas.js";
 import { milhar } from "./formato.js";
@@ -797,6 +798,7 @@ async function paginaHome() {
     ["#/comparar", "Comparar dois políticos"],
     temTeste() && ["#/afinidade", "Quem vota como você"],
     emCartaz() && ["#/renovacao", "Quem chega e quem sai"],
+    ["#/trocas", "Quem mudou de partido"],
     ["#/jogos", "Jogos"],
     ["#/metodologia", "De onde vêm os números"],
   ].filter(Boolean).map(([href, nome]) => h("li", {}, h("a", { href }, nome)))));
@@ -1253,7 +1255,7 @@ async function paginaDeputado(id, cargo = cargoPadrao()) {
       numeros: ["Todos os números", () => todosOsNumeros(d)],
     },
   });
-  const outros = await outrosMandatos(d.id, CARGOS[cargo].rota, CARGOS[cargo].pasta);
+  const [outros, partidos] = await Promise.all([outrosMandatos(d.id, CARGOS[cargo].rota, CARGOS[cargo].pasta), linhaDosPartidos("deputado", d.id, legislatura())]);
 
   return h(
     "div",
@@ -1271,7 +1273,8 @@ async function paginaDeputado(id, cargo = cargoPadrao()) {
           { style: "min-inline-size:0;" },
           h("h1", { class: "titulo-lg" }, d.nome),
           h("p", { class: "perfil-partido" }, `Câmara dos Deputados, ${partidoDe(d)}, ${d.siglaUf}`),
-          h("p", { class: "quiz-meta", style: "margin:0.35rem 0 0;" }, !d.m.inicio && semHistorico() ? "A Câmara não publica as datas de entrada e saída deste mandato." : d.m.dias ? `${noCargo ? `No cargo desde ${fmtData(d.m.inicio)}` : `No cargo entre ${fmtData(d.m.inicio)} e ${fmtData(d.no_cargo === false ? d.saida[1] : d.m.fim)}`}. Ao todo, ${fmtInt(d.m.dias)} dias.` : "Sem período no cargo registrado")
+          h("p", { class: "quiz-meta", style: "margin:0.35rem 0 0;" }, !d.m.inicio && semHistorico() ? "A Câmara não publica as datas de entrada e saída deste mandato." : d.m.dias ? `${noCargo ? `No cargo desde ${fmtData(d.m.inicio)}` : `No cargo entre ${fmtData(d.m.inicio)} e ${fmtData(d.no_cargo === false ? d.saida[1] : d.m.fim)}`}. Ao todo, ${fmtInt(d.m.dias)} dias.` : "Sem período no cargo registrado"),
+          partidos
         )
       ),
       avisoSituacao({ ...d, cargo, noCargo: ateOFim }, { encerrado }),
@@ -2997,6 +3000,7 @@ async function rotear() {
     jogos: "jogos",
     rankings: "rankings",
     renovacao: "politicos",
+    trocas: "politicos",
     metodologia: "metodologia",
   };
   const navAtiva = mapaNav[rotaRaiz] || (cargoPorRota(rotaRaiz) || cargoPorRotaAntiga(rotaRaiz) ? "politicos" : "home");
@@ -3029,6 +3033,7 @@ async function rotear() {
     else if (partes[0] === "jogos") view = await paginaJogos(params);
     else if (partes[0] === "rankings") view = await paginaRankings(params);
     else if (partes[0] === "renovacao") view = await paginaRenovacao(params);
+    else if (partes[0] === "trocas") view = await paginaTrocas(params);
     else if (partes[0] === "metodologia") view = await paginaMetodologia();
     else view = await paginaHome();
 

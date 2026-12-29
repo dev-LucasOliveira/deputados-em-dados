@@ -2,6 +2,7 @@
 // a descrição, o canonical, os dados estruturados e o conteúdo da tela pedida. Separado de previa.mjs porque a
 // CDN guarda por URL, não por user-agent. Quem entra aqui é decidido em vercel.json.
 import { ARQUIVO, CASAS, daCasa, explica, GRUPOS, textos } from "../web/renovacao-regras.js";
+import { aberturaTrocas, ARQUIVO_TROCAS, CASAS_TROCAS, daCasaTrocas, frase, NOTA_TROCAS, partidosDoMandato, TITULO_TROCAS } from "../web/trocas-regras.js";
 import { canonico, CARGOS_DE_LISTA, DOMINIO } from "../web/canonico.js";
 import { notaDosRankings } from "../web/rankings-listas.js";
 import { jaComecou, legivel, mandatoAcabou, tituloSituacao } from "../web/eleitos-regras.js";
@@ -107,6 +108,7 @@ async function deCongresso(d, cargo, id) {
   const naTela = eleicao && (eleicao.cargo || eleicao.bens_antes != null);
   const concorreu = eleicao?.cargo ? ` (candidatura a ${eleicao.cargo.toLowerCase()})` : "";
 
+  const partidos = partidosDoMandato(await opcional(d.json(ARQUIVO_TROCAS)), cargo, id, leg);
   const linhas = [
     ["Cargo", maiuscula(UM[cargo])], ["Partido", x.partido], ["Estado", NOME_UF[x.uf]], ["Situação", situacao],
     ["Votações em que votou", votou != null && `${Math.round(votou)} de cada 100`],
@@ -135,7 +137,7 @@ async function deCongresso(d, cargo, id) {
     descricao: `${resumo}${situacao ? ` ${situacao}.` : ""}`,
     h1: x.nome,
     migalhas: [inicio, politicos, listaDe(cargo), [x.nome]],
-    corpo: p(resumo) +
+    corpo: p(resumo) + (partidos ? p(partidos) : "") +
       ul(linhas.map(([r, v]) => `<strong>${esc(r)}:</strong> ${esc(v)}`)) +
       perguntas.map(([q, r]) => h2(q) + p(r)).join("") +
       `<p>Fonte oficial: ${fonte}${naTela ? `; eleição e bens: ${a("https://dadosabertos.tse.jus.br/", "Tribunal Superior Eleitoral")}` : ""}. Dados de ${data(atual.gerado_em)}.</p>` +
@@ -495,6 +497,22 @@ async function deRenovacao(d) {
   };
 }
 
+async function deTrocas(d) {
+  const [dados, { legislatura }] = await Promise.all([d.json(ARQUIVO_TROCAS), d.json("meta.json")]);
+  const abertura = aberturaTrocas(dados);
+  const leg = dados.legislatura === legislatura ? "" : `?leg=${dados.legislatura}`;
+  return {
+    titulo: `${TITULO_TROCAS} | ${SITE}`, h1: TITULO_TROCAS, migalhas: [inicio, politicos, [TITULO_TROCAS]],
+    descricao: abertura,
+    corpo: p(abertura) + Object.entries(CASAS_TROCAS).map(([casa, { nome }]) => {
+      const { linhas, resumo } = daCasaTrocas(dados, casa);
+      return h2(nome) + p(resumo) + ul(linhas.map((x) => `${a(`/${casa}/${x.id}${leg}`, x.nome)}${esc(`, ${x.uf}, ${data(x.data)}. ${frase(x)}.`)}`));
+    }).join("") + p(NOTA_TROCAS) + p(`Fontes: Câmara dos Deputados e Senado Federal. Dados de ${data(dados.gerado_em)}.`) + ul([a("/politicos", "Políticos"), a("/metodologia", "De onde vêm os números")]),
+    dados: { "@type": "Dataset", name: TITULO_TROCAS, description: abertura, dateModified: dados.gerado_em,
+      isBasedOn: ["https://dadosabertos.camara.leg.br/", "https://www12.senado.leg.br/dados-abertos"] },
+  };
+}
+
 /** A tela do endereço; lança NaoExiste se não há, e qualquer outro erro é falha de leitura. */
 async function telaPagina(d, url) {
   const [rota, ...resto] = url.pathname.split("/").filter(Boolean);
@@ -514,6 +532,7 @@ async function telaPagina(d, url) {
       return deEleito(d, ano, cargo, uf, sq).catch((e) => (e.message.startsWith("404 eleitos/2") || e.message.startsWith("404 eleitos/1") ? naoExiste() : Promise.reject(e)));
     }
     case "renovacao": return deRenovacao(d);
+    case "trocas": return deTrocas(d);
     case "rankings": return deRankings(d, q);
     case "proposta": return numero ? deProposta(d, resto[0]) : naoExiste();
     default: return Object.hasOwn(FIXAS, rota) ? deFixa(d, rota, q) : naoExiste();
