@@ -37,7 +37,7 @@ def get(item):
         try:
             # A Câmara às vezes corta arquivo grande no meio: continua de onde parou.
             ja = tmp.stat().st_size if tmp.exists() else 0
-            headers = {"User-Agent": "quadro-politico/1.0"} | ({"Range": f"bytes={ja}-"} if ja else {})
+            headers = {"User-Agent": "republica-transparente/1.0"} | ({"Range": f"bytes={ja}-"} if ja else {})
             with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as r:
                 if r.status != 206:
                     ja = 0
@@ -84,7 +84,7 @@ def fetch_deputados():
     page = 1
     while True:
         url = f"https://dadosabertos.camara.leg.br/api/v2/deputados?idLegislatura={LEG}&itens=100&pagina={page}&ordem=ASC&ordenarPor=id&formato=json"
-        req = urllib.request.Request(url, headers={"User-Agent": "quadro-politico/1.0"})
+        req = urllib.request.Request(url, headers={"User-Agent": "republica-transparente/1.0"})
         dados = ler_api(req)
         if not dados:
             break
@@ -99,7 +99,7 @@ def fetch_deputados():
     page = 1
     while True:
         url = f"https://dadosabertos.camara.leg.br/api/v2/deputados?itens=100&pagina={page}&ordem=ASC&ordenarPor=id&formato=json"
-        req = urllib.request.Request(url, headers={"User-Agent": "quadro-politico/1.0"})
+        req = urllib.request.Request(url, headers={"User-Agent": "republica-transparente/1.0"})
         dados = ler_api(req)
         if not dados:
             break
@@ -114,7 +114,7 @@ def fetch_deputados():
         if d["nome"]:
             continue
         req = urllib.request.Request(f"https://dadosabertos.camara.leg.br/api/v2/deputados/{did}",
-                                     headers={"User-Agent": "quadro-politico/1.0", "Accept": "application/json"})
+                                     headers={"User-Agent": "republica-transparente/1.0", "Accept": "application/json"})
         ficha = ler_api(req)
         d["nome"] = (ficha.get("ultimoStatus") or {}).get("nome") or ficha.get("nomeCivil")
         if not d["nome"]:
@@ -128,7 +128,7 @@ def get_historico(did):
     last = None
     for attempt in range(8):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "quadro-politico/1.0", "Accept": "application/json"})
+            req = urllib.request.Request(url, headers={"User-Agent": "republica-transparente/1.0", "Accept": "application/json"})
             with urllib.request.urlopen(req, timeout=60) as r:
                 return did, json.load(r)["dados"]
         except Exception as e:

@@ -293,7 +293,7 @@ export async function paginaProposta(id) {
         h("dl", null, ...GLOSSARIO.flatMap(([t, d]) => [h("dt", null, t), h("dd", null, d)]))),
     ];
     pagina.replaceChildren(...blocos.filter(Boolean));
-    if (telaAgora() === `#/proposta/${id}`) document.title = `${codigo}: ${tituloSimples(prop.ementa).titulo} | Quadro Político`;
+    if (telaAgora() === `#/proposta/${id}`) document.title = `${codigo}: ${tituloSimples(prop.ementa).titulo} | República Transparente`;
   }
 
   carregar();

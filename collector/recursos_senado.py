@@ -23,7 +23,7 @@ MORADIA = {(False, False): "nenhum", (True, False): "auxilio", (False, True): "i
 
 def pedir(cod, ano):
     """O que o Senado publica da pessoa no ano, ou None se ela não aparece nele."""
-    pedido = urllib.request.Request(API.format(cod, ano), headers={"Accept": "application/json", "User-Agent": "quadro-politico/1.0"})
+    pedido = urllib.request.Request(API.format(cod, ano), headers={"Accept": "application/json", "User-Agent": "republica-transparente/1.0"})
     for tentativa in range(5):
         time.sleep(1 + 10 * tentativa)
         try:

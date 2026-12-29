@@ -36,7 +36,7 @@ def citacao(texto):
 
 
 def get(caminho):
-    req = urllib.request.Request(f"{API}/{caminho}", headers={"User-Agent": "quadro-politico/1.0",
+    req = urllib.request.Request(f"{API}/{caminho}", headers={"User-Agent": "republica-transparente/1.0",
                                                            "Accept": "application/json"})
     for tentativa in range(4):
         try:

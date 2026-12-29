@@ -8,7 +8,7 @@ import { anoDaEleicao, jaComecou, legivel, marcarTrocas, mesmaCidade, MUNICIPAIS
 import { doLugar, MEDIDAS } from "../web/resultados-conta.js";
 import { carregarProposta } from "./_proposta.mjs";
 
-export const SITE = "Quadro Político";
+export const SITE = "República Transparente";
 const LEMA = "Dados oficiais, em linguagem simples e sem opinião.";
 const CARGOS = {
   presidente: { varios: "Presidente", onde: () => "Presidência da República" },
@@ -275,7 +275,7 @@ function telaJogos(q) {
   const cargo = CARGOS[nomeado(CARGOS, q.get("cargo"))];
   const com = cargo ? ` Nesta rodada: ${cargo.varios.toLowerCase()}.` : "";
   if (!jogo) return { titulo: "Aprenda política jogando", texto: `Cinco jogos com dados oficiais, de presidente a vereador.${com}`, imagem: { tipo: "texto", topo: "Jogos", titulo: "Aprenda política jogando", linha: "Cinco jogos com dados oficiais", desenho: "trivia" } };
-  return { titulo: `${jogo[0].replace(/\?$/, "")}: jogue no ${SITE}`, texto: `${jogo[1]}${/[?]$/.test(jogo[1]) ? "" : "."}${com} Com dados oficiais.`, imagem: { tipo: "texto", topo: `Jogo: ${jogo[0]}`, titulo: jogo[1], linha: cargo?.varios, desenho: q.get("modo") } };
+  return { titulo: `${jogo[0].replace(/\?$/, "")}: jogue na ${SITE}`, texto: `${jogo[1]}${/[?]$/.test(jogo[1]) ? "" : "."}${com} Com dados oficiais.`, imagem: { tipo: "texto", topo: `Jogo: ${jogo[0]}`, titulo: jogo[1], linha: cargo?.varios, desenho: q.get("modo") } };
 }
 
 /** A Câmara registra muita votação no parecer, não na proposta: materias.json diz de qual proposta ele é. */

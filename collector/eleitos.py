@@ -120,7 +120,7 @@ def venceu(resultado):
 
 # ---------- Congresso: a quem ligar ----------
 def ler(url):
-    req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "quadro-politico/1.0"})
+    req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "republica-transparente/1.0"})
     for tentativa in range(20):  # a Câmara às vezes passa minutos sem responder ao GitHub
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
