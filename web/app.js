@@ -1191,16 +1191,19 @@ function blocoCusto(m, c, custo) {
   }
   const total = custo.salario + c.mensal + m.cota_mensal;
   const comum = medianas.cota_mensal != null && custo.mediana_gabinete != null ? custo.salario + custo.mediana_gabinete + medianas.cota_mensal : null;
-  return bloco("custo", "Quanto custa por mês?", {},
+  const acabou = mandatoAcabou(legislatura());
+  return bloco("custo", acabou ? "Quanto custava por mês?" : "Quanto custa por mês?", {},
     numeroGrande(reais(total)),
     comum && nota(perto(total, comum) ? `Perto do comum, que é ${reais(comum)}.` : `${total > comum ? "Mais" : "Menos"} que o comum, que é ${reais(comum)}.`),
     barraEmPartes([["Equipe do gabinete", c.mensal], ["Salário", custo.salario], ["Viagens, aluguel e outras despesas", m.cota_mensal]]),
     detalhes("Entenda cada parte",
       h("ul", {},
-        parte("Equipe do gabinete", `${fmtBRL(c.mensal)} em média.${comparado(c.mensal, custo.mediana_gabinete)}`, c.pessoas > 0 ? ` Hoje são ${fmtInt(c.pessoas)} pessoas.` : ""),
+        parte("Equipe do gabinete", `${fmtBRL(c.mensal)} em média.${comparado(c.mensal, custo.mediana_gabinete)}`, c.pessoas > 0 && !acabou ? ` Hoje são ${fmtInt(c.pessoas)} pessoas.` : ""),
         parte("Salário", `${fmtBRL(custo.salario)} brutos, igual para todos.`),
         parte("Cota para despesas do mandato", `${fmtBRL(m.cota_mensal)} em média.${usoDaCota()}`)),
-      c.moradia && linha(c.moradia === "imovel" ? "Mora em apartamento funcional da Câmara." : "Recebe auxílio-moradia."),
+      c.moradia && linha(acabou
+        ? (c.moradia === "imovel" ? "Usou apartamento funcional da Câmara, no mandato todo ou em parte dele." : "Recebeu auxílio-moradia, no mandato todo ou em parte dele.")
+        : c.moradia === "imovel" ? "Mora em apartamento funcional da Câmara." : "Recebe auxílio-moradia."),
       h("p", { class: "pergunta-fonte" }, "Fonte: Câmara dos Deputados. Não entram 13º, auxílio-moradia (só o complemento pago pela cota), saúde nem viagens oficiais.")));
 }
 
@@ -3058,7 +3061,7 @@ async function paginaMetodologia() {
       h(
         "p",
         {},
-        `Tudo aqui é coletado automaticamente de fontes oficiais: ${atual ? "a Câmara dos Deputados (votos, presença, propostas e gastos), o Senado Federal (senadores), o Portal da Transparência (emendas), o Tesouro Nacional (contas do governo federal, de estados e de prefeituras), o Ministério da Saúde, o Inep, o IBGE, o Inpe e o Ministério do Trabalho (o que mudou em cada lugar), a Assembleia de Minas Gerais e a Câmara Municipal de São Paulo (projetos e leis) e o Tribunal Superior Eleitoral (eleição, campanha e bens)" : "a Câmara dos Deputados, o Senado Federal e o Tribunal Superior Eleitoral (eleições)"}. ${base ? `A base tem ${fmtInt(base.pessoas)} políticos, de presidente a vereador, ${fmtInt(base.votacoes.deputado + base.votacoes.senador)} votações da Câmara e do Senado desde ${base.votacoes_desde} e ${fmtInt(base.eleicoes)} eleições desde ${base.eleicoes_desde}. ` : ""}Os números desta página cobrem o mandato ${periodo()}, que começou em fevereiro de ${anoInicio()}. A Câmara chama esse período de quatro anos de ${legislatura()}ª Legislatura.`
+        `Tudo aqui é coletado automaticamente de fontes oficiais: ${atual ? "a Câmara dos Deputados (votos, presença, propostas e gastos), o Senado Federal (senadores), o Portal da Transparência (emendas), o Tesouro Nacional (contas do governo federal, de estados e de prefeituras), o Ministério da Saúde, o Inep, o IBGE, o Inpe e o Ministério do Trabalho (o que mudou em cada lugar), as Assembleias de Minas Gerais, Acre, Alagoas, Amazonas, Paraíba, Piauí, Rondônia, Roraima e Tocantins e a Câmara Municipal de São Paulo (projetos e leis) e o Tribunal Superior Eleitoral (eleição, campanha e bens)" : `a Câmara dos Deputados, o Senado Federal, ${legislatura() >= 55 ? "o Portal da Transparência (emendas), " : ""}e o Tribunal Superior Eleitoral (eleições)`}. ${base ? `A base tem ${fmtInt(base.pessoas)} políticos, de presidente a vereador, ${fmtInt(base.votacoes.deputado + base.votacoes.senador)} votações da Câmara e do Senado desde ${base.votacoes_desde} e ${fmtInt(base.eleicoes)} eleições desde ${base.eleicoes_desde}. ` : ""}Os números desta página cobrem o mandato ${periodo()}, que começou em fevereiro de ${anoInicio()}. A Câmara chama esse período de quatro anos de ${legislatura()}ª Legislatura.`
       ),
       titulo("Por que não damos nota"),
       h(
@@ -3106,16 +3109,18 @@ async function paginaMetodologia() {
         h(
           "p",
           {},
-          `Somamos o salário bruto, a média mensal da verba de gabinete (que paga a equipe) e a média mensal da cota, contando o tempo em exercício. O salário e a verba vêm da página de cada deputado no site da Câmara (camara.leg.br), com pagamentos publicados até ${custo.ate}. Ficam de fora 13º, auxílio-moradia (menos o complemento pago pela cota), apartamento funcional, plano de saúde e viagens oficiais: o custo real é maior. Para alguns deputados, quase todos com pouco tempo no cargo, a Câmara publica a verba zerada: aí mostramos só a cota.`
+          `Somamos o salário bruto, a média mensal da verba de gabinete (que paga a equipe) e a média mensal da cota, contando o tempo em exercício. O salário e a verba vêm da página de cada deputado no site da Câmara (camara.leg.br), com pagamentos publicados até ${custo.ate}. Ficam de fora 13º, auxílio-moradia (menos o complemento pago pela cota), apartamento funcional, plano de saúde e viagens oficiais: o custo real é maior. Para alguns deputados, quase todos com pouco tempo no cargo, a Câmara publica a verba zerada: aí mostramos só a cota.${atual ? "" : " Neste mandato, não mostramos quantas pessoas havia na equipe: a página da Câmara não conta quem saiu no último dia do ano, e o número ficaria errado."}`
         ),
       ] : []),
-      ...(atual ? [
+      ...(atual || legislatura() >= 55 ? [
         titulo("Emendas ao orçamento"),
         h(
           "p",
           {},
-          "O destino das emendas vem do Portal da Transparência do governo federal (portaldatransparencia.gov.br). Somamos o que já foi pago das emendas individuais dos orçamentos deste mandato, a partir do segundo ano: o primeiro foi emendado por quem estava no Congresso antes. Vale para deputados e senadores. A cidade é a de quem recebeu o dinheiro, que nem sempre é onde ele foi usado. Quando um deputado ou senador assume emendas de um ex-parlamentar, elas entram no total dele, e o perfil mostra quanto é. A área (saúde, educação e outras) é a que o governo registra para cada emenda; a “emenda Pix” não tem área definida."
+          `O destino das emendas vem do Portal da Transparência do governo federal (portaldatransparencia.gov.br). Somamos o que já foi pago das emendas individuais dos orçamentos deste mandato, a partir do segundo ano: o primeiro foi emendado por quem estava no Congresso antes. ${atual ? "Vale para deputados e senadores." : "Neste mandato, só temos as dos deputados."} A cidade é a de quem recebeu o dinheiro, que nem sempre é onde ele foi usado. Quando um deputado ou senador assume emendas de um ex-parlamentar, elas entram no total dele, e o perfil mostra quanto é. A área (saúde, educação e outras) é a que o governo registra para cada emenda; a “emenda Pix” não tem área definida.`
         ),
+      ] : []),
+      ...(atual ? [
         titulo("Telefone, e-mail e redes dos gabinetes"),
         h("p", {}, "Vêm do cadastro da Câmara e do Senado e aparecem só para quem está no cargo. As redes são as que o próprio gabinete informou."),
         titulo("Eleição, campanha e bens"),
@@ -3136,11 +3141,13 @@ async function paginaMetodologia() {
           h("li", {}, "“Votou com o governo” usa só votações abertas em que o líder do governo pediu Sim ou Não. Aparece a partir de 20 votos."),
           h("li", {}, "As relatorias incluem as das comissões, com a data em que a pessoa foi escolhida. Por isso o número é bem maior que o da Câmara, e os dois não devem ser comparados."),
           h("li", {}, "Os suplentes, quem substituiu quem e o motivo da saída vêm da lista de mandatos do Senado. Para os deputados, vêm do histórico da Câmara, que não informa qual deputado cada suplente substituiu."),
-          h("li", {}, "A cota do Senado tem regras e limites próprios. Salário e equipe ainda não entram.")
+          h("li", {}, "A cota do Senado tem regras e limites próprios. O salário do senador e o da equipe não entram."),
+          h("li", {}, "O tamanho da equipe, a moradia e os gastos fora da cota (viagens oficiais, correios, material, passagens e anúncios) vêm da página de transparência de cada senador, só no mandato atual. A equipe não conta estagiários nem terceirizados. Os gastos são os de um ano, e o comum considera só quem está no cargo desde o começo dele. Quando o Senado não publica o ano de uma pessoa, dizemos que falta o dado, em vez de mostrar zero.")
         ),
       ] : []),
       titulo("Presidente, governadores, deputados estaduais, prefeitos e vereadores"),
-      h("p", {}, "Destes cargos o site mostra a eleição, os bens declarados e, da eleição de 2018 em diante, de onde veio o dinheiro da campanha, dos arquivos abertos do Tribunal Superior Eleitoral. Dos presidentes, mostra também o que fizeram no cargo. Dos governadores e prefeitos, as contas do governo e o que mudou no lugar em cada mandato. Cada lista tem quem venceu a eleição, e não quem está no cargo hoje: o TSE não informa quem saiu depois. O que os deputados estaduais e vereadores fazem fica em sites separados de cada estado e cidade: por enquanto entram os projetos e as leis dos deputados de Minas Gerais e dos vereadores da cidade de São Paulo."),
+      h("p", {}, "Destes cargos o site mostra a eleição, os bens declarados e, da eleição de 2018 em diante, de onde veio o dinheiro da campanha, dos arquivos abertos do Tribunal Superior Eleitoral. Dos presidentes, mostra também o que fizeram no cargo. Dos governadores e prefeitos, as contas do governo e o que mudou no lugar em cada mandato. Cada lista tem quem venceu a eleição, e não quem está no cargo hoje: o TSE não informa quem saiu depois. O que os deputados estaduais e vereadores fazem fica em sites separados de cada estado e cidade: por enquanto entram os projetos e as leis dos deputados de Minas Gerais, Acre, Alagoas, Amazonas, Paraíba, Piauí, Rondônia, Roraima e Tocantins e dos vereadores da cidade de São Paulo."),
+      h("p", {}, "O programa de governo de presidente e governadores, desde a eleição de 2018, está na página de cada candidato no TSE. O site confere nos arquivos do tribunal se o programa foi entregue e mostra o caminho; não copia, não resume nem avalia. Quando o arquivo não aparece, o perfil avisa."),
       h("p", {}, "O que cada presidente fez vem do Senado (medidas provisórias e vetos) e da Câmara (projetos do Poder Executivo)."),
       h("ul", {},
         h("li", {}, "Cada ato conta para quem estava no cargo quando ele foi assinado. O que chegou ao Congresso no começo de um mandato, com mensagem do ano anterior, é de quem saiu."),
@@ -3157,6 +3164,11 @@ async function paginaMetodologia() {
         h("li", {}, "Quando o total de um ano foge muito do normal do próprio lugar, comparamos com outro relatório oficial do Tesouro. Se ele não confirma, o ano fica de fora e a tela avisa. Não corrigimos o valor por nossa conta."),
         h("li", {}, "Quando uma área não aparece nas contas de um ano, a média dela usa só os outros anos. Não dá para saber se o gasto foi zero ou se faltou informar."),
         h("li", {}, "O Tesouro responde um lugar e um ano por vez. Por isso as cidades entram aos poucos, das maiores para as menores, e a tela avisa quando ainda falta algum ano.")),
+      h("p", {}, "De onde veio o dinheiro e quanto virou obra também vêm do Siconfi, do relatório que cada governo publica no fim do ano. Só para os estados (desde 2015) e as capitais (desde 2017)."),
+      h("ul", {},
+        h("li", {}, "Dinheiro próprio são os impostos e taxas que o governo cobra. Repasses são o que ele recebe de outros governos. Já saem da conta as partes que ele é obrigado a passar adiante, para as cidades e para o Fundeb. Empréstimos não entram."),
+        h("li", {}, "Investimento é obra, equipamento e compra de imóvel, já entregue. Mostramos quanto é de cada R$ 100 gastos e por morador."),
+        h("li", {}, "O comum compara os estados entre si e as capitais entre si, no mesmo mandato. Ano sem relatório, ou com relatório que não fecha, fica de fora e a tela avisa.")),
       h("p", {}, "O que mudou em cada lugar compara o antes e o depois da posse. Não é nota de quem governou: outros governos, a pandemia e o que já vinha de antes também pesam."),
       h("ul", {},
         h("li", {}, "Mortes de bebês, homicídios, nascimentos e população vêm do Ministério da Saúde. Somamos os quatro anos antes da posse e os do mandato, porque um ano só oscila demais. Cada caso conta no lugar em que a pessoa morava."),
@@ -3166,6 +3178,7 @@ async function paginaMetodologia() {
         h("li", {}, "O gasto do governo federal por área vem do Tesouro Nacional, desde 2015, corrigido pela inflação. Só entram anos inteiros no cargo."),
         h("li", {}, "Vacinação ficou de fora porque o Ministério da Saúde mudou o jeito de contar em 2023, e água e esgoto por cidade porque a pesquisa foi trocada no mesmo ano: o antes e o depois não se comparam.")),
       h("p", {}, "Projetos e leis dos deputados de Minas Gerais (desde a eleição de 2014) e dos vereadores de São Paulo (desde a de 2016) vêm das próprias casas. Ligamos pelo nome e, quando ele não basta, o perfil avisa. Contam os projetos apresentados no mandato, com todos os autores, e só se comparam pessoas da mesma casa. Separamos as leis que dão nome a lugares, criam datas ou reconhecem entidades por palavras do resumo oficial: pode haver engano."),
+      h("p", {}, "Os projetos e leis dos deputados estaduais de Alagoas, Paraíba, Piauí e Roraima (desde a eleição de 2014), Acre, Amazonas e Rondônia (desde a de 2018) e Tocantins (desde a de 2022) vêm do sistema de cada Assembleia e aparecem só no perfil, ainda não no comparador. O Acre não publica quais projetos viraram lei, e Alagoas não publica por completo os do mandato de 2019 a 2022: nesses casos dizemos que falta o dado. O mesmo vale para quem não tem nenhum projeto no registro da casa."),
       h("p", {}, "A mesma pessoa em cargos diferentes é ligada pelo cadastro da Justiça Eleitoral, nunca só pelo nome."),
       base && h("p", {}, `Os ${fmtInt(base.pessoas)} políticos da base são contados uma vez cada, mesmo com vários cargos e mandatos. Entram os deputados federais e senadores que passaram pelo cargo desde ${base.votacoes_desde}, inclusive suplentes, e quem venceu as eleições para os outros cargos cujo mandato já começou. Alguém que venceu e não assumiu pode estar na conta, porque o TSE não informa. Quando a fonte não permite ligar dois registros, a mesma pessoa pode contar mais de uma vez.`),
       titulo("Dados antigos: o que encontramos e o que falta"),

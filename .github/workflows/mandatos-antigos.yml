@@ -41,6 +41,18 @@ jobs:
         id: camara
         if: ${{ (github.event_name == 'workflow_dispatch' && !inputs.so_senado) || hashFiles(format('web/data/{0}/meta.json', matrix.mandato)) == '' }}
         run: python3 collector/build.py
+      # O arquivo de emendas e as páginas com a equipe só servem de 2015 em diante. Falha aqui não perde
+      # o resto: vale o que já estava no site.
+      - name: Buscar o destino das emendas
+        if: ${{ !inputs.so_senado && matrix.mandato >= 55 }}
+        continue-on-error: true
+        run: python3 collector/emendas.py
+      # São uns 2.500 pedidos à Câmara, e ano encerrado não muda: só quando ainda não há o arquivo.
+      - name: Buscar equipe, salário e moradia
+        if: ${{ !inputs.so_senado && matrix.mandato >= 55 && hashFiles(format('web/data/{0}/custo.json', matrix.mandato)) == '' }}
+        continue-on-error: true
+        timeout-minutes: 30
+        run: python3 collector/custo.py
       - name: Gerar os dados do Senado
         run: env -u LEGISLATURA python3 collector/senado.py "$LEGISLATURA"
       - uses: actions/upload-artifact@v4
