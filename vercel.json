@@ -2,6 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "node montar.mjs",
   "headers": [
+    { "source": "/", "headers": [{ "key": "Link", "value": "<https://republicatransparente.com.br/>; rel=\"canonical\"" }] },
     { "source": "/montado/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] },
     { "source": "/data/(.*)\\.json", "has": [{ "type": "query", "key": "v" }], "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }] },
     { "source": "/data/(.*)\\.webp", "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }] },
