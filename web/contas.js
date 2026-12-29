@@ -165,7 +165,7 @@ export function carreiraNasContas(cargo, lados) {
     const r = feitos[i][j];
     return r?.anos.length ? ver(r) : null;
   }) });
-  const quando = (r) => `${r.anos.length > 1 ? "Média de" : "Só o ano de"} ${periodo(r.anos)}.`;
+  const quando = (r, anos = r.anos) => `${anos.length > 1 ? "Média de" : "Só o ano de"} ${periodo(anos)}.`;
   const porMorador = `Em reais por morador, por ano, a preços de ${c.ultimo}`;
   const noFimDe = (r) => `no fim de ${r.divida.ano}`;
   const sobreADivida = (v) => (v < 0 ? `tinha R$ ${fmtInt(-v)} guardados além do que devia` : `devia R$ ${fmtInt(v)}`);
@@ -186,8 +186,8 @@ export function carreiraNasContas(cargo, lados) {
     h("h3", { class: "por-assunto-titulo" }, "Em que o dinheiro foi gasto?"),
     cartoesPorAssunto(DO_CARGO[cargo].map((a) => [AREAS[a], cartao({ pergunta: quantoFoiPara(AREAS[a]), medida: porMorador, fmt: fmtInt }, (r) => {
       const v = r.areas[a];
-      const de100 = r.total && (100 * v) / r.total;
-      return v != null && { valores: [v], numero: `${reais(v)} por morador`, frase: de100 ? `De cada R$ 100 gastos, ${de100 < 1 ? "menos de R$ 1 foi" : `cerca de R$ ${fmtInt(de100)} ${Math.round(de100) === 1 ? "foi" : "foram"}`} para esta área.` : "", quando: quando(r) };
+      const { parte: de100, so } = r.partes[a];
+      return v != null && { valores: [v], numero: `${reais(v)} por morador`, frase: de100 ? `De cada R$ 100 gastos, ${de100 < 1 ? "menos de R$ 1 foi" : `cerca de R$ ${fmtInt(de100)} ${Math.round(de100) === 1 ? "foi" : "foram"}`} para esta área.` : "", quando: quando(r, so || r.anos.filter((x) => !r.semAreas.includes(x))) };
     })])),
     avisos, detalhes(COMO_LER, explicacao(cargo, c)), h("p", { class: "quiz-meta" }, FONTE)] };
 }

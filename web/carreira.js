@@ -19,8 +19,8 @@ const total = (valorDe, ritmo) => (com, k) => {
   const valor = valorDe ? valorDe(com) : soma(com, (x) => x.m[k]);
   const dias = soma(com, (x) => x.dias || 0);
   if (com.some((x) => x.semDatas) || dias < MIN_DIAS_POR_ANO) return { valor, porAno: null };
-  const comRitmo = ritmo ? com.filter((x) => x.m[ritmo] != null) : [];
-  return { valor, porAno: comRitmo.length ? soma(comRitmo, (x) => x.m[ritmo] * x.dias) / soma(comRitmo, (x) => x.dias) : (valor * 365) / dias };
+  // Mandato sem o valor anual pronto entra pelo total dele: senão o "por ano" deixaria de fora um mandato que está no total.
+  return { valor, porAno: ritmo ? soma(com, (x) => (x.m[ritmo] != null ? x.m[ritmo] * x.dias : x.m[k] * 365)) / dias : (valor * 365) / dias };
 };
 
 const CONTAS = {
@@ -29,6 +29,7 @@ const CONTAS = {
     presenca_plenario: refeita((m) => m.presencas_plenario, (m) => m.sessoes_plenario),
     alinhamento_governo: refeita((m) => (m.alinhamento_governo * m.n_alinhamento_governo) / 100, (m) => m.n_alinhamento_governo),
     alinhamento_partido: refeita((m) => (m.alinhamento_partido * m.n_alinhamento_partido) / 100, (m) => m.n_alinhamento_partido),
+    projetos_peso_autor_principal: total(null, "projetos_principal_por_ano"),
     projetos_peso: total(null, "projetos_peso_por_ano"),
     leis_principal: total(),
     leis_coautor: total(),
@@ -38,7 +39,9 @@ const CONTAS = {
   senador: {
     votou_pct: refeita((m) => m.contagens.votou, (m) => m.contagens.contam),
     governo_pct: refeita((m) => m.contagens.comGoverno, (m) => m.contagens.pedidos),
+    projetos_principal: total(),
     projetos: total(),
+    pecs_principal: total(),
     pecs: total(),
     leis_principal: total(),
     leis_coautor: total(),

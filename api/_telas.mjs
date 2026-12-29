@@ -109,8 +109,8 @@ function leitor(origem, leg) {
       m: cargo === "senador" ? contagensDoSenado(await json(`${pasta(p.n)}senado/senadores/${id}.json`)) : p.m })));
     const s = somarCarreira(cargo, mandatos);
     const valor = (k) => (s[k]?.de.length === mandatos.length ? s[k].valor : null); // sem espaço para dizer os anos: só o que cobre todos
-    const [votou, projetos] = cargo === "senador" ? ["votou_pct", "projetos"] : ["participacao_votos", "projetos_peso"];
-    return { ...achados[0].p, votou: valor(votou), projetos: valor(projetos), m: { leis_principal: valor("leis_principal") }, anos: anosDosMandatos(achados.map((x) => x.n)) };
+    const [votou, proprios] = cargo === "senador" ? ["votou_pct", "projetos_principal"] : ["participacao_votos", "projetos_peso_autor_principal"];
+    return { ...achados[0].p, votou: valor(votou), proprios: valor(proprios), m: { leis_principal: valor("leis_principal") }, anos: anosDosMandatos(achados.map((x) => x.n)) };
   }
   /** "Mandato de 2015 a 2019". O do senador dura oito anos, e os números são só destes quatro. */
   async function periodo(n, cargo) {
