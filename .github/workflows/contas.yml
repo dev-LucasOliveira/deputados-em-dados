@@ -27,6 +27,13 @@ jobs:
         # O que chegou antes de uma falha já está certo e é enviado mesmo assim.
         continue-on-error: true
         run: python3 collector/contas.py 120
+      - name: Buscar receitas e investimento dos estados e das capitais
+        id: receitas
+        # Poucas centenas de consultas na primeira vez; depois, só os anos novos.
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 25
+        run: python3 collector/receitas.py
       - name: Enviar o resultado
         run: |
           git config user.name  "github-actions[bot]"
@@ -37,5 +44,5 @@ jobs:
           for i in 1 2 3; do git pull --rebase -X theirs && git push && exit 0; sleep 5; done
           exit 1
       - name: Avisar se a fonte falhou
-        if: ${{ steps.contas.outcome == 'failure' }}
+        if: ${{ steps.contas.outcome == 'failure' || steps.receitas.outcome == 'failure' }}
         run: exit 1

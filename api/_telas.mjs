@@ -50,7 +50,7 @@ function leitor(origem, leg) {
     if (cargo === "senador") {
       return (await json(`${pasta(n)}senado/senadores.json`)).map((s) => ({
         id: s.id, cargo, n, nome: s.nome, partido: siglaLegivel(s.partido), uf: s.uf, m: s.m, noCargo: s.no_cargo,
-        votou: s.m.votou_pct, governo: s.m.governo_pct, projetos: s.m.projetos,
+        votou: s.m.votou_pct, governo: s.m.governo_pct, proprios: s.m.projetos_principal,
         suplente: Boolean(s.suplente), fotos: [`data/senado/fotos/${s.id}.webp`, `https://legis.senado.leg.br/senadores/fotos-oficiais/${s.id}`],
       }));
     }
@@ -58,7 +58,7 @@ function leitor(origem, leg) {
     const fim = lista.reduce((max, d) => (d.m.fim > max ? d.m.fim : max), "");
     return lista.map((d) => ({
       id: d.id, cargo, n, nome: d.nome === d.nome.toUpperCase() ? legivel(d.nome) : d.nome, partido: siglaLegivel((d.siglaPartido || "").replace(/\*+$/, "")), uf: d.siglaUf, m: d.m,
-      votou: d.m.participacao_votos, governo: d.m.alinhamento_governo, projetos: d.m.projetos_peso,
+      votou: d.m.participacao_votos, governo: d.m.alinhamento_governo, proprios: d.m.projetos_peso_autor_principal,
       noCargo: d.no_cargo ?? (!fim || d.m.fim === fim), suplente: d.entrou === "suplente", fotos: [d.urlFoto],
     }));
   }
@@ -130,7 +130,7 @@ function numerosDe(p) {
   const { m } = p;
   if (p.mandatos) return cheios([["mandatos no cargo", p.mandatos, fmtInt]]); // votos e bens são de cada eleição e não se somam
   if (p.tse) return cheios([["votos", m.votos, fmtInt], ["dos votos válidos", m.pct, fmtPct], ["em bens declarados", m.bens, fmtBRL, !m.bens]]);
-  return cheios([["das votações com voto registrado", p.votou, fmtPct0], ["projetos que assinou", p.projetos, fmtInt], ["leis como 1º autor", m.leis_principal, fmtInt]]);
+  return cheios([["das votações com voto registrado", p.votou, fmtPct0], ["projetos como 1º autor", p.proprios, fmtInt], ["leis como 1º autor", m.leis_principal, fmtInt]]);
 }
 const pct1 = (v) => `${v.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
 /** Como foi o mandato de quem governa: [rótulo, valor, "era ..."]. Vazio se o mandato não começou ou falta o arquivo. */
@@ -156,7 +156,7 @@ const ABAS = {
   votos: (p) => [`Como ${p.nome} votou`, "Veja voto por voto, com o assunto de cada proposta.",
     cheios([["das votações com voto registrado", p.votou, fmtPct0], ["dos votos com o governo", p.governo, fmtPct0], ["dos votos com o partido", p.m.alinhamento_partido, fmtPct0]])],
   proposicoes: (p) => [`O que ${p.nome} propôs`, "Veja os projetos e o que virou lei.",
-    cheios([["projetos que assinou", p.projetos, fmtInt], ["leis como 1º autor", p.m.leis_principal, fmtInt], ["leis que assinou junto", p.m.leis_coautor, fmtInt]])],
+    cheios([["projetos como 1º autor", p.proprios, fmtInt], ["leis como 1º autor", p.m.leis_principal, fmtInt], ["leis que assinou junto", p.m.leis_coautor, fmtInt]])],
   gastos: (p) => [`Quanto ${p.nome} gastou da cota`, "Veja mês a mês e com quem foi gasto.",
     cheios([["por mês, em média", p.m.cota_mensal, fmtBRL], ["do limite do estado", p.m.cota_teto_pct, fmtPct0]])],
 };

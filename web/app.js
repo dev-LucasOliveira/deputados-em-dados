@@ -7,7 +7,7 @@ import { paginaProposta } from "./proposta.js";
 import { NOME_UF } from "./formato.js";
 import { ir, real, telaAgora, trocarEndereco } from "./rotas.js";
 import { enderecoDe, legislaturas, mandatoAcabou, outrosMandatos, periodoDe, compararMandatos } from "./legislatura.js";
-import { CARGOS, cargoPadrao, cargoPorRota, cargoPorRotaAntiga, fmtBRL, fmtDec, fmtInt, fmtPct, fmtPct0, getJSON, juntarLista, lerTotais, METRICAS_CAMARA, textoLeis, VOTO_CAMARA } from "./cargos.js";
+import { CARGOS, cargoPadrao, cargoPorRota, cargoPorRotaAntiga, fmtBRL, fmtDec, fmtInt, fmtPct, fmtPct0, getJSON, juntarLista, lerTotais, METRICAS_CAMARA, projetosTxt, textoLeis, VOTO_CAMARA } from "./cargos.js";
 import { ehConhecido } from "./conhecidos.js";
 import { paginaSenador } from "./senado.js";
 import { blocoLigacoes, paginaEleito } from "./eleitos.js";
@@ -1045,7 +1045,7 @@ export function barrasDeBens(pares) {
     h("div", { class: "bens-linha" },
       h("span", {}, String(ano)),
       h("span", { class: "bens-trilho" }, h("span", { class: "bens-barra", style: `inline-size:${(100 * v) / maior}%` })),
-      h("strong", {}, v ? milhar(v) : "nenhum")
+      h("strong", {}, v ? milhar(v) : "nada declarado")
     )
   ));
 }
@@ -1191,16 +1191,19 @@ function blocoCusto(m, c, custo) {
   }
   const total = custo.salario + c.mensal + m.cota_mensal;
   const comum = medianas.cota_mensal != null && custo.mediana_gabinete != null ? custo.salario + custo.mediana_gabinete + medianas.cota_mensal : null;
-  return bloco("custo", "Quanto custa por mês?", {},
+  const acabou = mandatoAcabou(legislatura());
+  return bloco("custo", acabou ? "Quanto custava por mês?" : "Quanto custa por mês?", {},
     numeroGrande(reais(total)),
     comum && nota(perto(total, comum) ? `Perto do comum, que é ${reais(comum)}.` : `${total > comum ? "Mais" : "Menos"} que o comum, que é ${reais(comum)}.`),
     barraEmPartes([["Equipe do gabinete", c.mensal], ["Salário", custo.salario], ["Viagens, aluguel e outras despesas", m.cota_mensal]]),
     detalhes("Entenda cada parte",
       h("ul", {},
-        parte("Equipe do gabinete", `${fmtBRL(c.mensal)} em média.${comparado(c.mensal, custo.mediana_gabinete)}`, c.pessoas > 0 ? ` Hoje são ${fmtInt(c.pessoas)} pessoas.` : ""),
+        parte("Equipe do gabinete", `${fmtBRL(c.mensal)} em média.${comparado(c.mensal, custo.mediana_gabinete)}`, c.pessoas > 0 && !acabou ? ` Hoje são ${fmtInt(c.pessoas)} pessoas.` : ""),
         parte("Salário", `${fmtBRL(custo.salario)} brutos, igual para todos.`),
         parte("Cota para despesas do mandato", `${fmtBRL(m.cota_mensal)} em média.${usoDaCota()}`)),
-      c.moradia && linha(c.moradia === "imovel" ? "Mora em apartamento funcional da Câmara." : "Recebe auxílio-moradia."),
+      c.moradia && linha(acabou
+        ? (c.moradia === "imovel" ? "Usou apartamento funcional da Câmara, no mandato todo ou em parte dele." : "Recebeu auxílio-moradia, no mandato todo ou em parte dele.")
+        : c.moradia === "imovel" ? "Mora em apartamento funcional da Câmara." : "Recebe auxílio-moradia."),
       h("p", { class: "pergunta-fonte" }, "Fonte: Câmara dos Deputados. Não entram 13º, auxílio-moradia (só o complemento pago pela cota), saúde nem viagens oficiais.")));
 }
 
@@ -1254,6 +1257,7 @@ function perguntasDoPerfil(d, vots, abrir, { tse, emendas, custo, presenca, rela
     temPresenca && barraComum("Presença nas sessões", m.presenca_plenario, medianas.presenca_plenario),
     temVotou && barraComum("Votações em que votou", m.participacao_votos, medianas.participacao_votos),
     comuns ? nota(`O risco preto é o comum entre os deputados: ${comuns}.`) : nota(semBarras),
+    temVotou && m.presidiu >= m.votos / 10 && linha(`Presidiu a sessão em ${fmtInt(m.presidiu)} das ${fmtInt(m.votos)} votações em que aparece. Quem preside em regra não vota; aqui, conta como participação.`),
     !semVotos && semHistorico() && linha("Não calculamos a porcentagem, porque a Câmara não publica as datas em que cada um estava no cargo."),
     dias ? detalhes("Faltas com e sem justificativa", linhasDoPlenario(dias, presenca.comum)) : fonteCamara()
   );
@@ -1698,7 +1702,7 @@ async function paginaJogos(params) {
     {
       id: "duelo",
       titulo: "Duelo",
-      desc: "Dois políticos do mesmo cargo frente a frente: quem votou mais, assinou mais leis ou gastou menos da cota?",
+      desc: "Dois políticos do mesmo cargo frente a frente: quem votou mais, é o primeiro autor de mais leis ou gastou menos da cota?",
       render: () => jogoDueloTrabalho(mesas),
     },
     {
@@ -2362,9 +2366,9 @@ function jogoTriviaInfinita(mesas) {
         8: { cat: "Cota", k: chaveCota(), maior: false, p: `Entre estes 4 deputados, quem ${fraseCota("menor")}?`, fmt: (d) => textoCota(d.m) },
         9: { cat: "Participação em votações", k: "participacao_votos", maior: false, p: "Entre estes 4 deputados, quem participou de menos votações com voto registrado enquanto estava em exercício?", fmt: (d) => `${fmtPct(d.m.participacao_votos)} de participação` },
         10: { cat: "Presença no Plenário", k: "presenca_plenario", maior: false, p: "Qual destes 4 deputados teve a menor presença nas sessões de votação do Plenário?", fmt: (d) => `${fmtPct(d.m.presenca_plenario)} de presença` },
-        12: { cat: "Projetos por ano", k: "projetos_peso_por_ano", maior: true, p: "Qual destes 4 deputados apresentou mais projetos de lei ou de mudança na Constituição por ano de mandato?", fmt: (d) => `${fmtDec(d.m.projetos_peso_por_ano)} por ano` },
+        12: { cat: "Projetos por ano", k: "projetos_principal_por_ano", maior: true, p: "Qual destes 4 deputados é primeiro autor de mais projetos de lei ou de mudança na Constituição por ano de mandato?", fmt: (d) => `${fmtDec(d.m.projetos_principal_por_ano)} por ano` },
         13: { cat: "Leis", k: "leis_principal", maior: true, p: "Entre estes 4 deputados, quem é primeiro autor de mais leis?", fmt: (d) => textoLeis(d) },
-        14: { cat: "Leis", k: "leis_principal", maior: false, p: "Qual destes 4 deputados é primeiro autor de menos leis neste mandato?", fmt: (d) => `${textoLeis(d)} (${fmtInt(d.m.projetos_peso)} projetos)` },
+        14: { cat: "Leis", k: "leis_principal", maior: false, p: "Qual destes 4 deputados é primeiro autor de menos leis neste mandato?", fmt: (d) => `${textoLeis(d)} (primeiro autor de ${projetosTxt(d.m.projetos_peso_autor_principal)})` },
       }[fmt];
 
       const grupo = embaralhar(elenco.filter((d) => d.m[specs.k] != null)).slice(0, 4);
@@ -2456,7 +2460,7 @@ function jogoTriviaInfinita(mesas) {
         op: ["Verdadeiro", "Falso"],
         c: verdade ? 0 : 1,
         dep: alvo,
-        exp: `${verdade ? "Verdadeiro" : "Falso"}: ${alvo.nome} apresentou ${fmtInt(alvo.m.projetos_peso)} projetos. Leis: ${textoLeis(alvo)}.`,
+        exp: `${verdade ? "Verdadeiro" : "Falso"}: ${alvo.nome} é primeiro autor de ${projetosTxt(alvo.m.projetos_peso_autor_principal)}. Leis: ${textoLeis(alvo)}.`,
       };
     }
 
@@ -2516,7 +2520,7 @@ function jogoTriviaInfinita(mesas) {
         op: ops,
         c: ops.indexOf(alvo.siglaPartido),
         dep: alvo,
-        exp: `Nos registros da Câmara, ${alvo.nome} aparece no ${alvo.siglaPartido} (${alvo.siglaUf}), com ${fmtPct(alvo.m.presenca_plenario)} de presença em Plenário e ${fmtInt(alvo.m.projetos_peso)} projetos.`,
+        exp: `Nos registros da Câmara, ${alvo.nome} aparece no ${alvo.siglaPartido} (${alvo.siglaUf}), com ${fmtPct(alvo.m.presenca_plenario)} de presença em Plenário e ${projetosTxt(alvo.m.projetos_peso_autor_principal)} como primeiro autor.`,
       };
     }
 
@@ -2525,7 +2529,7 @@ function jogoTriviaInfinita(mesas) {
         { k: "leis_principal", maior: true, txt: "é primeiro autor de mais leis", fmt: (d) => textoLeis(d) },
         { k: "presenca_plenario", maior: true, txt: "registrou a maior presença no Plenário", fmt: (d) => fmtPct(d.m.presenca_plenario) },
         { k: chaveCota(), maior: false, txt: fraseCota("menor"), fmt: (d) => textoCota(d.m) },
-        { k: "projetos_peso", maior: true, txt: "apresentou mais projetos de lei ou de mudança na Constituição", fmt: (d) => `${fmtInt(d.m.projetos_peso)} projetos` },
+        { k: "projetos_peso_autor_principal", maior: true, txt: "é primeiro autor de mais projetos de lei ou de mudança na Constituição", fmt: (d) => projetosTxt(d.m.projetos_peso_autor_principal) },
       ];
       const crit = criterios[Math.floor(Math.random() * criterios.length)];
       const grupo = embaralhar(pool.filter((d) => d.m[crit.k] != null)).slice(0, 4);
@@ -3057,7 +3061,7 @@ async function paginaMetodologia() {
       h(
         "p",
         {},
-        `Tudo aqui é coletado automaticamente de fontes oficiais: ${atual ? "a Câmara dos Deputados (votos, presença, propostas e gastos), o Senado Federal (senadores), o Portal da Transparência (emendas), o Tesouro Nacional (contas do governo federal, de estados e de prefeituras), o Ministério da Saúde, o Inep, o IBGE, o Inpe e o Ministério do Trabalho (o que mudou em cada lugar), a Assembleia de Minas Gerais e a Câmara Municipal de São Paulo (projetos e leis) e o Tribunal Superior Eleitoral (eleição, campanha e bens)" : "a Câmara dos Deputados, o Senado Federal e o Tribunal Superior Eleitoral (eleições)"}. ${base ? `A base tem ${fmtInt(base.pessoas)} políticos, de presidente a vereador, ${fmtInt(base.votacoes.deputado + base.votacoes.senador)} votações da Câmara e do Senado desde ${base.votacoes_desde} e ${fmtInt(base.eleicoes)} eleições desde ${base.eleicoes_desde}. ` : ""}Os números desta página cobrem o mandato ${periodo()}, que começou em fevereiro de ${anoInicio()}. A Câmara chama esse período de quatro anos de ${legislatura()}ª Legislatura.`
+        `Tudo aqui é coletado automaticamente de fontes oficiais: ${atual ? "a Câmara dos Deputados (votos, presença, propostas e gastos), o Senado Federal (senadores), o Portal da Transparência (emendas), o Tesouro Nacional (contas do governo federal, de estados e de prefeituras), o Ministério da Saúde, o Inep, o IBGE, o Inpe e o Ministério do Trabalho (o que mudou em cada lugar), as Assembleias de Minas Gerais, Acre, Alagoas, Amazonas, Paraíba, Piauí, Rondônia, Roraima e Tocantins e a Câmara Municipal de São Paulo (projetos e leis) e o Tribunal Superior Eleitoral (eleição, campanha e bens)" : `a Câmara dos Deputados, o Senado Federal, ${legislatura() >= 55 ? "o Portal da Transparência (emendas), " : ""}e o Tribunal Superior Eleitoral (eleições)`}. ${base ? `A base tem ${fmtInt(base.pessoas)} políticos, de presidente a vereador, ${fmtInt(base.votacoes.deputado + base.votacoes.senador)} votações da Câmara e do Senado desde ${base.votacoes_desde} e ${fmtInt(base.eleicoes)} eleições desde ${base.eleicoes_desde}. ` : ""}Os números desta página cobrem o mandato ${periodo()}, que começou em fevereiro de ${anoInicio()}. A Câmara chama esse período de quatro anos de ${legislatura()}ª Legislatura.`
       ),
       titulo("Por que não damos nota"),
       h(
@@ -3092,9 +3096,12 @@ async function paginaMetodologia() {
         ] : [
           h("li", {}, "Para este mandato, não temos as faltas justificadas separadas das não justificadas."),
         ]),
+        meta.min_na_lista && h("li", {}, `Na presença, deixamos de fora as sessões em que a lista publicada pela Câmara tem menos de ${meta.min_na_lista} nomes. A sessão só abre com um décimo dos deputados: uma lista menor está incompleta, e contaria como falta de todos.`),
+        !semHistorico() && h("li", {}, "Quem preside a sessão em regra não vota. Na Câmara, essas votações contam como participação, e o perfil avisa quando são muitas."),
+        h("li", {}, `Quem ficou menos de 90 dias no cargo não tem média mensal de gasto${semHistorico() ? "" : ", e quem teve menos de 20 votos com pedido do governo ou do partido não tem essa porcentagem"}. Com tão pouco, um caso só mudaria tudo.`),
         medianas.cota_teto_pct != null && h("li", {}, "O limite mensal da Cota Parlamentar varia de estado para estado, conforme o custo das passagens aéreas até Brasília. Por isso comparamos quanto cada um usou do limite do próprio estado, contando só os dias em exercício (anexo do Ato da Mesa 43/2009 e, desde março de 2026, o reajuste do Ato 244/2026). O limite não inclui o adicional de líderes e presidentes de comissão nem as passagens reembolsadas à parte: por isso alguns passam de 100%."),
         h("li", {}, "Alguns deputados aparecem mais por escolha nossa: os cartões da página inicial, o exemplo do comparador e os jogos usam uma lista de 30 nomes conhecidos no país, de partidos diferentes. Estar na lista não é elogio nem crítica, e ela não muda nenhum número nem a ordem dos rankings. Na página inicial só entra quem está no cargo (num mandato encerrado, quem estava no fim dele ou, sem essa data, quem passou pelo cargo); quando alguém sai, entra o próximo da lista. Os senadores da página inicial são sorteados."),
-        h("li", {}, "Uma lei pode ter muitos autores. Separamos quem assina primeiro de quem assinou junto."),
+        h("li", {}, "Uma lei pode ter muitos autores. Separamos quem assina primeiro de quem assinou junto. Conta o que virou lei ou mudou a Constituição; regras internas da Câmara e decretos legislativos não contam."),
         relatorias && h("li", {}, "O relator analisa uma proposta de outra pessoa e escreve o texto que vai a voto. A Câmara publica só o relator mais recente de cada proposta: quem relatou antes e passou adiante não aparece. Contamos as propostas numeradas neste mandato, e quantidade não mede qualidade.")
       ),
       ...(custo ? [
@@ -3102,16 +3109,18 @@ async function paginaMetodologia() {
         h(
           "p",
           {},
-          `Somamos o salário bruto, a média mensal da verba de gabinete (que paga a equipe) e a média mensal da cota, contando o tempo em exercício. O salário e a verba vêm da página de cada deputado no site da Câmara (camara.leg.br), com pagamentos publicados até ${custo.ate}. Ficam de fora 13º, auxílio-moradia (menos o complemento pago pela cota), apartamento funcional, plano de saúde e viagens oficiais: o custo real é maior. Para alguns deputados, quase todos com pouco tempo no cargo, a Câmara publica a verba zerada: aí mostramos só a cota.`
+          `Somamos o salário bruto, a média mensal da verba de gabinete (que paga a equipe) e a média mensal da cota, contando o tempo em exercício. O salário e a verba vêm da página de cada deputado no site da Câmara (camara.leg.br), com pagamentos publicados até ${custo.ate}. Ficam de fora 13º, auxílio-moradia (menos o complemento pago pela cota), apartamento funcional, plano de saúde e viagens oficiais: o custo real é maior. Para alguns deputados, quase todos com pouco tempo no cargo, a Câmara publica a verba zerada: aí mostramos só a cota.${atual ? "" : " Neste mandato, não mostramos quantas pessoas havia na equipe: a página da Câmara não conta quem saiu no último dia do ano, e o número ficaria errado."}`
         ),
       ] : []),
-      ...(atual ? [
+      ...(atual || legislatura() >= 55 ? [
         titulo("Emendas ao orçamento"),
         h(
           "p",
           {},
-          "O destino das emendas vem do Portal da Transparência do governo federal (portaldatransparencia.gov.br). Somamos o que já foi pago das emendas individuais dos orçamentos deste mandato, a partir do segundo ano: o primeiro foi emendado por quem estava no Congresso antes. Vale para deputados e senadores. A cidade é a de quem recebeu o dinheiro, que nem sempre é onde ele foi usado. Quando um deputado ou senador assume emendas de um ex-parlamentar, elas entram no total dele, e o perfil mostra quanto é. A área (saúde, educação e outras) é a que o governo registra para cada emenda; a “emenda Pix” não tem área definida."
+          `O destino das emendas vem do Portal da Transparência do governo federal (portaldatransparencia.gov.br). Somamos o que já foi pago das emendas individuais dos orçamentos deste mandato, a partir do segundo ano: o primeiro foi emendado por quem estava no Congresso antes. ${atual ? "Vale para deputados e senadores." : "Neste mandato, só temos as dos deputados."} A cidade é a de quem recebeu o dinheiro, que nem sempre é onde ele foi usado. Quando um deputado ou senador assume emendas de um ex-parlamentar, elas entram no total dele, e o perfil mostra quanto é. A área (saúde, educação e outras) é a que o governo registra para cada emenda; a “emenda Pix” não tem área definida.`
         ),
+      ] : []),
+      ...(atual ? [
         titulo("Telefone, e-mail e redes dos gabinetes"),
         h("p", {}, "Vêm do cadastro da Câmara e do Senado e aparecem só para quem está no cargo. As redes são as que o próprio gabinete informou."),
         titulo("Eleição, campanha e bens"),
@@ -3132,11 +3141,13 @@ async function paginaMetodologia() {
           h("li", {}, "“Votou com o governo” usa só votações abertas em que o líder do governo pediu Sim ou Não. Aparece a partir de 20 votos."),
           h("li", {}, "As relatorias incluem as das comissões, com a data em que a pessoa foi escolhida. Por isso o número é bem maior que o da Câmara, e os dois não devem ser comparados."),
           h("li", {}, "Os suplentes, quem substituiu quem e o motivo da saída vêm da lista de mandatos do Senado. Para os deputados, vêm do histórico da Câmara, que não informa qual deputado cada suplente substituiu."),
-          h("li", {}, "A cota do Senado tem regras e limites próprios. Salário e equipe ainda não entram.")
+          h("li", {}, "A cota do Senado tem regras e limites próprios. O salário do senador e o da equipe não entram."),
+          h("li", {}, "O tamanho da equipe, a moradia e os gastos fora da cota (viagens oficiais, correios, material, passagens e anúncios) vêm da página de transparência de cada senador, só no mandato atual. A equipe não conta estagiários nem terceirizados. Os gastos são os de um ano, e o comum considera só quem está no cargo desde o começo dele. Quando o Senado não publica o ano de uma pessoa, dizemos que falta o dado, em vez de mostrar zero.")
         ),
       ] : []),
       titulo("Presidente, governadores, deputados estaduais, prefeitos e vereadores"),
-      h("p", {}, "Destes cargos o site mostra a eleição, os bens declarados e, da eleição de 2018 em diante, de onde veio o dinheiro da campanha, dos arquivos abertos do Tribunal Superior Eleitoral. Dos presidentes, mostra também o que fizeram no cargo. Dos governadores e prefeitos, as contas do governo e o que mudou no lugar em cada mandato. Cada lista tem quem venceu a eleição, e não quem está no cargo hoje: o TSE não informa quem saiu depois. O que os deputados estaduais e vereadores fazem fica em sites separados de cada estado e cidade: por enquanto entram os projetos e as leis dos deputados de Minas Gerais e dos vereadores da cidade de São Paulo."),
+      h("p", {}, "Destes cargos o site mostra a eleição, os bens declarados e, da eleição de 2018 em diante, de onde veio o dinheiro da campanha, dos arquivos abertos do Tribunal Superior Eleitoral. Dos presidentes, mostra também o que fizeram no cargo. Dos governadores e prefeitos, as contas do governo e o que mudou no lugar em cada mandato. Cada lista tem quem venceu a eleição, e não quem está no cargo hoje: o TSE não informa quem saiu depois. O que os deputados estaduais e vereadores fazem fica em sites separados de cada estado e cidade: por enquanto entram os projetos e as leis dos deputados de Minas Gerais, Acre, Alagoas, Amazonas, Paraíba, Piauí, Rondônia, Roraima e Tocantins e dos vereadores da cidade de São Paulo."),
+      h("p", {}, "O programa de governo de presidente e governadores, desde a eleição de 2018, está na página de cada candidato no TSE. O site confere nos arquivos do tribunal se o programa foi entregue e mostra o caminho; não copia, não resume nem avalia. Quando o arquivo não aparece, o perfil avisa."),
       h("p", {}, "O que cada presidente fez vem do Senado (medidas provisórias e vetos) e da Câmara (projetos do Poder Executivo)."),
       h("ul", {},
         h("li", {}, "Cada ato conta para quem estava no cargo quando ele foi assinado. O que chegou ao Congresso no começo de um mandato, com mensagem do ano anterior, é de quem saiu."),
@@ -3150,7 +3161,14 @@ async function paginaMetodologia() {
         h("li", {}, "O valor de cada ano é dividido pela população que o Tesouro usa e corrigido pela inflação (IPCA). O site mostra a média dos anos do mandato."),
         h("li", {}, "As contas são do governo inteiro. Se quem venceu a eleição saiu antes do fim, os anos de quem ficou no lugar também entram."),
         h("li", {}, "Quando a soma das áreas não bate com o total declarado, o ano fica de fora e a tela avisa."),
+        h("li", {}, "Quando o total de um ano foge muito do normal do próprio lugar, comparamos com outro relatório oficial do Tesouro. Se ele não confirma, o ano fica de fora e a tela avisa. Não corrigimos o valor por nossa conta."),
+        h("li", {}, "Quando uma área não aparece nas contas de um ano, a média dela usa só os outros anos. Não dá para saber se o gasto foi zero ou se faltou informar."),
         h("li", {}, "O Tesouro responde um lugar e um ano por vez. Por isso as cidades entram aos poucos, das maiores para as menores, e a tela avisa quando ainda falta algum ano.")),
+      h("p", {}, "De onde veio o dinheiro e quanto virou obra também vêm do Siconfi, do relatório que cada governo publica no fim do ano. Só para os estados (desde 2015) e as capitais (desde 2017)."),
+      h("ul", {},
+        h("li", {}, "Dinheiro próprio são os impostos e taxas que o governo cobra. Repasses são o que ele recebe de outros governos. Já saem da conta as partes que ele é obrigado a passar adiante, para as cidades e para o Fundeb. Empréstimos não entram."),
+        h("li", {}, "Investimento é obra, equipamento e compra de imóvel, já entregue. Mostramos quanto é de cada R$ 100 gastos e por morador."),
+        h("li", {}, "O comum compara os estados entre si e as capitais entre si, no mesmo mandato. Ano sem relatório, ou com relatório que não fecha, fica de fora e a tela avisa.")),
       h("p", {}, "O que mudou em cada lugar compara o antes e o depois da posse. Não é nota de quem governou: outros governos, a pandemia e o que já vinha de antes também pesam."),
       h("ul", {},
         h("li", {}, "Mortes de bebês, homicídios, nascimentos e população vêm do Ministério da Saúde. Somamos os quatro anos antes da posse e os do mandato, porque um ano só oscila demais. Cada caso conta no lugar em que a pessoa morava."),
@@ -3160,6 +3178,7 @@ async function paginaMetodologia() {
         h("li", {}, "O gasto do governo federal por área vem do Tesouro Nacional, desde 2015, corrigido pela inflação. Só entram anos inteiros no cargo."),
         h("li", {}, "Vacinação ficou de fora porque o Ministério da Saúde mudou o jeito de contar em 2023, e água e esgoto por cidade porque a pesquisa foi trocada no mesmo ano: o antes e o depois não se comparam.")),
       h("p", {}, "Projetos e leis dos deputados de Minas Gerais (desde a eleição de 2014) e dos vereadores de São Paulo (desde a de 2016) vêm das próprias casas. Ligamos pelo nome e, quando ele não basta, o perfil avisa. Contam os projetos apresentados no mandato, com todos os autores, e só se comparam pessoas da mesma casa. Separamos as leis que dão nome a lugares, criam datas ou reconhecem entidades por palavras do resumo oficial: pode haver engano."),
+      h("p", {}, "Os projetos e leis dos deputados estaduais de Alagoas, Paraíba, Piauí e Roraima (desde a eleição de 2014), Acre, Amazonas e Rondônia (desde a de 2018) e Tocantins (desde a de 2022) vêm do sistema de cada Assembleia e aparecem só no perfil, ainda não no comparador. O Acre não publica quais projetos viraram lei, e Alagoas não publica por completo os do mandato de 2019 a 2022: nesses casos dizemos que falta o dado. O mesmo vale para quem não tem nenhum projeto no registro da casa."),
       h("p", {}, "A mesma pessoa em cargos diferentes é ligada pelo cadastro da Justiça Eleitoral, nunca só pelo nome."),
       base && h("p", {}, `Os ${fmtInt(base.pessoas)} políticos da base são contados uma vez cada, mesmo com vários cargos e mandatos. Entram os deputados federais e senadores que passaram pelo cargo desde ${base.votacoes_desde}, inclusive suplentes, e quem venceu as eleições para os outros cargos cujo mandato já começou. Alguém que venceu e não assumiu pode estar na conta, porque o TSE não informa. Quando a fonte não permite ligar dois registros, a mesma pessoa pode contar mais de uma vez.`),
       titulo("Dados antigos: o que encontramos e o que falta"),

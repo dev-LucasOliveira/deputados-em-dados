@@ -1,14 +1,15 @@
 """Gera web/data/emendas.json e web/data/senado/emendas.json: para onde foi o dinheiro das emendas
 individuais de cada deputado e de cada senador.
 
-Rodar depois do build.py. Os senadores são os do último senadores.json gravado. Fonte: Portal da Transparência (arquivo de emendas por favorecido).
+Rodar depois do build.py. Mandato guardado: `LEGISLATURA=56 python3 collector/emendas.py`, só deputados;
+o arquivo começa em 2015, então vale do mandato 55 em diante. Os senadores são os do último senadores.json gravado. Fonte: Portal da Transparência (arquivo de emendas por favorecido).
 """
 import csv, io, json, sys, zipfile
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
 from fetch import RAW, get
-from legislatura import ANO_INICIO, HOJE
+from legislatura import ANO_INICIO, GUARDADA, HOJE
 from tse import OUT, norm, pessoa, valor
 
 URL = "https://portaldatransparencia.gov.br/download-de-dados/emendas-parlamentares/UNICO"
@@ -27,7 +28,19 @@ AREAS = {
     "Essencial à justiça": "Justiça",
 }
 # Quem o Portal grafa de um jeito que não bate nem com o nome parlamentar nem com o civil.
-APELIDOS = {220659: "DAYANY BITTENCOURT", 220660: "YURY DO PAREDAO", 227991: "DR. FLAVIO"}
+# Quem trocou de nome no meio do mandato é achado pelo código do autor; aqui, só quando nenhuma palavra do nome se repete.
+APELIDOS = {
+    220659: "DAYANY BITTENCOURT", 220660: "YURY DO PAREDAO", 227991: "DR. FLAVIO",
+    # mandato 56
+    204450: "DOUTOR LUIZINHO", 141518: "PAULINHO DA FORCA",
+    204495: "AIRTON FALEIRO", 204494: "FRED COSTA", 204418: "LUIZAO GOULART", 204416: "SANDERSON", 204505: "VAVA MARTINS",
+    # mandato 55
+    178957: "ABEL MESQUITA JR.", 141439: "CHICO DANGELO", 146829: "FABIANO HORTA", 178970: "JOAO DANIEL", 178851: "JOZI ARAUJO",
+    178886: "JUSCELINO FILHO", 141478: "LAERTE BESSA", 178826: "MAJOR OLIMPIO", 178858: "MARIO NEGROMONTE JR.",
+    160558: "PAULO FREIRE", 141560: "WALTER IHOSHI", 178840: "ROCHA",
+}
+# Dois autores com o mesmo nome: o código do senador ganha o nome civil, para não somar no do deputado.
+HOMONIMOS = {"3843": "PEDRO CHAVES DOS SANTOS FILHO"}
 
 
 def funcoes():
@@ -48,7 +61,7 @@ def ler():
                 continue
             # "FULANO (EX-PARLAMENTAR BELTRANO, ...)": quem assumiu a emenda é Fulano.
             nome, _, obs = r["Nome do Autor da Emenda"].partition(" (")
-            a = autores[norm(nome)]
+            a = autores[HOMONIMOS.get(r["Código do Autor da Emenda"], norm(nome))]
             v = valor(r["Valor Recebido"])
             a["total"] += v
             if obs.startswith("EX-PARLAMENTAR"):
@@ -79,6 +92,14 @@ def cruzar(autores, deps):
         if nome in autores and nome not in usados:
             nomes[dep_id].append(nome)
             usados.add(nome)
+    # Mesmo código e uma palavra do nome em comum: a pessoa trocou de nome ("CAPITAO DERRITE" e "GUILHERME DERRITE").
+    # Emenda herdada fica de fora: nela o código continua sendo o do antigo dono.
+    for dep_id, seus in list(nomes.items()):
+        for nome, a in autores.items():
+            if nome not in usados and not a["herdado"] and any(
+                    a["codigos"] & autores[s]["codigos"] and not autores[s]["herdado"] and palavras(nome) & palavras(s) for s in list(seus)):
+                seus.append(nome)
+                usados.add(nome)
     # Nas herdadas o nome civil também vem abreviado ("MARCIVANIA FLEXA"). Só vale se apontar para um deputado.
     for nome, a in autores.items():
         if nome in usados or not a["herdado"]:
@@ -89,6 +110,10 @@ def cruzar(autores, deps):
         else:
             print(f"conferir (emenda herdada sem dono): {nome}")
     return nomes
+
+
+def palavras(nome):
+    return {p for p in nome.split() if len(p) > 3}
 
 
 def abrevia(curto, civil):
@@ -123,7 +148,7 @@ def main():
     gravar(OUT / "emendas.json", "deputados", nomes, autores, ate, len(deps))
 
     arquivo = OUT / "senado" / "senadores.json"
-    if not arquivo.exists():
+    if GUARDADA or not arquivo.exists():  # nos mandatos guardados, só os deputados foram conferidos
         return
     senadores = json.loads(arquivo.read_text())
     # Autor que já é de um deputado fica com ele: nunca o mesmo dinheiro para duas pessoas.

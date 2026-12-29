@@ -14,6 +14,7 @@ from legislatura import DADOS, GUARDADA, LEG, OUT, RAW, INICIO as INICIO_LEG, FI
 
 # --- classificação de proposições -------------------------------------------------
 LEGISLATIVA = {"PL", "PLP", "PEC", "PDL", "PDC", "PRC", "PLN", "PLV"}
+VIRAM_LEI = LEGISLATIVA - {"PRC", "PDL", "PDC"}
 FISCALIZACAO = {"RIC", "PFC", "REL"}
 TIPO_GRUPO = {**{t: "legislativa" for t in LEGISLATIVA}, **{t: "fiscalizacao" for t in FISCALIZACAO},
               "INC": "indicacao", "REQ": "requerimento", "PRL": "parecer"}
@@ -21,8 +22,9 @@ PESO = {"PL", "PLP", "PEC"}  # "projetos de peso" para a métrica principal
 ALIAS_BANCADA = {"PODEMOS": "PODE", "REPUBLICAN": "REPUBLICANOS", "SOLIDARIED": "SOLIDARIEDADE", "CIDADAN": "CIDADANIA", "PR": "PL", "PATRI": "PATRIOTA"}
 MIN_ALINHAMENTO_PARTIDO = 20  # com menos votações orientadas, um único voto vira "100%"
 MIN_EVENTOS = 10  # abaixo disso, participação e presença em % não dizem nada
+MIN_NA_LISTA = 51  # a sessão só abre com um décimo dos 513 deputados: lista menor não está completa
 MIN_DIAS_POR_ANO = 90  # idem para o ritmo anual de projetos
-MIN_DIAS_POR_MES = 30  # idem para a cota média mensal
+MIN_DIAS_POR_MES = 90  # idem para a cota média mensal: em poucas semanas, os gastos de instalação viram "média"
 VOTO_COD = {"Sim": "S", "Não": "N", "Abstenção": "A", "Obstrução": "O", "Artigo 17": "P"}
 
 
@@ -87,6 +89,27 @@ def arquivar(out=OUT, leg=LEG):
         n for n in nomes if Path(pasta) == out and (n.isdigit() or n.endswith(".tmp") or n == "gabinete.json")])
     tmp.rename(destino)
     print("legislatura arquivada:", antiga)
+
+
+def rubricas_invertidas(linhas):
+    """Tipos de gasto da cota em que o próprio documento veio com o sinal trocado (Correios, desde 12/2026).
+
+    Devolução não passa do que foi pago. Se, entre os fornecedores com documento negativo, a soma negativa do
+    ano é maior que a positiva, aquilo é gasto, não crédito.
+    """
+    somas = defaultdict(lambda: [0.0, 0.0])  # (tipo, fornecedor) -> [positivos, negativos]
+    for r in linhas:
+        try:
+            v = float(r["vlrDocumento"] or 0)
+        except ValueError:
+            continue
+        somas[r["txtDescricao"], r["txtFornecedor"]][v < 0] += abs(v)
+    tipos = defaultdict(lambda: [0.0, 0.0])
+    for (tipo, _), (pos, neg) in somas.items():
+        if neg:
+            tipos[tipo][0] += pos
+            tipos[tipo][1] += neg
+    return {t for t, (pos, neg) in tipos.items() if neg > pos}
 
 
 def main():
@@ -173,12 +196,14 @@ def main():
         for e in load(f"eventos-{y}.json"):
             if (e.get("descricaoTipo") or "").startswith("Sessão Deliberativa") and INICIO_LEG <= e["dataHoraInicio"][:10] <= FIM_LEG:
                 plen[e["id"]] = e["dataHoraInicio"][:10]
-    plen_datas = sorted(plen.values())
     pres_plen = defaultdict(set)
+    na_lista = Counter()  # idEvento -> nomes na lista de presença, de qualquer deputado
     pres_datas = defaultdict(list)
     for y in YEARS:
         for p in load(f"eventosPresencaDeputados-{y}.json"):
             did = p["idDeputado"]
+            if p["idEvento"] in plen:
+                na_lista[p["idEvento"]] += 1
             if did not in deps or not INICIO_LEG <= p["dataHoraInicio"][:10] <= FIM_LEG:
                 continue
             d = p["dataHoraInicio"][:10]
@@ -186,6 +211,11 @@ def main():
             if p["idEvento"] in plen:
                 pres_plen[did].add(p["idEvento"])
         gc.collect()
+    # Sessão cancelada, do Congresso (vetos) ou ainda sem lista publicada: ninguém tem presença, e não é falta.
+    sem_lista = [e for e in plen if na_lista[e] < MIN_NA_LISTA]
+    for e in sem_lista:
+        del plen[e]
+    print(f"sessões do Plenário: {len(plen)} com lista de presença, {len(sem_lista)} sem lista, fora da conta")
 
     # --- cota parlamentar ----------------------------------------------------------
     cota_cat = defaultdict(lambda: defaultdict(float))
@@ -196,6 +226,8 @@ def main():
             continue
         with zipfile.ZipFile(RAW / f"cota-{y}.csv.zip") as z:
             nm = z.namelist()[0]
+            with z.open(nm) as arq:
+                invertidas = rubricas_invertidas(csv.DictReader(io.TextIOWrapper(arq, encoding="utf-8-sig"), delimiter=";"))
             rd = csv.DictReader(io.TextIOWrapper(z.open(nm), encoding="utf-8-sig"), delimiter=";")
             for r in rd:
                 try:
@@ -216,7 +248,7 @@ def main():
                     continue
                 # Há gasto publicado com o líquido negativo: quase todos até 2018 e, depois, o complemento do
                 # auxílio-moradia (subcota 40). Crédito de verdade (passagem devolvida) tem o documento negativo.
-                if v < 0 < float(r["vlrDocumento"] or 0):
+                if v < 0 and (float(r["vlrDocumento"] or 0) > 0 or r["txtDescricao"] in invertidas):
                     v = -v
                 ym = f'{r["numAno"]}-{int(r["numMes"]):02d}'
                 cota_cat[did][r["txtDescricao"].strip().capitalize()] += v
@@ -251,7 +283,9 @@ def main():
             rec = {
                 "id": p["id"], "tipo": p["siglaTipo"], "numero": p["numero"], "ano": p["ano"],
                 "ementa": (p.get("ementa") or "")[:500], "data": p["dataApresentacao"][:10],
-                "situacao": sit, "lei": "Transformado em Norma Jurídica" in sit,
+                "situacao": sit,
+                # Resolução da Câmara e decreto legislativo também viram "norma jurídica", mas não são lei.
+                "lei": p["siglaTipo"] in VIRAM_LEI and "Transformado em Norma Jurídica" in sit,
                 "url": p.get("urlInteiroTeor") or "",
                 "temas": sorted(temas_por_prop.get(p["id"], [])),
             }
@@ -264,6 +298,7 @@ def main():
     index, medidas = [], {}
     # "Exercício completo" é 1 ano; no começo da legislatura, metade do tempo decorrido.
     dias_minimos = min(365, (hoje - to_date(INICIO_LEG)).days // 2)
+    min_ano, min_mes = min(MIN_DIAS_POR_ANO, dias_minimos), min(MIN_DIAS_POR_MES, dias_minimos)
     historicos = load("historicos.json")
     # Até onde os dados vão: quem segue no cargo é contado até aqui.
     ultima = FIM_LEG if GUARDADA else max([v["data"][:10] for v in ordenadas] + [max(x) for x in pres_datas.values()] + [INICIO_LEG])
@@ -308,7 +343,7 @@ def main():
         al_par, n_par = alinhamento(lambda vid: orient_party.get(vid, {}).get(partido_no_voto[did].get(vid)))
         if n_par < MIN_ALINHAMENTO_PARTIDO:
             al_par = None
-        if antigas and n_gov < MIN_ALINHAMENTO_PARTIDO:  # a orientação só é publicada de 1998 em diante
+        if n_gov < MIN_ALINHAMENTO_PARTIDO:
             al_gov = None
 
         # proposições
@@ -316,9 +351,10 @@ def main():
         por_grupo = Counter(TIPO_GRUPO.get(p["tipo"], "outros") for p in lista)
         peso = [p for p in lista if p["tipo"] in PESO]
         peso_princ = [p for p in peso if p["principal"]]
-        leis = [p for p in lista if p["lei"] and p["tipo"] in LEGISLATIVA]
+        leis = [p for p in lista if p["lei"]]
         leis_princ = sum(1 for p in leis if p["principal"])
-        peso_em_exercicio = sum(1 for p in peso if any(i <= p["data"] <= f for i, f in janela.periodos))
+        no_cargo = lambda ps: sum(1 for p in ps if any(i <= p["data"] <= f for i, f in janela.periodos))
+        por_ano = lambda ps: round(no_cargo(ps) / anos, 2) if tem_historico and dias >= min_ano else None
         temas = Counter(t for p in lista if p["tipo"] in LEGISLATIVA for t in p["temas"])
 
         # cota
@@ -327,9 +363,9 @@ def main():
         total_cota = round(sum(cota_mes[did].values()), 2) if tem_cota_algum else None
         meses = janela.meses()
         cota_em_exercicio = sum(v for ym, v in cota_mes[did].items() if ym in meses)
-        cota_mensal = round(cota_em_exercicio / max(1, round(dias / 30.4)), 2) if tem_cota_todos and dias >= MIN_DIAS_POR_MES else None
+        cota_mensal = round(cota_em_exercicio / max(1, round(dias / 30.4)), 2) if tem_cota_todos and dias >= min_mes else None
         # quanto usou do limite do estado nos mesmos dias (compara estados diferentes)
-        lim = teto.limite(d.get("siglaUf"), janela.periodos) if tem_cota_todos and dias >= MIN_DIAS_POR_MES else None
+        lim = teto.limite(d.get("siglaUf"), janela.periodos) if tem_cota_todos and dias >= min_mes else None
         cota_teto_pct = round(100 * cota_em_exercicio / lim, 1) if lim else None
 
         aviso = []
@@ -340,14 +376,14 @@ def main():
 
         m = {
             "inicio": ini, "fim": fim, "dias": dias,
-            "votacoes_janela": len(em_janela), "votos": n_votou, "participacao_votos": part_votos,
+            "votacoes_janela": len(em_janela), "votos": n_votou, "presidiu": sum(meus_votos.get(v) == "P" for v in em_janela), "participacao_votos": part_votos,
             "sessoes_plenario": len(sess_janela), "presencas_plenario": presentes, "presenca_plenario": pres_plen_pct,
             "alinhamento_governo": al_gov, "n_alinhamento_governo": n_gov,
             "alinhamento_partido": al_par, "n_alinhamento_partido": n_par,
             "proposicoes_total": len(lista), "por_grupo": dict(por_grupo),
             "projetos_peso": len(peso), "projetos_peso_autor_principal": len(peso_princ),
             "leis": len(leis), "leis_principal": leis_princ, "leis_coautor": len(leis) - leis_princ,
-            "projetos_peso_por_ano": round(peso_em_exercicio / anos, 2) if tem_historico and dias >= MIN_DIAS_POR_ANO else None,
+            "projetos_peso_por_ano": por_ano(peso), "projetos_principal_por_ano": por_ano(peso_princ),
             "licencas": licencas,
             "cota_total": total_cota, "cota_mensal": cota_mensal, "cota_teto_pct": cota_teto_pct,
             "avisos": aviso,
@@ -385,7 +421,7 @@ def main():
     # --- medianas (apenas quem tem exercício de ao menos dias_minimos) ---------------------------
     base = [m for m in medidas.values() if m["dias"] >= dias_minimos]
     campos = ["participacao_votos", "presenca_plenario", "alinhamento_governo", "alinhamento_partido",
-              "projetos_peso", "projetos_peso_por_ano", "leis", "leis_principal", "leis_coautor", "proposicoes_total", "cota_total", "cota_mensal", "cota_teto_pct"]
+              "projetos_peso", "projetos_peso_autor_principal", "projetos_peso_por_ano", "projetos_principal_por_ano", "leis", "leis_principal", "leis_coautor", "proposicoes_total", "cota_total", "cota_mensal", "cota_teto_pct"]
     medianas = {c: median([m[c] for m in base]) for c in campos}
     medianas["n_deputados_base"] = len(base)
 
@@ -627,7 +663,7 @@ def main():
     dump("medianas.json", medianas)
     dump("votacoes.json", votacoes_out)
     dump("meta.json", {"gerado_em": hoje.isoformat(), "legislatura": LEG, "anos": YEARS,
-                       "inicio": INICIO_LEG, "dias_minimos": dias_minimos,
+                       "inicio": INICIO_LEG, "dias_minimos": dias_minimos, "min_na_lista": MIN_NA_LISTA,
                        "votacoes": len(votacoes_out),
                        "cobertura": cobertura,
                        "anteriores": [] if GUARDADA else guardados(),

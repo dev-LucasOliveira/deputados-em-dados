@@ -4,6 +4,9 @@ web/data/presenca.json (dias no Plenário: presença, falta justificada e não j
 Rodar depois do build.py. A Câmara não publica arquivo por deputado: lemos a página
 pública de cada um (/deputados/{id}?ano=). As subpáginas (/deputados/{id}/...) são
 vetadas a robôs no robots.txt da Câmara; não usar.
+
+Mandato guardado: `LEGISLATURA=56 python3 collector/custo.py`. O número de pessoas da equipe
+fica de fora: num ano passado, a página não conta quem saiu exatamente em 31/12 (já mostrou 9 no lugar de 25).
 """
 import html, json, re, statistics, sys, time, urllib.request
 from collections import Counter
@@ -12,16 +15,24 @@ from datetime import date, timedelta
 
 from exercicio import Janela, periodos
 from fetch import RAW, get_historico
-from legislatura import HOJE, LEG
+from legislatura import FIM, GUARDADA, HOJE, INICIO, LEG
 from tse import OUT
 
 URL = "https://www.camara.leg.br/deputados/{}?ano={}"
-MIN_DIAS = 30  # o mesmo da cota média mensal (build.py)
+MIN_DIAS = min(90, (HOJE - date(2023 + 4 * (LEG - 57), 2, 1)).days // 2)  # o mesmo da cota média mensal (build.py)
 NOMES_MES = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"]
 
 
 def reais(texto):
     return float(texto.replace(".", "").replace(",", "."))
+
+
+def dias_de_imovel(texto):
+    """Dias de apartamento funcional dentro do mandato guardado."""
+    dia = lambda d: date(int(d[6:]), int(d[3:5]), int(d[:2]))
+    usos = [(dia(a), dia(b)) for a, b in re.findall(r"Fez uso de (\d\d/\d\d/\d{4}) a (\d\d/\d\d/\d{4})", texto)]
+    usos += [(dia(a), date.fromisoformat(FIM)) for a in re.findall(r"Faz uso desde (\d\d/\d\d/\d{4})", texto)]
+    return max([(min(b, date.fromisoformat(FIM)) - max(a, date.fromisoformat(INICIO))).days for a, b in usos] or [0])
 
 
 def ler(pagina):
@@ -41,9 +52,11 @@ def ler(pagina):
     imovel = re.search(r"Imóvel funcional \? (.*?) Auxílio-moradia", texto)
     auxilio = re.search(r"Auxílio-moradia \? (.*?) Viagens", texto)
     moradia = None
-    if imovel and imovel[1].startswith("Faz uso"):
+    if GUARDADA and imovel and dias_de_imovel(imovel[1]) >= 30:
         moradia = "imovel"
-    elif auxilio and not auxilio[1].startswith("Não"):
+    elif not GUARDADA and imovel and imovel[1].startswith("Faz uso"):
+        moradia = "imovel"
+    elif auxilio and (auxilio[1].startswith("Recebeu") if GUARDADA else not auxilio[1].startswith("Não")):
         moradia = "auxilio"
     plenario = re.search(r"Presença em Plenário \? Presenças na Câmara (\d+) dias? Ausências justificadas (\d+) dias? "
                          r"Ausências não justificadas (\d+) dias?", texto)
@@ -169,7 +182,8 @@ def main(out=OUT, leg=LEG):
     print(f"páginas: {len(pedidos)}, falhas: {falhas}")
     if falhas > len(pedidos) / 10:
         sys.exit("falhas demais: custo.json não foi alterado")
-    gravar_presenca(out, leg, anos, deps, paginas)
+    if not GUARDADA:  # a presença de mandato guardado vem do build.py
+        gravar_presenca(out, leg, anos, deps, paginas)
 
     saida, salarios, ultimo_mes = {}, Counter(), ""
     ultima = max(d["m"]["fim"] for d in deps if d["m"]["fim"])
@@ -197,6 +211,12 @@ def main(out=OUT, leg=LEG):
             "moradia": recente["moradia"] if recente else antes.get("moradia"),
             "anos": por_ano,
         }
+        if GUARDADA:
+            do_mandato = [p for a in anos if (p := paginas.get((dep, a)))]
+            moradias = {p["moradia"] for p in do_mandato}
+            saida[chave].update(
+                pessoas=None,
+                moradia=next((m for m in ("imovel", "auxilio") if m in moradias), antes.get("moradia")))
 
     medias = [v["mensal"] for v in saida.values() if v["mensal"]]
     if len(medias) < len(deps) / 2 or not salarios:

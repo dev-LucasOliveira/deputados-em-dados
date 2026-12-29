@@ -5,7 +5,7 @@ import { CARGOS } from "./cargos.js";
 import { compararMandatos, enderecoDe, legislaturas, mandatoAcabou, outrosMandatos, periodoDe } from "./legislatura.js";
 import { blocoEleicoesSenador, blocoLigacoes, creditoDoSenador } from "./eleitos.js";
 import { lerLigacoes } from "./eleitos-dados.js";
-import { barraComum, caminhos, numeroGrande, reais } from "./visual.js";
+import { barraComum, barraEmPartes, caminhos, listaDeBarras, numeroGrande, reais } from "./visual.js";
 import { bloco, corpoDoPerfil, detalhes, nota } from "./perfil.js";
 import { avisoSituacao, partidoDe, voltarAoEstado } from "./politicos.js";
 import { tituloSimples } from "./pautas-regras.js";
@@ -57,7 +57,50 @@ function blocoSuplentes(s, comPerfil, encerrado) {
 
 const fonte = () => h("p", { class: "pergunta-fonte" }, "Fonte: Senado Federal, dados abertos.");
 
-function perguntas(s, votacoes, todos, meta, abrir, encerrado, comPerfil, { eleicoes, ligacoes, emendas }) {
+const MORADIA = {
+  imovel: "usou um imóvel do Senado para morar em Brasília", auxilio: "recebeu auxílio-moradia",
+  ambos: "usou um imóvel do Senado e também recebeu auxílio-moradia; o Senado não informa em que meses", nenhum: "não usou imóvel do Senado nem auxílio-moradia",
+};
+
+/** Quantas pessoas trabalham para o senador e onde ele mora. Ano sem publicação fica como falta de dado. */
+function blocoEquipe(s, recursos) {
+  if (!recursos) return null;
+  const titulo = "Quantas pessoas trabalham para o mandato?";
+  const deQuem = recursos.pessoas[s.id] || {};
+  const ano = Object.keys(deQuem).sort().pop();
+  if (!ano) return bloco("equipe", titulo, {}, nota(SEM_DADO_OFICIAL), fonte());
+  const { gabinete, escritorios, moradia } = deQuem[ano];
+  const total = gabinete + escritorios;
+  const atual = s.no_cargo && ano === recursos.gerado_em.slice(0, 4);
+  const { equipe } = recursos.comum;
+  return bloco("equipe", titulo, {},
+    numeroGrande(fmtInt(total), total === 1 ? "pessoa" : "pessoas"),
+    nota(!atual ? `Em ${ano}, o último ano publicado para esta pessoa.` : total === equipe ? `Igual ao comum, que é ${fmtInt(equipe)}.` : `${total > equipe ? "Mais" : "Menos"} que o comum, que é ${fmtInt(equipe)}.`),
+    gabinete && escritorios
+      ? barraEmPartes([["No gabinete, em Brasília", gabinete], ["Em escritórios no estado", escritorios]], fmtInt)
+      : h("p", null, gabinete ? "Os dados do Senado não trazem ninguém em escritório no estado neste ano." : "Os dados do Senado não trazem ninguém no gabinete de Brasília neste ano."),
+    moradia && h("p", null, h("strong", null, "Moradia: "), `em ${ano}, ${MORADIA[moradia]}.`),
+    detalhes("Quem entra nessa conta",
+      h("p", null, "Entram os contratados pelo gabinete, os servidores do Senado e os cedidos por outros órgãos. Estagiários e terceirizados ficam de fora. O Senado não informa, junto desses números, quanto a equipe custa."), fonte()));
+}
+
+/** O que o Senado paga além da cota, no ano mais recente com dados cheios. */
+function foraDaCota(s, recursos) {
+  const deQuem = recursos?.pessoas[s.id] || {};
+  const ano = deQuem[recursos?.ano] ? String(recursos.ano) : Object.keys(deQuem).sort().pop();
+  if (!ano) return null;
+  const { fora } = deQuem[ano];
+  const total = fora.reduce((soma, [, x]) => soma + x, 0);
+  const comum = recursos.comum.fora;
+  const comparar = Number(ano) === recursos.ano && recursos.inteiros.includes(s.id);
+  if (!total) return h("p", null, `Fora da cota, o Senado não registrou outros gastos em ${ano}.`);
+  return [
+    h("p", null, "Fora da cota, o Senado pagou mais ", h("strong", null, reais(total)), ` em ${ano}.${comparar ? ` O comum é ${reais(comum)}.` : ""}`),
+    detalhes("O que foi pago fora da cota", listaDeBarras(fora.map(([nome, x]) => [nome, (100 * x) / fora[0][1], reais(x)])), fonte()),
+  ];
+}
+
+function perguntas(s, votacoes, todos, meta, abrir, encerrado, comPerfil, { eleicoes, ligacoes, emendas, recursos }) {
   const { m } = s;
   const { comum } = meta;
   const p = (...t) => h("p", null, ...t);
@@ -95,12 +138,12 @@ function perguntas(s, votacoes, todos, meta, abrir, encerrado, comPerfil, { elei
   const trabalho = semProjetos
     ? bloco("projetos", "O que propôs?", {}, nota(SEM_DADO_OFICIAL), p("Neste período, os projetos de cada senador não aparecem na base do Senado."), relatou, fonte())
     : bloco("projetos", "O que propôs?", {},
-      numeroGrande(fmtInt(m.projetos), m.projetos === 1 ? "projeto de lei" : "projetos de lei"),
-      nota(`É o que assinou, sozinho ou com colegas. O comum é ${fmtInt(comum.projetos)}.`),
+      numeroGrande(fmtInt(m.projetos_principal), m.projetos_principal === 1 ? "projeto de lei próprio" : "projetos de lei próprios"),
+      nota(`São os que assinou como primeiro autor. O comum é ${fmtInt(comum.projetos_principal)}. Contando os de colegas, assinou ${fmtInt(m.projetos)} ao todo.`),
       p(m.leis ? `${fmtInt(m.leis)} ${m.leis === 1 ? "proposta virou" : "propostas viraram"} lei, ${m.leis_principal ? `${fmtInt(m.leis_principal)} como primeiro autor` : "nenhuma como primeiro autor"}.` : `Nenhuma das propostas virou lei${encerrado ? "" : " até agora"}.`),
       leis.length > 0 && h("ul", null, leis.map((x) => h("li", null, linkMateria(x), `: ${tituloSimples(x.ementa, 110).titulo}`))),
       detalhes("Mudanças na Constituição e propostas que analisou",
-        p(`Também assinou ${fmtInt(m.pecs)} ${m.pecs === 1 ? "proposta" : "propostas"} de mudança na Constituição (o comum: ${fmtInt(comum.pecs)}), que precisam da assinatura de 27 senadores para começar.`),
+        p(`É o primeiro autor de ${fmtInt(m.pecs_principal)} ${m.pecs_principal === 1 ? "proposta" : "propostas"} de mudança na Constituição (o comum: ${fmtInt(comum.pecs_principal)}). Contando as de colegas, assinou ${fmtInt(m.pecs)} ao todo: cada uma precisa da assinatura de 27 senadores para começar.`),
         relatou, fonte()));
 
   const total = s.gastos.reduce((soma, [, x]) => soma + x, 0);
@@ -114,7 +157,8 @@ function perguntas(s, votacoes, todos, meta, abrir, encerrado, comPerfil, { elei
         : nota(cobGastos === "parcial" ? (total > 0 ? `${fmtBRL(total)} de cota nos anos publicados.` : SEM_DADO_OFICIAL) : !total ? "Não usou a cota no período." : "Ficou pouco tempo no cargo para calcular a média."),
       cobGastos === "parcial"
         ? p("O Senado só publica os gastos da cota a partir de 2008. Sem todos os anos do mandato, não calculamos a média mensal.")
-        : p("É a cota, que paga despesas do mandato, como passagens, escritório e divulgação. O limite muda de um estado para outro. Salário e equipe não entram nessa conta."),
+        : p("É a cota, que paga despesas do mandato, como passagens, escritório e divulgação. O limite muda de um estado para outro. O salário do senador e o da equipe não entram nessa conta."),
+      foraDaCota(s, recursos),
       fonte());
 
   const pesquisar = bloco("pesquisar", "Para pesquisar a fundo", { largo: true }, caminhos([
@@ -124,7 +168,7 @@ function perguntas(s, votacoes, todos, meta, abrir, encerrado, comPerfil, { elei
     [s.pagina, "Conferir na página do Senado", "De onde vêm os dados"],
   ]));
   const contato = !encerrado && s.no_cargo && blocoContato({ telefone: s.telefone, email: s.email, fonte: "Fonte: Senado Federal." });
-  return h("div", { class: "perguntas" }, aparece, lado, votou, trabalho, gasto, blocoEmendas(emendas?.senadores[s.id], emendas, s, "senador"), eleicoes, ligacoes, blocoSuplentes(s, comPerfil, encerrado), contato, pesquisar);
+  return h("div", { class: "perguntas" }, aparece, lado, votou, trabalho, gasto, blocoEquipe(s, recursos), blocoEmendas(emendas?.senadores[s.id], emendas, s, "senador"), eleicoes, ligacoes, blocoSuplentes(s, comPerfil, encerrado), contato, pesquisar);
 }
 
 /** Lista com busca, contagem e "Mostrar mais". `linha` devolve um elemento por item. */
@@ -238,11 +282,12 @@ export async function paginaSenador(id) {
     getJSON(`data/senado/senadores/${id}.json`), getJSON("data/senado/votacoes.json"), getJSON("data/senado/meta.json"), legislaturas(),
   ]);
   const s = comFoto(bruto);
-  const [doTse, ligacoes, credito, emendas] = await Promise.all([
+  const [doTse, ligacoes, credito, emendas, recursos] = await Promise.all([
     fetch("data/senado/tse.json").then((r) => (r.ok ? r.json() : null)).catch(() => null), // o mesmo arquivo serve a todos os mandatos
     lerLigacoes().then((l) => blocoLigacoes(l[`senador/${id}`])),
     fetch("data/senado/fotos.json").then((r) => (r.ok ? r.json() : null)).then((trocas) => trocas && creditoDoSenador(trocas[id])).catch(() => null),
     getJSON("data/senado/emendas.json").catch(() => null),
+    getJSON("data/senado/recursos.json").then((r) => (r.legislatura === meta.legislatura ? r : null)).catch(() => null),
   ]);
   const eleicoes = doTse && blocoEleicoesSenador(doTse.senadores[id], Number(s.mandato[0].slice(0, 4)) - 1);
   const outros = await outrosMandatos(id, CARGOS.senador.rota, CARGOS.senador.pasta);
@@ -251,8 +296,8 @@ export async function paginaSenador(id) {
   const comPerfil = new Set(lista.map((x) => x.id));
 
   const corpo = corpoDoPerfil({
-    atalhos: [["presenca", "Presença"], ["governo", "Governo"], ["votos", "Votos"], ["projetos", "Projetos"], ["custo", "Custo"], ["emendas", "Dinheiro enviado"], ["eleicao", "Eleição"], ["contato", "Contato"]],
-    resumo: (abrir) => perguntas(s, votacoes, lista, meta, abrir, encerrado, comPerfil, { eleicoes, ligacoes, emendas }),
+    atalhos: [["presenca", "Presença"], ["governo", "Governo"], ["votos", "Votos"], ["projetos", "Projetos"], ["custo", "Custo"], ["equipe", "Equipe"], ["emendas", "Dinheiro enviado"], ["eleicao", "Eleição"], ["contato", "Contato"]],
+    resumo: (abrir) => perguntas(s, votacoes, lista, meta, abrir, encerrado, comPerfil, { eleicoes, ligacoes, emendas, recursos }),
     telas: {
       votos: ["Como votou", () => abaVotos(s, votacoes)],
       propostas: ["Todas as propostas", () => abaPropostas(s)],

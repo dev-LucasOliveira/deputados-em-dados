@@ -1,0 +1,42 @@
+name: Buscar projetos e leis das assembleias
+
+# Estas assembleias pedem de 10 a 60 segundos entre um pedido e outro (robots.txt). As oito são lidas ao mesmo tempo,
+# e a mais demorada, a da Paraíba, leva horas: por isso ficam fora da atualização de segunda.
+on:
+  schedule:
+    - cron: "17 9 * * 6" # sábado, 06:17 de Brasília
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: casas
+
+jobs:
+  casas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Buscar projetos e leis
+        id: casas
+        # O estado que terminou antes de uma falha já está certo e é enviado mesmo assim.
+        continue-on-error: true
+        timeout-minutes: 340
+        run: python3 -u collector/casas.py AC AL AM PB PI RO RR TO
+      - name: Enviar o resultado
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add web/data/casas
+          git diff --cached --quiet && exit 0
+          git commit -m "dados: projetos e leis das assembleias"
+          for i in 1 2 3; do git pull --rebase -X theirs && git push && exit 0; sleep 5; done
+          exit 1
+      - name: Avisar se a fonte falhou
+        if: ${{ steps.casas.outcome == 'failure' }}
+        run: exit 1

@@ -233,6 +233,16 @@ def projetos_de(nome, brutos):
     return sorted(saida.values(), key=lambda p: p["data"], reverse=True)
 
 
+def conta_projetos(projetos):
+    """Projeto de lei e mudança na Constituição em separado: a segunda precisa de 27 assinaturas para começar."""
+    pec = lambda x: x["id"].startswith("PEC")
+    pls, pecs = [x for x in projetos if not pec(x)], [x for x in projetos if pec(x)]
+    leis = [x for x in projetos if x["lei"]]
+    return {"projetos": len(pls), "projetos_principal": sum(x["principal"] for x in pls),
+            "pecs": len(pecs), "pecs_principal": sum(x["principal"] for x in pecs),
+            "leis": len(leis), "leis_principal": sum(x["principal"] for x in leis), "leis_pecs": sum(pec(x) for x in leis)}
+
+
 def relatorias_de(brutos):
     """Uma linha por projeto, com a designação mais recente."""
     saida = {}
@@ -335,8 +345,7 @@ def main():
         por_tipo, por_ano = cota.get(cod, (Counter(), Counter()))
         p["m"] = {
             "votou_pct": pct(sum(c[k] for k in VOTOU), contam) if tem_faltas else None, "governo_pct": pct(sum(a == g for a, g in com_gov), len(com_gov)),
-            "projetos": sum(not x["id"].startswith("PEC") for x in projetos), "pecs": sum(x["id"].startswith("PEC") for x in projetos),
-            "leis": sum(bool(x["lei"]) for x in projetos), "leis_principal": sum(bool(x["lei"]) and x["principal"] for x in projetos),
+            **conta_projetos(projetos),
             "relatorias": len(relatorias) if tem_relatorias else None,
             "cota_mensal": round(sum(por_ano.values()) / (p["dias"] / 30.44)) if p["dias"] >= 90 and ANO_INICIO >= CEAPS_DESDE else None}  # sem todos os anos, a média sairia menor
         fichas[cod] = {**p, "votos": votos, "votacoes": {
