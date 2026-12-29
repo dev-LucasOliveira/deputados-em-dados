@@ -3,6 +3,7 @@
 // CDN guarda por URL, não por user-agent. Quem entra aqui é decidido em vercel.json.
 import { ARQUIVO, CASAS, daCasa, explica, GRUPOS, textos } from "../web/renovacao-regras.js";
 import { canonico, CARGOS_DE_LISTA, DOMINIO } from "../web/canonico.js";
+import { notaDosRankings } from "../web/rankings-listas.js";
 import { jaComecou, legivel, mandatoAcabou, tituloSituacao } from "../web/eleitos-regras.js";
 import { DE_UF, fmtBRL, fmtInt, fmtPct, milhar, NOME_UF, reais } from "../web/formato.js";
 import { textoDaMetodologia } from "../web/metodologia.js";
@@ -11,7 +12,7 @@ import {
   agrupar, aoVivo, assuntosDaPauta, chaveMateria, classificar, contagemDeVotos, diaHora, diaIso, diaLegivel, foraDaLista, isDeliberativo,
   isPlenario, maisRecente, principalDe, proximoPasso, resolverAssunto, resumoDaAgenda, terminou, tituloSimples,
 } from "../web/pautas-regras.js";
-import { CARGOS, leitor, propostaDe, SITE, telaDe } from "./_telas.mjs";
+import { CARGOS, leitor, propostaDe, rankingPedido, SITE, telaDe } from "./_telas.mjs";
 import { carregarProposta } from "./_proposta.mjs";
 import { ler, semAoVivoVelho } from "./_camara.mjs";
 import { cache, controleDe, enderecoDe } from "./previa.mjs";
@@ -407,6 +408,54 @@ async function agoraNaCamara() {
     (comissoes.length ? h2("Nas comissões") + p("Grupos menores de deputados que analisam os projetos antes do Plenário.") + ul(comissoes) : "");
 }
 
+/** Cada lista inteira, na ordem da tela; sem cargo no endereço, o índice de todas elas. */
+async function deRankings(d, q) {
+  const [h1, texto] = FIXAS.rankings;
+  const n = await d.guardado();
+  const link = (busca, nome) => a(`/rankings?${new URLSearchParams({ ...busca, ...(n && { leg: n }) })}`, nome);
+  const fim = ul([a("/politicos", "Políticos"), a("/metodologia", "De onde vêm os números")]);
+  const r = await rankingPedido(d, q);
+  if (!r) {
+    const doCargo = await Promise.all(CARGOS_DE_LISTA.map(async (cargo) => {
+      const { listas, servem } = await rankingPedido(d, new URLSearchParams({ cargo }));
+      return h2(CARGOS[cargo].varios) + (servem.length ? ul(servem.map((lista) => link({ cargo, lista }, listas[lista].titulo))) : ul([link({ cargo }, "Escolha o estado")]));
+    }));
+    return { titulo: `${h1} | ${SITE}`, descricao: texto, h1, migalhas: [inicio, ["Rankings"]], corpo: p(texto) + doCargo.join("") + fim };
+  }
+  const { cargo, uf, municipio, listas, servem, chave, cfg, itens } = r;
+  const lugar = { ...(uf && { uf }), ...(municipio && { cidade: municipio }) };
+  const migalhas = [inicio, ["Rankings", "/rankings"]];
+  const outros = h2("Outros cargos") + ul(CARGOS_DE_LISTA.filter((c) => c !== cargo).map((c) => link({ cargo: c }, `Rankings: ${CARGOS[c].varios.toLowerCase()}`)));
+  const estados = CARGOS[cargo].porEstado ? h2("Por estado") + ul(Object.keys(NOME_UF).filter((x) => x !== "DF" || cargo === "estadual").map((x) => link({ cargo, uf: x }, NOME_UF[x]))) : "";
+  if (!itens.length) {
+    const falta = cargo === "vereador" ? "Vereador só é comparado com quem é da mesma cidade: escolha o estado e a cidade na página." : r.comGente ? "Ainda não há dado publicado para esta lista." : "Escolha o estado: cada assembleia é comparada só com ela mesma.";
+    const nome = `Rankings: ${r.quem.toLowerCase()}`;
+    return { titulo: `${nome} | ${SITE}`, descricao: `${nome}. ${falta}`, h1: nome, migalhas: [...migalhas, [CARGOS[cargo].varios]], corpo: p(falta) + estados + outros + fim, endereco: `/rankings?cargo=${cargo}` };
+  }
+  const valor = (x) => [cfg.val(x), cfg.unid(x)].filter(Boolean).join(" ");
+  const dePessoa = (x) => [x.partido, x.mandato, x.municipio, cargo === "presidente" ? "" : x.uf].filter(Boolean).join(", ");
+  const { pos: ultima } = itens.at(-1);
+  // Com muita gente empatada na ponta, citar um nome só enganaria.
+  const ponta = (pos, rotulo) => {
+    const la = itens.filter((i) => i.pos === pos);
+    return la.length > 3 ? "" : `${rotulo}: ${juntar(la.map(({ d: x }) => `${x.nome} (${dePessoa(x)})`))}, ${valor(la[0].d)}.`;
+  };
+  const resumo = [ponta(1, cfg.pontas?.[0] || "Em primeiro lugar"), cfg.pontas && ultima > 1 && ponta(ultima, cfg.pontas[1])].filter(Boolean).join(" ");
+  const { dias_minimos: minimo = 365 } = await d.json(`${n ? `${n}/` : ""}meta.json`);
+  const titulo = `${cfg.titulo} ${r.quem}`;
+  const mostrados = itens.slice(0, TETO);
+  return {
+    titulo: caber(`${titulo} | ${SITE}`, titulo), h1: cfg.titulo, migalhas: [...migalhas, [`${CARGOS[cargo].varios}: ${cfg.aba.toLowerCase()}`]],
+    descricao: `${r.topo}. ${resumo || cfg.sub}`,
+    corpo: p(`${r.topo}.`) + (resumo ? p(resumo) : "") + p(cfg.sub)
+      + `<ol>${mostrados.map(({ d: x, pos }) => `<li value="${pos}">${a(hrefDe(x), x.nome)}${esc(`, ${dePessoa(x)}: ${valor(x)}`)}</li>`).join("")}</ol>`
+      + p(notaDosRankings(cargo, { tempo: minimo >= 365 ? "1 ano" : `${minimo} dias`, semDatas: itens.every((i) => i.d.semDatas) }))
+      + h2("Outras listas do mesmo cargo") + ul(servem.filter((k) => k !== chave).map((lista) => link({ cargo, lista, ...lugar }, listas[lista].titulo))) + estados + outros + fim,
+    dados: { "@type": "ItemList", name: titulo, description: cfg.sub, numberOfItems: mostrados.length, itemListElement: mostrados.slice(0, 50).map(({ d: x, pos }) => ({ "@type": "ListItem", position: pos, name: x.nome, url: `${DOMINIO}${hrefDe(x)}` })) },
+    endereco: `/rankings?${new URLSearchParams({ cargo, lista: chave, ...lugar })}`,
+  };
+}
+
 async function deFixa(d, rota, q) {
   const [h1, texto, nome] = FIXAS[rota];
   const tela = { titulo: caber(`${h1} | ${SITE}`, h1), descricao: texto, h1, migalhas: [inicio, [nome]], corpo: p(texto) };
@@ -420,7 +469,7 @@ async function deFixa(d, rota, q) {
     tela.corpo = await deMetodologia(d);
     tela.dados = { "@type": "Dataset", name: h1, description: texto, dateModified: gerado, isBasedOn: FONTES };
   }
-  if (rota === "rankings" || rota === "comparar" || rota === "jogos") tela.corpo += h2("Por cargo") + linksDeCargo();
+  if (rota === "comparar" || rota === "jogos") tela.corpo += h2("Por cargo") + linksDeCargo();
   tela.corpo += ul([a("/politicos", "Políticos"), a("/metodologia", "De onde vêm os números")].filter((l) => !l.includes(`href="/${rota}"`)));
   return tela;
 }
@@ -437,7 +486,7 @@ async function deRenovacao(d) {
       + Object.entries(GRUPOS).map(([g, rot]) => `<h3>${esc(`${rot} ${CASAS[casa].na}: ${c[g].length}`)}</h3>${p(explica(g, casa))}${ul(c[g].map(item))}`).join("");
   });
   return {
-    titulo: caber(`${titulo} | ${SITE}`, titulo), h1: titulo, migalhas: [inicio, politicos, ["Quem chega e quem sai"]],
+    titulo: `${titulo} | ${SITE}`, h1: titulo, migalhas: [inicio, politicos, ["Quem chega e quem sai"]],
     descricao: `${abertura} Veja, nome por nome, quem chega, quem fica e quem sai da Câmara e do Senado.`,
     corpo: p(abertura) + daVez.join("") + p(quando) + ul([a("/politicos", "Políticos"), a("/metodologia", "De onde vêm os números")]),
     dados: { "@type": "Dataset", name: titulo, description: `${abertura} Lista de quem chega, quem fica e quem sai da Câmara dos Deputados e do Senado Federal.`, dateModified: dados.gerado_em,
@@ -464,6 +513,7 @@ async function telaPagina(d, url) {
       return deEleito(d, ano, cargo, uf, sq).catch((e) => (e.message.startsWith("404 eleitos/2") || e.message.startsWith("404 eleitos/1") ? naoExiste() : Promise.reject(e)));
     }
     case "renovacao": return deRenovacao(d);
+    case "rankings": return deRankings(d, q);
     case "proposta": return numero ? deProposta(d, resto[0]) : naoExiste();
     default: return Object.hasOwn(FIXAS, rota) ? deFixa(d, rota, q) : naoExiste();
   }
@@ -526,7 +576,7 @@ export async function GET(request) {
     const d = leitor(origin, url.searchParams.get("leg"));
     const [html, tela] = await Promise.all([casca(origin), telaPagina(d, url)]);
     const [previa, { anteriores }] = await Promise.all([telaDe(endereco, origin), d.json("meta.json")]);
-    return resposta(200, montar(html, tela, { url: canonico(endereco, { leg: url.searchParams.get("leg"), anteriores }), endereco, origem: origin, previa }), controleDe(endereco));
+    return resposta(200, montar(html, tela, { url: canonico(tela.endereco || endereco, { leg: url.searchParams.get("leg"), anteriores }), endereco, origem: origin, previa }), controleDe(endereco));
   } catch (e) {
     if (!(e instanceof NaoExiste)) {
       console.error("página", endereco, e.message);

@@ -1,0 +1,29 @@
+name: Avisar os buscadores
+
+# Todo dia, manda ao IndexNow (Bing e outros) só as páginas novas ou mudadas do sitemap. O último aviso fica no cache.
+on:
+  schedule:
+    - cron: "23 10 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: indexnow
+
+jobs:
+  avisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/cache@v4
+        with:
+          path: indexnow.json
+          key: indexnow-${{ github.run_id }}
+          restore-keys: indexnow-
+      - run: node .github/scripts/indexnow.mjs https://republicatransparente.com.br 733ec2d1875d17513703177098aea343 indexnow.json

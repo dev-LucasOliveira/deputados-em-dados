@@ -14,7 +14,7 @@ import { avisoGastoRecente, legislaturas, periodoPorExtenso } from "./legislatur
 import { lerPessoas, linkDe, opcoesDeEstado, partidoDe, rolarAteMarcado, ufDe } from "./politicos.js";
 import { doMandato as receitasDoMandato, lerReceitas } from "./receitas.js";
 import { lerResultados } from "./resultados.js";
-import { comListas, governoDe, LISTAS, ordenar, serve } from "./rankings-listas.js";
+import { comListas, governoDe, LISTAS, notaDosRankings, ordenar, serve } from "./rankings-listas.js";
 import { telaAgora, trocarEndereco } from "./rotas.js";
 
 const DE_CARA = 10;
@@ -143,11 +143,7 @@ export async function paginaRankings(params) {
       mais.textContent = `Ver a lista inteira (${fmtInt(itens.length)})`;
     } else inteira();
 
-    nota.textContent = cargo === "presidente" ? "Os números não são notas: crises, pandemia, Congresso e o governo anterior também pesam. Quando um governo foi interrompido, ele fica fora das listas que misturariam os anos de quem assumiu. "
-      : CARGOS[cargo].esfera === "legislativo" && CARGOS[cargo].tse ? "Os números não são notas. Quem passou parte do mandato fora do cargo tende a ter menos projetos. "
-      : CARGOS[cargo].tse
-      ? "Os números não são notas. Cada um aparece pelo mandato para o qual foi eleito: se saiu antes do fim, os anos de quem ficou no lugar também entram. "
-      : `Só entra quem ficou pelo menos ${camara.rotuloMinimo()} ${camara.semDatas && cargo === "deputado" ? "entre a primeira e a última votação, porque a Câmara não publica as datas deste mandato" : "no cargo"}. Os números não são notas: viagens oficiais, por exemplo, também reduzem a participação. `;
+    nota.textContent = `${notaDosRankings(cargo, { tempo: camara.rotuloMinimo(), semDatas: camara.semDatas })} `;
     const aba = document.getElementById(`aba-rank-${ativa}`) || menu.querySelector(`[data-k="${ativa}"]`);
     marcarAba(menu, aba);
     painel.setAttribute("aria-labelledby", aba.id);

@@ -347,28 +347,34 @@ async function paraRankings(d, cargo, uf) {
 }
 const NAO_DEPENDE = /^O resultado não depende só de quem governa\. /;
 /** Rankings: a pergunta da lista e os números dela. Presidente, um mandato ao lado do outro; nos outros cargos, quem está nas pontas. */
-async function telaRankings(d, q) {
-  const [geral, textoGeral, topo, desenho] = FIXAS.rankings;
+/** O ranking que o endereço pede, com quem está nele e na ordem; null se não há cargo. A prévia e a página para robôs partem daqui. */
+export async function rankingPedido(d, q) {
   const cargo = nomeado(CARGOS, q.get("cargo"));
-  if (!cargo) return { titulo: geral, texto: textoGeral, imagem: { tipo: "texto", topo, titulo: geral, desenho } };
+  if (!cargo) return null;
   const uf = cargo === "presidente" || cargo === "governador" ? "" : nomeado(NOME_UF, q.get("uf"));
   const cidade = cargo === "vereador" ? (q.get("cidade") || "").slice(0, 60) : "";
-  const pedida = q.get("lista");
   // Sem o estado (ou a cidade, no caso de vereador) não dá para saber quem comparar: vai só a pergunta.
   const comGente = !CARGOS[cargo].porEstado || cargo === "prefeito" || (uf && (cargo !== "vereador" || cidade));
   const { pessoas: todas, listas } = comGente ? await paraRankings(d, cargo, uf) : { pessoas: [], listas: LISTAS[cargo] };
   const pessoas = cidade ? todas.filter((p) => mesmaCidade(p.municipio, cidade)) : todas;
-  const chave = nomeado(listas, pedida) || Object.keys(listas).find((k) => serve(listas[k], pessoas)) || Object.keys(listas)[0];
+  const servem = Object.keys(listas).filter((k) => serve(listas[k], pessoas));
+  const chave = nomeado(listas, q.get("lista")) || servem[0] || Object.keys(listas)[0];
   const cfg = listas[chave];
   const { itens, periodo } = ordenar(cfg, uf && ehCongresso(cargo) ? pessoas.filter((p) => p.uf === uf) : pessoas);
   const lugar = cidade && pessoas.length ? `${pessoas[0].municipio}, ${uf}` : uf ? NOME_UF[uf] : cargo === "prefeito" ? "capitais" : "";
-  const sub = cfg.sub.replace(NAO_DEPENDE, "");
-  const explica = sub.split(/(?<=\.) /)[0];
   const quando = cargo === "presidente" ? "" : periodo ? `Dados de ${periodo}` : pessoas[0]?.tse ? `Eleição de ${pessoas[0].ano}` : ehCongresso(cargo) ? await d.periodo() : "";
   const quem = cargo === "presidente" ? "Presidentes, mandato por mandato" : `${CARGOS[cargo].varios}${lugar ? `, ${lugar}` : ""}`;
-  const base = { topo: [quem, quando].filter(Boolean).join(". "), titulo: cfg.titulo, linha: explica };
+  return { cargo, uf, municipio: cidade && pessoas[0]?.municipio, listas, servem, chave, cfg, itens, comGente, topo: [quem, quando].filter(Boolean).join(". "), quem };
+}
+async function telaRankings(d, q) {
+  const [geral, textoGeral, topo, desenho] = FIXAS.rankings;
+  const r = await rankingPedido(d, q);
+  if (!r) return { titulo: geral, texto: textoGeral, imagem: { tipo: "texto", topo, titulo: geral, desenho } };
+  const { cargo, cfg, itens } = r;
+  const explica = cfg.sub.replace(NAO_DEPENDE, "").split(/(?<=\.) /)[0];
+  const base = { topo: r.topo, titulo: cfg.titulo, linha: explica };
   const tela = { titulo: cfg.titulo, texto: `${base.topo}. ${cfg.sub}`.trim() };
-  if (itens.length < 2 || !serve(cfg, pessoas)) return { ...tela, imagem: { ...base, tipo: "texto", desenho: "barras" } };
+  if (itens.length < 2 || !r.servem.includes(r.chave)) return { ...tela, imagem: { ...base, tipo: "texto", desenho: "barras" } };
   if (cargo === "presidente") {
     const barras = [...itens].sort((a, b) => a.d.ano - b.d.ano).map(({ d: p }) => ({ foto: p, nome: p.nome, quando: p.mandato || String(p.ano), v: p.m[cfg.chave] }));
     // Nas listas de mudança o sinal diz se subiu ou caiu; "caiu 12%" não cabe em cima da barra.
