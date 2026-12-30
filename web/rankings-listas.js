@@ -46,7 +46,7 @@ export const RANKINGS_CONGRESSO = {
 };
 
 // ---------- Listas de quem governa ----------
-const NAO_SO_DELE = "O resultado não depende só de quem governa. ";
+export const NAO_SO_DELE = "O resultado não depende só de quem governa. ";
 const fmtReais = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const emPontos = (n) => `${fmtDec(n)} ${n >= 2 ? "pontos" : "ponto"}`;
 /** "caiu 12,3%" */
@@ -54,16 +54,16 @@ const variou = (v, fmt) => (fmt(Math.abs(v)) === fmt(0) ? "ficou igual" : `${v <
 
 /** Lista do que mudou no lugar. `emParte`: a mudança sai em porcentagem do que era; sem ele, na própria unidade.
  *  `melhorCaindo`: a lista começa por quem mais caiu. */
-function mudanca(medida, chave, { aba, titulo, sub, pontas, emParte, melhorCaindo }) {
+function mudanca(medida, chave, { aba, titulo, sub, pontas, conta: unidade, emParte, melhorCaindo }) {
   const [, conta, fmt] = medida;
   return {
-    aba, titulo, sub: NAO_SO_DELE + sub, chave, pontas, crescente: melhorCaindo, semBarra: true,
+    aba, titulo, sub: NAO_SO_DELE + sub, chave, pontas, conta: unidade, crescente: melhorCaindo,
     ler: ({ resultados, contas }, p, { governo }) => {
       if (governo?.interrompido) return null; // os anos de quem assumiu no lugar entrariam na conta
       const v = resultados && doLugar(p, resultados, contas);
       const x = v && conta(v, p.ano);
       if (x?.antes == null || x.depois == null || (emParte && !x.antes)) return null;
-      return { valor: emParte ? (100 * (x.depois - x.antes)) / x.antes : x.depois - x.antes, periodo: x.quando, detalhe: `de ${fmt(x.antes)} para ${fmt(x.depois)}` };
+      return { valor: emParte ? (100 * (x.depois - x.antes)) / x.antes : x.depois - x.antes, periodo: x.quando, detalhe: `de ${fmt(x.antes)} para ${fmt(x.depois)}`, par: [[x.antes, fmt(x.antes)], [x.depois, fmt(x.depois)]] };
     },
     val: (p) => variou(p.m[chave], emParte ? fmtPct : emPontos),
     unid: (p) => p.detalhes[chave],
@@ -103,11 +103,11 @@ const doLegislativo = (onde) => ({
 // ---------- Listas de presidente: mandato por mandato ----------
 const pct1 = (v) => `${fmtDec(v)}%`;
 const daEconomia = (chave, aba, titulo, sub, { crescente, unid }) => ({
-  aba, titulo, sub: `${NAO_SO_DELE}${sub}`, chave, crescente, semBarra: true,
+  aba, titulo, sub: `${NAO_SO_DELE}${sub}`, chave, crescente,
   ler: (_, p, { governo }) => {
     const x = governo?.economia?.[chave];
     if (!x) return null;
-    return Array.isArray(x) ? { valor: x[1][0] - x[0][0], detalhe: `de ${pct1(x[0][0])} para ${pct1(x[1][0])}` } : { valor: x.ano };
+    return Array.isArray(x) ? { valor: x[1][0] - x[0][0], detalhe: `de ${pct1(x[0][0])} para ${pct1(x[1][0])}`, par: x.map(([v]) => [v, pct1(v)]) } : { valor: x.ano };
   },
   val: (p) => (unid ? pct1(p.m[chave]) : variou(p.m[chave], emPontos)), unid: (p) => unid || p.detalhes[chave],
 });
@@ -138,7 +138,7 @@ export const LISTAS = {
   prefeito: {
     votos: parteDosVotos(" Quem concorreu sozinho não entra."),
     ensino: mudanca(MEDIDAS.prefeito.find(([rot]) => /1º ao 5º/.test(rot)), "ensino", { aba: "Escolas", titulo: "Onde a nota das escolas da prefeitura mais subiu?", sub: "Ideb do 1º ao 5º ano, de 0 a 10: junta a nota das provas com a parte dos alunos que passa de ano.", pontas: ["Subiram mais", "Subiram menos ou caíram"] }),
-    empregos: { aba: "Empregos", titulo: "Onde surgiram mais vagas com carteira?", chave: "empregos", semBarra: true, pontas: ["Mais vagas", "Menos vagas"],
+    empregos: { aba: "Empregos", titulo: "Onde surgiram mais vagas com carteira?", chave: "empregos", pontas: ["Mais vagas", "Menos vagas"],
       sub: `${NAO_SO_DELE}Contratações menos demissões por ano do mandato, a cada mil moradores. Em cidade pequena, uma só empresa muda o número.`,
       ler: ({ resultados, contas }, p) => {
         const v = resultados && doLugar(p, resultados, contas);
@@ -165,23 +165,34 @@ export const LISTAS = {
     desemprego: daEconomia("desemprego", "Desemprego", "Em que mandato o desemprego mais caiu?", "Do mês antes da posse ao último mês publicado no cargo. Esta medida existe desde 2012.", { crescente: true }),
     divida: daEconomia("divida", "Dívida pública", "Em que mandato a dívida menos cresceu?", "Dívida do governo em relação ao que o país produz em um ano, do mês antes da posse ao último mês publicado no cargo.", { crescente: true }),
     homicidios: mudanca(HOMICIDIOS, "homicidios", { aba: "Homicídios", titulo: "Em que mandato os homicídios mais caíram?", sub: "Média por ano a cada 100 mil moradores, nos quatro anos antes da posse e no mandato.", emParte: true, melhorCaindo: true }),
-    bebes: mudanca(BEBES, "bebes", { aba: "Mortes de bebês", titulo: "Em que mandato as mortes de bebês mais caíram?", sub: "Bebês com menos de 1 ano, a cada mil nascidos, nos quatro anos antes da posse e no mandato.", emParte: true, melhorCaindo: true }),
+    bebes: mudanca(BEBES, "bebes", { aba: "Mortes de bebês", titulo: "Em que mandato as mortes de bebês mais caíram?", conta: "mortes a cada mil nascidos", sub: "Bebês com menos de 1 ano, a cada mil nascidos, nos quatro anos antes da posse e no mandato.", emParte: true, melhorCaindo: true }),
     desmatamento: mudanca(DESMATAMENTO, "desmatamento", { aba: "Desmatamento", titulo: "Em que mandato o desmatamento na Amazônia mais caiu?", sub: "Área derrubada em um ano, antes da posse e no último ano publicado do mandato.", emParte: true, melhorCaindo: true }),
     leis: doGoverno("leis", "Projetos", "Quem viu a maior parte dos seus projetos virar lei?", "De cada 100 projetos que o governo enviou à Câmara, quantos viraram lei. Projetos levam anos: os mandatos mais antigos tiveram mais tempo.", (g) => [g.projetos.leis, g.projetos.enviados], "projetos"),
     mps: doGoverno("mps", "Medidas provisórias", "Quem teve a maior parte das medidas provisórias aprovada?", "Medida provisória vale assim que o presidente assina, mas perde a validade se o Congresso não aprovar. Só contamos as que já tiveram desfecho, da eleição de 2002 em diante.", (g) => g.mps && [g.mps.aprovadas, g.mps.editadas - g.mps.analise], "medidas"),
   },
 };
 
+/** Como os assuntos se juntam na escolha. O que não estiver aqui aparece solto, no fim. */
+export const GRUPOS = {
+  presidente: {
+    "Eleição": ["votos"],
+    "O país durante o mandato": ["inflacao", "pib", "desemprego", "divida", "homicidios", "bebes", "desmatamento"],
+    "Trabalho com o Congresso": ["leis", "mps"],
+  },
+};
+
 /** A pessoa com o número de cada lista: `lugar` = { contas, resultados }, `doMandato` = { contas, receitas, casa, governo }. */
 export function comListas(cargo, p, lugar, doMandato) {
   const g = doMandato.governo;
-  const q = { ...p, m: { ...p.m }, detalhes: {}, periodos: {} };
+  const q = { ...p, m: { ...p.m }, detalhes: {}, periodos: {}, pares: {} };
   if (g) q.mandato = g.ate < g.fim ? `desde ${g.inicio.slice(0, 4)}` : `${g.inicio.slice(0, 4)} a ${g.fim.slice(0, 4)}`;
   for (const { chave, ler } of Object.values(LISTAS[cargo])) {
     const x = ler?.(lugar, p, doMandato);
     if (!x) continue;
     q.m[chave] = x.valor;
     q.detalhes[chave] = x.detalhe;
+    // Antes e depois, cada um com os seus anos: é o que a tela desenha lado a lado.
+    if (x.par) q.pares[chave] = x.par.map(([valor, texto], i) => ({ valor, texto, quando: x.periodo?.split(" e ")[i] || ["Antes da posse", "No mandato"][i] }));
     // Presidente há um por mandato: cada um tem os seus anos, e é isso que se compara.
     if (cargo !== "presidente") q.periodos[chave] = x.periodo;
     else if (x.periodo) q.detalhes[chave] += ` (${x.periodo})`;
