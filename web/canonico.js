@@ -33,6 +33,13 @@ export function canonico(endereco, { leg, anteriores = [] } = {}) {
     if (cargo === "vereador" && busca.has("uf") && q.get("cidade")) busca.set("cidade", q.get("cidade").slice(0, 60));
     return com(`/rankings?${busca}`);
   }
+  if (rota === "mais-votados") {
+    // Sem escolha, a tela abre em deputados federais do país inteiro.
+    const uf = (q.get("uf") || "").toUpperCase();
+    const c = ["senador", "estadual", "governador"].includes(cargo) ? cargo : "deputado";
+    const busca = new URLSearchParams({ cargo: c, ...(Object.hasOwn(NOME_UF, uf) && { uf }) });
+    return com(`/mais-votados${c === "deputado" && !busca.has("uf") ? "" : `?${busca}`}`);
+  }
   if (rota === "estado" && resto[0]) resto = [resto[0].toUpperCase()];
   return com(`/${[rota, ...resto].join("/")}`);
 }

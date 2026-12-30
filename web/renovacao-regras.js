@@ -46,7 +46,7 @@ function resultado(foi, eleicao) {
   return venceu ? `Venceu para ${cargo}` : `Concorreu a ${cargo} e não venceu`;
 }
 
-const fotosDe = (casa, id) => (casa === "deputado" ? [`https://www.camara.leg.br/internet/deputado/bandep/${id}.jpg`] : [`data/senado/fotos/${id}.webp`, `https://legis.senado.leg.br/senadores/fotos-oficiais/${id}`]);
+export const fotosDe = (casa, id) => (casa === "deputado" ? [`https://www.camara.leg.br/internet/deputado/bandep/${id}.jpg`] : [`data/senado/fotos/${id}.webp`, `https://legis.senado.leg.br/senadores/fotos-oficiais/${id}`]);
 
 /** { chegam, ficam, saem, partes, frase, nota } de uma casa. Pessoa: { nome, partido, uf, fotos, detalhe, etiqueta, perfil: [cargo, id, mandato] }. */
 export function daCasa(d, casa) {

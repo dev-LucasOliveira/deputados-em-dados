@@ -7,6 +7,7 @@ import { ABERTURA_CORRECOES, COMO_AVISAR, CORRECOES, ERRO_NA_FONTE, LINK_AVISAR,
 import { ABERTURA_DADOS, ARQUIVOS_DADOS, AVISO_DADOS, PASTA_DADOS, PEDIDO_DADOS, PERGUNTAS_DADOS, TITULO_DADOS } from "../web/dados-regras.js";
 import { ABERTURA_REPRESENTA, SEGREDO_CEP, TITULO_REPRESENTA } from "../web/representa-regras.js";
 import { aberturaTrocas, ARQUIVO_TROCAS, CASAS_TROCAS, daCasaTrocas, frase, NOTA_TROCAS, partidosDoMandato, TITULO_TROCAS } from "../web/trocas-regras.js";
+import { ABERTURA_VOTADOS, arquivoVotados, cargoVotados, CARGOS_VOTADOS, NOTA_VOTADOS, TITULO_VOTADOS, votadosDe } from "../web/mais-votados-regras.js";
 import { ARQUIVO as ARQUIVO_ANOS, LUGARES, MEDIAS, MEDIDAS as MEDIDAS_ANOS, posicaoDoBrasil, quemGovernou, ranking, temPaises, TITULO as TITULO_ANOS, ultimo } from "../web/linha-do-tempo-regras.js";
 import { canonico, CARGOS_DE_LISTA, DOMINIO } from "../web/canonico.js";
 import { notaDosRankings } from "../web/rankings-listas.js";
@@ -588,6 +589,30 @@ async function deTrocas(d) {
   };
 }
 
+async function deVotados(d, q) {
+  const cargo = cargoVotados(q.get("cargo"));
+  const uf = Object.hasOwn(NOME_UF, q.get("uf") || "") ? q.get("uf") : "";
+  const [dados, { legislatura }] = await Promise.all([d.json(arquivoVotados(cargo)), d.json("meta.json")]);
+  const x = votadosDe(cargo, dados, uf);
+  const { varios } = CARGOS_VOTADOS[cargo];
+  const onde = uf ? ` ${doEstado(uf)}` : "";
+  const h1 = `${varios}${onde} mais votados em ${dados.ano} e desde ${dados.desde}`;
+  const endereco = (y) => (y.perfil ? `/${y.perfil[0]}/${y.perfil[1]}${y.perfil[2] === legislatura ? "" : `?leg=${y.perfil[2]}`}` : y.href?.replace(/^#/, ""));
+  const item = (comAno) => (y) => `${endereco(y) ? a(endereco(y), y.nome) : esc(y.nome)}${esc(`, ${y.partido}, ${y.uf}${comAno ? `, eleição de ${y.ano}` : ""}: ${fmtInt(y.m.votos)} votos`)}`;
+  const ol = (itens) => `<ol>${itens.map((i) => `<li>${i}</li>`).join("")}</ol>`;
+  const [p1] = x.agora;
+  const resposta = p1 ? `${p1.nome}, ${p1.partido}, ${NOME_UF[p1.uf]}, teve ${fmtInt(p1.m.votos)} votos em ${dados.ano}${x.recorde && `, ${x.recorde}`}.` : ABERTURA_VOTADOS;
+  return {
+    titulo: caber(`${h1} | ${SITE}`, h1, `${varios}${onde} mais votados | ${SITE}`), h1, migalhas: [inicio, politicos, [TITULO_VOTADOS]],
+    descricao: `${resposta} Veja a lista da última eleição e as maiores votações da história recente.`,
+    corpo: p(resposta) + h2(x.titulo) + p(`${x.quem} ${x.posse}`) + ol(x.agora.map(item(false))) + h2(x.tituloSempre) + p(x.sobre) + ol(x.sempre.map(item(true))) + p(NOTA_VOTADOS)
+      + h2("Outros cargos") + ul(Object.entries(CARGOS_VOTADOS).filter(([c]) => c !== cargo).map(([c, y]) => a(`/mais-votados?cargo=${c}`, y.varios)))
+      + h2("Por estado") + ul(Object.entries(NOME_UF).map(([sigla, nome]) => a(`/mais-votados?cargo=${cargo}&uf=${sigla}`, nome)))
+      + ul([a("/politicos", "Políticos"), a("/metodologia", "De onde vêm os números")]),
+    dados: { "@type": "ItemList", name: h1, description: resposta, numberOfItems: x.agora.length, itemListElement: x.agora.map((y, i) => ({ "@type": "ListItem", position: i + 1, name: y.nome, ...(endereco(y) && { url: `${DOMINIO}${endereco(y)}` }) })) },
+  };
+}
+
 /** A tela do endereço; lança NaoExiste se não há, e qualquer outro erro é falha de leitura. */
 async function telaPagina(d, url) {
   const [rota, ...resto] = url.pathname.split("/").filter(Boolean);
@@ -607,6 +632,7 @@ async function telaPagina(d, url) {
       return deEleito(d, ano, cargo, uf, sq).catch((e) => (e.message.startsWith("404 eleitos/2") || e.message.startsWith("404 eleitos/1") ? naoExiste() : Promise.reject(e)));
     }
     case "renovacao": return deRenovacao(d);
+    case "mais-votados": return deVotados(d, q);
     case "trocas": return deTrocas(d);
     case "linha-do-tempo": return deAnos(d);
     case "seguindo": return deSeguindo();
