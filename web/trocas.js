@@ -60,9 +60,9 @@ export async function paginaTrocas(params) {
   return h("div", { class: "container pagina-lista" },
     h("div", { class: "pagina-topo" },
       h("h1", { class: "titulo-lg" }, TITULO_TROCAS),
-      h("p", { class: "lead-copy" }, aberturaTrocas(d))),
+      h("p", { class: "lead-copy" }, aberturaTrocas(d)),
+      h("div", { class: "pt-filtros", role: "group", "aria-label": "Casa" }, casas)),
     h("div", { class: "renova-escolha" },
-      h("div", { class: "pt-filtros", role: "group", "aria-label": "Casa" }, casas),
       h("label", { class: "filter-field" }, h("span", null, "Estado"), uf)),
     status, lista, mais,
     h("p", { class: "quiz-meta" }, `${NOTA_TROCAS} Fontes: Câmara e Senado. `, h("a", { class: "link", href: "#/metodologia" }, "Como fazemos a conta")));

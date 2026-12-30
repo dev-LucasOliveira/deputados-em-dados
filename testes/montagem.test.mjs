@@ -22,6 +22,8 @@ test("a cópia montada aponta para arquivos que existem e versiona os dados", ()
     assert.match(html, /<meta name="dados" content="[0-9a-f]{12}">/);
     const citados = [...html.matchAll(/(?:href|src|content)="(montado\/[^"]+)"/g)].map((m) => m[1]);
     assert.equal(citados.length, 3);
+    const css = fs.readFileSync(path.join(site, citados.find((x) => x.endsWith(".css"))), "utf8");
+    assert.match(css, /--seta:\s*url\(["']?data:/);
     for (const x of citados) assert.ok(fs.existsSync(path.join(site, x)), x);
     const mandatos = JSON.parse(fs.readFileSync(path.join(site, citados.find((x) => x.includes("mandatos"))), "utf8"));
     for (const [pasta, ids] of Object.entries(mandatos)) {
