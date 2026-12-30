@@ -1,6 +1,8 @@
 // Menu do topo. No computador, cada item abre a sua lista ao passar o mouse ou pelo botão da seta; no celular,
 // o botão "Menu" abre um painel e cada lista abre ao toque. Os links moram no index.html, para funcionar também nos buscadores.
 import { emCartaz } from "./renovacao-regras.js";
+import { telaAgora } from "./rotas.js";
+import { itemAtual } from "./menu-regras.js";
 
 const nav = document.getElementById("site-nav");
 const botaoMenu = document.getElementById("abre-menu");
@@ -11,7 +13,15 @@ const estreito = matchMedia("(max-width: 1019px)");
 if (!emCartaz()) nav.querySelector('a[href="/renovacao"]')?.parentElement.remove();
 
 const setaDe = (li) => li.querySelector(".abre-lista");
+// Marca, na lista que abre, o item da página em que a pessoa está. É lido na hora de abrir porque filtros e abas
+// mudam o endereço sem trocar de tela.
+function marcarAtual(li) {
+  const links = [...li.querySelectorAll(":scope > ul a")];
+  const atual = itemAtual(telaAgora(), links.map((a) => a.getAttribute("href")));
+  links.forEach((a, i) => (i === atual ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
+}
 function abrirLista(li, abrir) {
+  if (abrir) marcarAtual(li);
   if (abrir) for (const outro of itens) if (outro !== li) abrirLista(outro, false);
   li.classList.toggle("aberta", abrir);
   setaDe(li).setAttribute("aria-expanded", String(abrir));
