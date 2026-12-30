@@ -6,6 +6,7 @@ import { ABERTURA_CORRECOES, TITULO_CORRECOES } from "../web/correcoes-regras.js
 import { ABERTURA_DADOS, TITULO_DADOS } from "../web/dados-regras.js";
 import { ABERTURA_REPRESENTA, TITULO_REPRESENTA } from "../web/representa-regras.js";
 import { aberturaTrocas, ARQUIVO_TROCAS, CASAS_TROCAS, daCasaTrocas, TITULO_TROCAS } from "../web/trocas-regras.js";
+import { ABERTURA_VOTADOS, arquivoVotados, cargoVotados, TITULO_VOTADOS, votadosDe } from "../web/mais-votados-regras.js";
 import { ABERTURA as ABERTURA_ANOS, ARQUIVO as ARQUIVO_ANOS, medidaPedida, MEDIDAS as MEDIDAS_ANOS, noPeriodo, quandoOscilou, TITULO as TITULO_ANOS, ultimo } from "../web/linha-do-tempo-regras.js";
 import { DE_UF, fmtBRL, fmtDec, fmtInt, fmtPct, fmtPct0, NOME_UF } from "../web/formato.js";
 import { anosDosMandatos, anosNoGoverno, contagensDoSenado, somarCarreira } from "../web/carreira.js";
@@ -415,6 +416,15 @@ async function telaTrocas(d, q) {
   return { titulo: TITULO_TROCAS, texto: `${aberturaTrocas(dados)} ${topo}: ${daCasaTrocas(dados, casa, uf || "").resumo}`, imagem: { tipo: "texto", topo, titulo: TITULO_TROCAS } };
 }
 
+async function telaVotados(d, q) {
+  const cargo = cargoVotados(q.get("cargo"));
+  const x = votadosDe(cargo, await d.json(arquivoVotados(cargo)), nomeado(NOME_UF, q.get("uf")));
+  const [p] = x.agora;
+  const titulo = TITULO_VOTADOS, topo = x.quem.slice(0, -1), gente = x.agora.filter((y) => y.fotos.length).slice(0, 6);
+  return { titulo, texto: p ? `${topo}. ${p.nome} teve ${fmtInt(p.m.votos)} votos${x.recorde && `, ${x.recorde}`}.` : ABERTURA_VOTADOS,
+    imagem: gente.length ? { tipo: "lista", topo, titulo: x.titulo, gente } : { tipo: "texto", topo, titulo } };
+}
+
 async function telaAnos(d, q) {
   const dados = await d.json(ARQUIVO_ANOS);
   const chave = medidaPedida(dados, q.get("medida"));
@@ -452,6 +462,7 @@ export async function telaDe(endereco, origem) {
       case "comparar": return telaComparar(d, q);
       case "rankings": return telaRankings(d, q);
       case "renovacao": return telaRenovacao(d, q);
+      case "mais-votados": return telaVotados(d, q);
       case "trocas": return telaTrocas(d, q);
       case "linha-do-tempo": return telaAnos(d, q);
       case "quem-me-representa": return { titulo: TITULO_REPRESENTA, texto: ABERTURA_REPRESENTA, imagem: { tipo: "texto", topo: "Sua cidade e seu estado", titulo: TITULO_REPRESENTA } };

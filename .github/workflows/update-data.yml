@@ -84,6 +84,13 @@ jobs:
         timeout-minutes: 10
         run: pip install --quiet pillow && python3 collector/renovacao.py
 
+      - name: Contar os mais votados
+        id: mais_votados
+        # Só baixa votos quando sai o resultado de uma eleição geral; no resto do ano refaz as listas com o que já tem.
+        continue-on-error: true
+        timeout-minutes: 45
+        run: python3 collector/mais_votados.py
+
       - name: Ver quem mudou de partido
         id: trocas
         # Câmara: o histórico já baixado. Senado: as filiações de cada senador do mandato.
@@ -155,6 +162,7 @@ jobs:
             Senado, equipes e moradia=${{ steps.recursos.outcome }}
             Justiça Eleitoral, outros cargos=${{ steps.eleitos.outcome }}
             Justiça Eleitoral, quem chega e quem sai=${{ steps.renovacao.outcome }}
+            Justiça Eleitoral, os mais votados=${{ steps.mais_votados.outcome }}
             Câmara e Senado, mudanças de partido=${{ steps.trocas.outcome }}
             Banco Mundial, Ipea, Banco Central e Inpe, o país ano a ano=${{ steps.linha_do_tempo.outcome }}
             TSE, tabela de CEP=${{ steps.cep.outcome }}
