@@ -86,7 +86,7 @@ const PERGUNTAS = [
   { pergunta: "O desemprego caiu ou subiu?", medida: "Parte de quem trabalha ou procura trabalho", legenda: LEGENDA, ver: (e) => antesEDepois(e.desemprego, (a, d) => `De cada 100 pessoas que trabalham ou procuram trabalho, cerca de ${a} estavam sem emprego antes da posse. No fim do período, ${a === d ? "também" : "eram"} ${d}.`) },
   { pergunta: "A dívida do governo caiu ou subiu?", medida: "Dívida pública, em relação ao que o país produz em um ano (PIB)", legenda: LEGENDA, ver: (e) => antesEDepois(e.divida, (a, d) => `Para cada R$ 100 que o país produz em um ano, o governo devia cerca de R$ ${a} antes da posse. No fim do período, ${a === d ? "também " : ""}R$ ${d}.`) },
 ];
-const DEPENDE = "Estes números não dependem só do presidente. Pandemia, crises, preços de fora, Congresso, Banco Central e o governo anterior também pesam.";
+export const DEPENDE = "Estes números não dependem só do presidente. Pandemia, crises, preços de fora, Congresso, Banco Central e o governo anterior também pesam.";
 const FONTE_ECONOMIA = "Fontes: IBGE e Banco Central. Desemprego e dívida: do mês antes da posse ao último mês publicado no cargo. O desemprego nesta medida existe desde 2012, e a dívida, desde o fim de 2006.";
 const tabelaDaEconomia = (colunas, governos) => criarTabela({ legenda: "A economia durante o mandato",
   colunas: [{ rot: "Medida" }, ...colunas.map((rot) => ({ rot }))],

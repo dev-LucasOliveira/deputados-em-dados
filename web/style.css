@@ -3548,3 +3548,76 @@ button.no-tempo-mandato[aria-pressed="true"] { background: var(--areia); }
 .seguindo-votos li { display: grid; gap: 0.15rem; padding-block: 0.6rem; border-block-start: 1px solid var(--line); }
 .seguindo-votos small { display: flex; align-items: center; gap: 0.5rem; color: var(--ink-soft); }
 .seguindo-votos .etiqueta { margin: 0; }
+
+/* O país ano a ano (linha-do-tempo.js): o cartão é o .no-tempo, com duas linhas no lugar das colunas */
+.ano-a-ano h2 { margin: 0; font-size: 1.25rem; line-height: 1.25; letter-spacing: -0.01em; font-weight: 700; }
+.ano-escolhido { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-block-start: 1.1rem; text-align: center; }
+.ano-escolhido strong { font-size: 1.5rem; line-height: 1.2; }
+.ano-escolhido .btn-sm { flex: none; min-inline-size: var(--target-size); min-block-size: var(--target-size); padding: 0; font-size: 1.25rem; }
+.ano-escolhido .btn-sm:disabled { opacity: 0.35; cursor: default; }
+.ano-escolhido p { min-block-size: 1.3em; line-height: 1.3; }
+.ano-a-ano .load-more-wrap { margin-block-end: 1rem; }
+.ano-area { position: relative; block-size: 200px; margin-block-start: 1.25rem; cursor: pointer; touch-action: pan-y; border-block-end: 1px solid var(--line); }
+.ano-area > * { position: absolute; pointer-events: none; }
+.ano-area svg { inset: 0; inline-size: 100%; block-size: 100%; overflow: visible; }
+.ano-area path { fill: none; stroke: var(--cor-lado); stroke-width: 2px; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.ano-faixa { inset-block: 0; border-inline-start: 1px solid var(--line); }
+.ano-faixa.escolhido { background: var(--areia); }
+.ano-zero { inset-inline: 0; block-size: 1px; background: var(--ink-soft); }
+.ano-guia { inset-block: 0; inline-size: 1px; background: var(--ink-soft); }
+.ano-bola { inline-size: 10px; block-size: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--cor-lado); box-shadow: 0 0 0 2px var(--bg-suave); }
+.ano-pe { margin-block: 0.35rem 0.9rem; font-size: 0.8125rem; line-height: 1.3; color: var(--ink-soft); }
+.ano-pe > div { position: relative; block-size: 1.3em; }
+.ano-pe > .ano-governos { block-size: 2.8em; margin-block-start: 0.35rem; }
+.ano-pe span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.ano-governo.embaixo { inset-block-start: 1.45em; }
+.ano-governo.escolhido { font-weight: 700; color: var(--ink); }
+.ano-a-ano { scroll-margin-block-start: calc(var(--header-h) + 0.75rem); }
+.bandeira { flex: none; inline-size: 30px; block-size: 20px; border-radius: 3px; object-fit: cover; box-shadow: 0 0 0 1px var(--line); }
+.rank-pais > :is(a, div) { display: grid; grid-template-columns: 2.2rem 30px minmax(0, 1fr) auto; gap: 0.4rem 0.7rem; align-items: center; margin-inline: -0.5rem; padding: 0.65rem 0.5rem; border-radius: var(--raio); }
+.rank-pais .bandeira { grid-row: auto; inline-size: 30px; block-size: 20px; border-radius: 3px; object-position: center; }
+.rank-pais .rank-num { grid-row: auto; }
+.rank-pais a:hover, .rank-pais.brasil > div { background: var(--areia); }
+.rank-pais .rank-bar-track { block-size: 6px; }
+.rank-pais.brasil .rank-bar-fill { background: var(--ink); }
+.rank-salto { margin-block-start: 0.5rem; padding-block-start: 0.5rem; border-block-start: 2px dotted var(--line-campo); }
+.ano-a-ano .ano-resposta { display: grid; gap: 0.1rem; margin: 1rem 0; line-height: 1.35; color: var(--ink-soft); }
+.ano-resposta strong { font-size: clamp(1.75rem, 8.4vw, 2.25rem); line-height: 1.1; letter-spacing: -0.03em; color: var(--ink); }
+.ano-resposta strong::first-letter { text-transform: uppercase; }
+.ano-barras { margin-block: 0.25rem 0.75rem; }
+.ano-barras .rank-pais > div { grid-template-columns: 44px minmax(0, 1fr) auto; }
+.ano-barras .rank-pais .bandeira { inline-size: 44px; block-size: 30px; }
+.ano-barras .rank-pais .rank-bar-track { grid-column: 1 / -1; block-size: 16px; }
+.ano-barras .rank-pais.brasil > div { background: none; }
+.pagina-topo > .filter-field { margin-block-start: 1rem; }
+@media (min-width: 640px) { .pagina-topo .filter-field { max-inline-size: 320px; } }
+.pagina-topo .ano-paises { margin-block-start: 1rem; }
+.ano-paises + .filter-field { margin-block-start: 0.75rem; }
+.ano-a-ano > .pt-filtros { margin-block-start: 0.85rem; }
+.ano-a-ano > .filter-field { margin-block: 0.75rem; }
+.ano-a-ano [role="status"] > .btn-dark { inline-size: 100%; margin-block-start: 0.85rem; }
+.ano-a-ano .load-more-wrap { margin-block-start: 1rem; }
+.ano-pe > p { display: flex; justify-content: space-between; }
+.ano-a-ano .ano-pe > p span { position: static; transform: none; }
+.sem-bandeira { background: var(--dourado); }
+.ano-paises { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -1rem; padding-inline: 1rem; }
+.ano-paises .pt-chip { flex: none; display: inline-flex; align-items: center; gap: 0.5rem; }
+.ano-passos { display: flex; gap: 0.35rem; margin-block: 0.75rem 1rem; }
+.ano-passos i { flex: 1; block-size: 6px; border-radius: 3px; background: var(--areia); }
+.ano-passos .feito { background: var(--ink); }
+.ano-passos .agora { background: var(--ink-soft); }
+.ano-duelo { grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-block: 0 1rem; }
+.ano-duelo .duel-choice { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; padding: 1.25rem 0.5rem; text-align: center; border-radius: var(--raio); }
+.ano-duelo .bandeira { inline-size: 90px; block-size: 60px; }
+.ano-duelo .duel-choice span { font-size: 0.875rem; color: var(--ink-soft); }
+.ano-duelo .duel-choice:disabled span { font-size: 1.0625rem; font-weight: 700; color: var(--ink); }
+.ano-regua > div { position: relative; block-size: 10px; margin: 1.25rem 18px 0.9rem; border-radius: 5px; background: var(--areia); }
+.ano-regua > div span { position: absolute; inset-block-start: 50%; transform: translate(-50%, -50%); line-height: 0; }
+.ano-regua .bandeira { inline-size: 36px; block-size: 24px; box-shadow: 0 0 0 3px var(--bg-suave), 0 0 0 4px var(--ink); }
+.ano-a-ano .ano-regua p { display: flex; justify-content: space-between; margin: 0 0 0.75rem; font-size: 0.875rem; color: var(--ink-soft); }
+.ano-legenda { margin-block-start: 0.75rem; }
+.ano-a-ano .ano-legenda p { display: flex; align-items: center; gap: 0.5rem; margin: 0.35rem 0; }
+.ano-legenda p i { flex: none; inline-size: 14px; block-size: 4px; border-radius: 2px; background: var(--cor-lado); }
+.ano-legenda strong { margin-inline-start: auto; font-size: 1.125rem; }
+.ano-a-ano .ano-muda { margin: 0.5rem 0 0; font-size: 0.9375rem; color: var(--ink-soft); }
+.ano-area path { stroke-width: 3px; }
