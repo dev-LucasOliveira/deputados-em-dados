@@ -7,6 +7,7 @@ import { ABERTURA_CORRECOES, COMO_AVISAR, CORRECOES, ERRO_NA_FONTE, LINK_AVISAR,
 import { ABERTURA_DADOS, ARQUIVOS_DADOS, AVISO_DADOS, PASTA_DADOS, PEDIDO_DADOS, PERGUNTAS_DADOS, TITULO_DADOS } from "../web/dados-regras.js";
 import { ABERTURA_REPRESENTA, SEGREDO_CEP, TITULO_REPRESENTA } from "../web/representa-regras.js";
 import { aberturaTrocas, ARQUIVO_TROCAS, CASAS_TROCAS, daCasaTrocas, frase, NOTA_TROCAS, partidosDoMandato, TITULO_TROCAS } from "../web/trocas-regras.js";
+import { ARQUIVO as ARQUIVO_ANOS, LUGARES, MEDIAS, MEDIDAS as MEDIDAS_ANOS, posicaoDoBrasil, quemGovernou, ranking, temPaises, TITULO as TITULO_ANOS, ultimo } from "../web/linha-do-tempo-regras.js";
 import { canonico, CARGOS_DE_LISTA, DOMINIO } from "../web/canonico.js";
 import { notaDosRankings } from "../web/rankings-listas.js";
 import { jaComecou, legivel, mandatoAcabou, tituloSituacao } from "../web/eleitos-regras.js";
@@ -501,6 +502,27 @@ async function deRenovacao(d) {
   };
 }
 
+/** Todas as medidas em uma página só: o canônico não separa por assunto. */
+async function deAnos(d) {
+  const dados = await d.json(ARQUIVO_ANOS);
+  const { anos, governos } = dados;
+  const abertura = `O Brasil ano a ano desde ${anos[0]}, com quem governava em cada ano e a comparação com outros países. O número de um ano não é obra só de quem governava.`;
+  const secoes = Object.entries(MEDIDAS_ANOS).map(([chave, m]) => {
+    const x = dados.medidas[chave], i = ultimo(x), lista = temPaises(x) ? ranking(dados, chave, "mundo", i) : [];
+    const linhas = anos.flatMap((ano, k) => (x.series.brasil[k] == null ? [] : [esc(`${ano}: ${m.fmt(x.series.brasil[k])}. ${quemGovernou(governos, ano)}.${Object.keys(LUGARES).filter((l) => x.series[l]?.[k] != null).map((l) => ` ${MEDIAS[l]}: ${m.fmt(x.series[l][k])}.`).join("")}`)]));
+    return h2(`${m.nome}: ${m.pergunta}`) + p(`${m.medida} ${m.aviso} ${m.fonte(x)}`) + `<h3>Brasil, ano a ano</h3>${ul(linhas)}`
+      + (lista.length ? `<h3>${esc(`Quem ${m.mais}?`)}</h3>${p(`${posicaoDoBrasil(lista, anos[i], "mundo", m.janela)} O primeiro da lista é o maior número, não o melhor.`)}${ul(lista.slice(0, 10).map((l) => esc(`${l.pos}º ${l.nome}: ${m.fmt(l.valor)}${l.ano ? ` (${l.ano})` : ""}`)))}` : "");
+  });
+  return {
+    titulo: caber(`${TITULO_ANOS}: PIB, inflação, pobreza e juros por governo | ${SITE}`, `${TITULO_ANOS}, por governo | ${SITE}`), h1: TITULO_ANOS, migalhas: [inicio, [TITULO_ANOS]],
+    descricao: `PIB por habitante, renda, pobreza, inflação, desemprego, juros e contas do governo no Brasil, de ${anos[0]} a ${anos.at(-1)}, com o governo de cada ano e outros países.`,
+    corpo: p(abertura) + secoes.join("") + ul([a("/dados-abertos", "Dados para a sua IA"), a("/metodologia", "De onde vêm os números")]),
+    dados: { "@type": "Dataset", name: `${TITULO_ANOS}: Brasil, ${anos[0]} a ${anos.at(-1)}`, description: abertura, dateModified: dados.gerado_em, temporalCoverage: `${anos[0]}/${anos.at(-1)}`, spatialCoverage: "Brasil",
+      variableMeasured: Object.values(MEDIDAS_ANOS).map((m) => `${m.nome} (${m.unidade})`),
+      isBasedOn: ["https://data.worldbank.org/", "http://www.ipeadata.gov.br/", "https://dadosabertos.bcb.gov.br/", "https://terrabrasilis.dpi.inpe.br/"] },
+  };
+}
+
 function deSeguindo() {
   return {
     titulo: `${TITULO_SEGUINDO}: acompanhe um político sem cadastro | ${SITE}`, h1: TITULO_SEGUINDO, migalhas: [inicio, politicos, [TITULO_SEGUINDO]],
@@ -586,6 +608,7 @@ async function telaPagina(d, url) {
     }
     case "renovacao": return deRenovacao(d);
     case "trocas": return deTrocas(d);
+    case "linha-do-tempo": return deAnos(d);
     case "seguindo": return deSeguindo();
     case "correcoes": return deCorrecoes();
     case "dados-abertos": return deDadosAbertos();

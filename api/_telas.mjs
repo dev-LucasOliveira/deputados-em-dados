@@ -6,6 +6,7 @@ import { ABERTURA_CORRECOES, TITULO_CORRECOES } from "../web/correcoes-regras.js
 import { ABERTURA_DADOS, TITULO_DADOS } from "../web/dados-regras.js";
 import { ABERTURA_REPRESENTA, TITULO_REPRESENTA } from "../web/representa-regras.js";
 import { aberturaTrocas, ARQUIVO_TROCAS, CASAS_TROCAS, daCasaTrocas, TITULO_TROCAS } from "../web/trocas-regras.js";
+import { ABERTURA as ABERTURA_ANOS, ARQUIVO as ARQUIVO_ANOS, medidaPedida, MEDIDAS as MEDIDAS_ANOS, noPeriodo, quandoOscilou, TITULO as TITULO_ANOS, ultimo } from "../web/linha-do-tempo-regras.js";
 import { DE_UF, fmtBRL, fmtDec, fmtInt, fmtPct, fmtPct0, NOME_UF } from "../web/formato.js";
 import { anosDosMandatos, anosNoGoverno, contagensDoSenado, somarCarreira } from "../web/carreira.js";
 import { conhecidosPrimeiro } from "../web/conhecidos.js";
@@ -414,6 +415,14 @@ async function telaTrocas(d, q) {
   return { titulo: TITULO_TROCAS, texto: `${aberturaTrocas(dados)} ${topo}: ${daCasaTrocas(dados, casa, uf || "").resumo}`, imagem: { tipo: "texto", topo, titulo: TITULO_TROCAS } };
 }
 
+async function telaAnos(d, q) {
+  const dados = await d.json(ARQUIVO_ANOS);
+  const chave = medidaPedida(dados, q.get("medida"));
+  const m = MEDIDAS_ANOS[chave], { brasil } = dados.medidas[chave].series, i = ultimo(dados.medidas[chave]);
+  return { titulo: q.get("medida") ? `${m.nome}: ${TITULO_ANOS.toLowerCase()}` : TITULO_ANOS, texto: `${m.pergunta} No Brasil, ${m.fmt(brasil[i])} em ${dados.anos[i]}${m.oscila ? ". " + quandoOscilou(m, brasil, dados.anos) : `: ${noPeriodo(m, brasil, dados.anos)}.`} ${ABERTURA_ANOS}`,
+    imagem: { tipo: "texto", topo: m.nome, titulo: TITULO_ANOS } };
+}
+
 const INICIO = {
   titulo: SITE,
   texto: `Como os políticos votam, o que propõem, quanto gastam e quem os elegeu: de presidente a vereador. ${LEMA}`,
@@ -444,6 +453,7 @@ export async function telaDe(endereco, origem) {
       case "rankings": return telaRankings(d, q);
       case "renovacao": return telaRenovacao(d, q);
       case "trocas": return telaTrocas(d, q);
+      case "linha-do-tempo": return telaAnos(d, q);
       case "quem-me-representa": return { titulo: TITULO_REPRESENTA, texto: ABERTURA_REPRESENTA, imagem: { tipo: "texto", topo: "Sua cidade e seu estado", titulo: TITULO_REPRESENTA } };
       case "dados-abertos": return { titulo: TITULO_DADOS, texto: ABERTURA_DADOS, imagem: { tipo: "texto", topo: "Para baixar", titulo: TITULO_DADOS } };
       case "seguindo": return { titulo: TITULO_SEGUINDO, texto: ABERTURA_SEGUINDO, imagem: { tipo: "texto", topo: "Sem cadastro", titulo: TITULO_SEGUINDO } };

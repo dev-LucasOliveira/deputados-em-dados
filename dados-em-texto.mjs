@@ -5,6 +5,7 @@ import path from "node:path";
 import { DOMINIO } from "./web/canonico.js";
 import { ARQUIVOS_DADOS, AVISO_DADOS, PASTA_DADOS } from "./web/dados-regras.js";
 import { jaComecou, legivel, siglaLegivel } from "./web/eleitos-regras.js";
+import { ARQUIVO as ARQUIVO_ANOS, LUGARES, MEDIDAS as MEDIDAS_ANOS, quemGovernou } from "./web/linha-do-tempo-regras.js";
 import { CASAS, daCasa, GRUPOS } from "./web/renovacao-regras.js";
 import { CASAS_TROCAS } from "./web/trocas-regras.js";
 
@@ -29,7 +30,7 @@ export function conteudos(ler) {
   const materias = ler("materias.json");
   const eleicoes = ler("eleitos/meta.json");
   const r = ler("resultados/meta.json");
-  const reno = ler("renovacao.json"), trocas = ler("trocas.json");
+  const reno = ler("renovacao.json"), trocas = ler("trocas.json"), anos = ler(ARQUIVO_ANOS);
   const doPais = (campo, i) => r.brasil[r.campos.indexOf(campo)][i];
   const por = (caso, base, vezes, i) => (doPais(caso, i) == null || !doPais(base, i) ? null : Math.round((10 * vezes * doPais(caso, i)) / doPais(base, i)) / 10);
   const deputados = ler("deputados.json");
@@ -67,6 +68,9 @@ export function conteudos(ler) {
         "Mandato já começou": jaComecou(cargo, Number(ano)), Página: `${DOMINIO}/eleito/${ano}/${cargo}/${x.uf}/${x.id}`,
       }));
     })) },
+    "linha-do-tempo": { fonte: "Banco Mundial, Ipea, Banco Central e Inpe", nota: `O número de um ano não é obra só de quem governava. ${Object.values(MEDIDAS_ANOS).map((m) => `${m.nome}: ${m.medida} ${m.aviso}`).join(" ")} Produção por pessoa em dólares de ${anos.medidas.pib_pessoa.base} e renda em reais de ${anos.medidas.renda.base}, já sem a inflação.`,
+      linhas: Object.entries({ brasil: "Brasil", ...LUGARES }).flatMap(([lugar, nome]) => anos.anos.map((ano, i) => ({ Lugar: nome, Ano: ano, "Governo no Brasil": quemGovernou(anos.governos, ano),
+        ...Object.fromEntries(Object.entries(MEDIDAS_ANOS).map(([chave, m]) => [`${m.nome} (${m.unidade})`, anos.medidas[chave].series[lugar]?.[i] ?? null])) }))) },
     pais: { fonte: "Ministério da Saúde, Inep, IBGE e Inpe", nota: "Um número melhorar ou piorar não depende só de quem governa. O ano do desmatamento vai de agosto do ano anterior a julho. O Ideb sai de dois em dois anos.", linhas: r.anos.map((ano, i) => ({
       Ano: ano, "Homicídios, a cada 100 mil moradores": por("homicidios", "populacao", 100000, i), "Mortes de bebês com menos de 1 ano, a cada mil nascidos": por("bebes", "nascidos", 1000, i),
       "Nota do ensino médio estadual (Ideb, 0 a 10)": doPais("ideb_medio", i), "Moradores com água da rede (%)": doPais("agua", i), "Moradores com esgoto na rede ou em fossa ligada a ela (%)": doPais("esgoto", i),

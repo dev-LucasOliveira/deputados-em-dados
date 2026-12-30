@@ -11,13 +11,15 @@ export const ARQUIVOS_DADOS = {
   "votacoes-camara": ["Votações da Câmara", "O que foi votado, o resultado e o que o governo pediu."],
   "votacoes-senado": ["Votações do Senado", "O que foi votado, o placar e o que o governo pediu."],
   executivo: ["Presidentes e governadores", "Quem venceu cada eleição desde 1994, com os votos."],
-  pais: ["O país ano a ano", "Homicídios, mortes de bebês, escola, água, esgoto, desemprego e desmatamento."],
+  "linha-do-tempo": ["O país ano a ano", "Produção, renda, pobreza, preços, juros e contas do governo desde 1995, com o governo de cada ano."],
+  pais: ["Saúde, escola e saneamento por ano", "Homicídios, mortes de bebês, escola, água, esgoto, desemprego e desmatamento."],
   renovacao: ["Quem chega e quem sai do Congresso", "Os eleitos, os que ficam e os que saem."],
   trocas: ["Quem mudou de partido", "De onde saiu, para onde foi e em que data."],
 };
 export const PERGUNTAS_DADOS = [
   "Quem são os deputados do meu estado e como cada um vota?",
   "O que o Senado aprovou no último ano?",
+  "Como a pobreza e a renda mudaram em cada governo?",
   "Quantos deputados mudaram de partido, e para onde foram?",
 ];
 /** O pedido pronto para colar na IA junto com o arquivo. */
