@@ -376,6 +376,7 @@ select {
   background: var(--seta) center / 14px no-repeat;
   cursor: pointer;
 }
+.aberta > .abre-lista { scale: 1 -1; }
 
 .abre-menu {
   display: inline-flex;
@@ -418,6 +419,7 @@ select {
   .site-nav ul ul { display: none; grid-column: 1 / -1; grid-template-columns: 1fr 1fr; column-gap: 1rem; }
   .site-nav .aberta > ul { display: grid; }
   .site-nav ul ul a { font-size: 0.94rem; line-height: 1.2; color: var(--ink-soft); }
+  .site-nav ul ul a[aria-current="page"] { margin-inline-start: -0.6rem; padding-inline: 0.6rem; border-radius: var(--raio); background: var(--areia); color: var(--ink); font-weight: 600; }
   .site-nav > ul > li > a[aria-current="page"] { box-shadow: inset 3px 0 var(--dourado); padding-inline-start: 0.7rem; }
   .abre-lista { inline-size: 56px; background-position: right 0.4rem center; background-size: 18px; }
 }
@@ -429,16 +431,21 @@ select {
 @media (min-width: 1020px) {
   .abre-menu { display: none; }
   .site-nav > ul { display: flex; align-items: center; gap: 0.35rem; }
-  .site-nav > ul > li { position: relative; display: flex; align-items: center; }
+  .site-nav > ul > li { display: flex; align-items: center; }
   .site-nav > ul > li > a { min-block-size: var(--header-h); padding-inline: 0.55rem; font-size: 0.9rem; font-weight: 500; color: var(--ink-soft); white-space: nowrap; }
   .site-nav > ul > li.tem-lista > a { padding-inline-end: 0.2rem; }
   .site-nav > ul > li:is(:hover, .aberta) > a { color: var(--ink); }
-  .site-nav > ul > li > a[aria-current="page"] { color: var(--ink); font-weight: 600; box-shadow: inset 0 -3px var(--dourado); }
-  .site-nav ul ul { display: none; position: absolute; z-index: 1; inset-block-start: calc(100% - 6px); inset-inline-start: -0.45rem; min-inline-size: 14rem; padding: 0.5rem; border: 1px solid var(--line); border-radius: var(--raio-g); background: var(--bg); box-shadow: var(--sombra-alta); }
-  .site-nav > ul > li:last-child > ul { inset-inline: auto -0.45rem; }
-  .site-nav .aberta > ul { display: block; }
+  .site-nav > ul > li > a[aria-current="page"] { color: var(--ink); font-weight: 600; }
+  .site-nav > ul > li:has(> a[aria-current="page"]) { box-shadow: inset 0 -3px var(--dourado); }
+  /* A lista abre presa à barra, sempre na largura das abas, de Políticos a Sobre. */
+  .site-nav { position: relative; }
+  /* A aba aberta ganha o fundo da lista: as duas viram uma peça só. O traço dourado é da página atual. */
+  .site-nav > ul > li.aberta { background: var(--bg-suave); border-radius: var(--raio) var(--raio) 0 0; box-shadow: 0 1px var(--bg-suave); }
+  .site-nav ul ul { display: none; position: absolute; inset-inline: 0; inset-block-start: calc(100% + 1px); grid-template-columns: repeat(3, auto); gap: 0.25rem; padding: 0.75rem; border-radius: 0 0 var(--raio-g) var(--raio-g); background: var(--bg-suave); box-shadow: 0 18px 32px -12px rgba(62, 48, 20, 0.28); }
+  .site-nav .aberta > ul { display: grid; }
   .site-nav ul ul a { padding-inline: 0.75rem; border-radius: var(--raio); font-size: 0.94rem; white-space: nowrap; }
-  .site-nav ul ul a:hover { background: var(--trilho); }
+  .site-nav ul ul a:hover { background: var(--areia); }
+  .site-nav ul ul a[aria-current="page"] { background: var(--areia); color: var(--ink); font-weight: 600; box-shadow: inset 0 -2px var(--dourado); }
 }
 
 /* ---------- Barra inferior (celular) ---------- */
@@ -3297,15 +3304,6 @@ a.pt-chip { display: inline-flex; align-items: center; }
 .hero-section .search-wrap { margin-block-start: 1.4rem; max-inline-size: 640px; }
 .hero-section .search-box { min-block-size: 60px; border: 2px solid var(--ink); border-radius: 14px; }
 .hero-section .search-box input { font-size: 1.125rem; }
-.indice-site { margin-block-start: 1rem; }
-.indice-site ul { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
-.indice-site li:last-child:nth-child(odd) { grid-column: 1 / -1; }
-.indice-site a { display: flex; align-items: center; block-size: 100%; min-block-size: 48px; padding: 0.4rem 0.8rem; border-radius: var(--raio); background: var(--trilho); color: var(--ink); font-size: 0.94rem; font-weight: 600; line-height: 1.2; text-decoration: none; }
-.indice-site a:hover { background: var(--areia); }
-@media (min-width: 640px) {
-  .indice-site ul { display: flex; flex-wrap: wrap; }
-  .indice-site a { padding-inline: 1.1rem; }
-}
 .hero-rostos { display: flex; gap: 1rem; margin: 1.4rem -1rem 0; padding: 0.25rem 1rem 0.5rem; overflow-x: auto; list-style: none; scrollbar-width: none; }
 .hero-rostos::-webkit-scrollbar { display: none; }
 .hero-rostos > li { flex: 0 0 80px; min-inline-size: 0; text-align: center; }
@@ -3492,10 +3490,13 @@ button.no-tempo-mandato[aria-pressed="true"] { background: var(--areia); }
 .renova-detalhe { margin: 0; color: var(--ink-soft); font-size: 0.875rem; }
 @media (max-width: 480px) { .renova-escolha { inline-size: 100%; } .renova-escolha .pt-filtros { gap: 0.4rem; } .renova-escolha .pt-chip { padding-inline: 0.7rem; } .renova-escolha .filter-field { flex: 1 1 100%; } }
 
+@media (min-width: 640px) { .renova-escolha > .filter-field { flex: 0 1 220px; } }
+
 /* Quem mudou de partido: nome e data na mesma linha, também no celular. */
 .pagina-topo + .renova-escolha { margin-top: 1.5rem; }
 .trocas .pt-linha { grid-template-columns: minmax(0, 1fr) auto; }
 .trocas .pt-linha .pt-linha-titulo { grid-area: 1 / 1; }
+.trocas .pt-linha small { color: var(--ink-soft); font-size: 0.875rem; font-weight: 400; }
 .trocas .pt-linha .pt-linha-data { grid-area: 1 / 2; }
 .trocas .pt-linha .pt-linha-meta { grid-column: 1 / -1; }
 

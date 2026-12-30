@@ -6,7 +6,6 @@ import { botaoEnviar, linkFora, paginaPautas, secaoVotosDe } from "./pautas.js";
 import { paginaProposta } from "./proposta.js";
 import { NOME_UF } from "./formato.js";
 import { paginaRenovacao } from "./renovacao.js";
-import { emCartaz } from "./renovacao-regras.js";
 import { linhaDosPartidos, paginaTrocas } from "./trocas.js";
 import { paginaLinhaDoTempo } from "./linha-do-tempo.js";
 import { paginaRepresenta } from "./representa.js";
@@ -794,29 +793,11 @@ async function paginaHome() {
   const encerrado = arquivada || mandatoAcabou(atual);
 
   const rostos = [...cargos].sort((a, b) => Number(Boolean(CARGOS[b].padrao)) - Number(Boolean(CARGOS[a].padrao))).flatMap((c) => CARGOS[c].vitrine?.(noCargo.filter((p) => p.cargo === c), meta).pessoas.slice(0, 4) || []);
-  // Tudo o que o site tem, na primeira tela, sem rolar.
-  const indiceDoSite = h("nav", { class: "indice-site", "aria-label": "O que tem no site" }, h("ul", {}, [
-    ["#/politicos", "Todos os políticos"],
-    ["#/rankings", "Rankings"],
-    ["#/pautas", "Pautas e votações"],
-    ["#/quem-me-representa", "Quem me representa"],
-    ["#/seguindo", "Quem você segue"],
-    ["#estados", "Seu estado"],
-    ["#/comparar", "Comparar dois políticos"],
-    temTeste() && ["#/afinidade", "Quem vota como você"],
-    emCartaz() && ["#/renovacao", "Quem chega e quem sai"],
-    ["#/trocas", "Quem mudou de partido"],
-    ["#/jogos", "Jogos"],
-    ["#/dados-abertos", "Dados para a sua IA"],
-    ["#/metodologia", "De onde vêm os números"],
-    ["#/correcoes", "Achou um erro?"],
-  ].filter(Boolean).map(([href, nome]) => h("li", {}, h("a", { href }, nome)))));
   const secHero = h(
     "section",
     { class: "container hero-section" },
     h("h1", { class: "titulo-xl" }, "O que os seus políticos fizeram?"),
     formBusca,
-    indiceDoSite,
     rostos.length > 0 && h("ul", { class: "hero-rostos", "aria-label": "Alguns políticos do site" }, rostos.map((p) =>
       h("li", {}, h("a", { href: linkDe(p) }, h("span", { class: "rosto" }, imgDeputado(p)), h("strong", {}, p.nome), h("small", {}, CARGOS[p.cargo].casa)))))
   );

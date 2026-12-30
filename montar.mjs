@@ -46,7 +46,7 @@ const app = Object.entries(metafile.outputs).find(([, x]) => x.entryPoint === "a
 // ---------- Estilo ----------
 const { code } = await esbuild.transform(fs.readFileSync(path.join(site, "style.css"), "utf8"), { loader: "css", minify: true, charset: "utf8" });
 // O arquivo desce uma pasta: endereço relativo passa a valer a partir da raiz.
-const css = code.replace(/url\((["']?)(?!data:|https?:|\/|#)/g, "url($1/");
+const css = code.replace(/url\((["']?)(?!["']|data:|https?:|\/|#)/g, "url($1/");
 const estilo = `montado/style-${hash(css)}.css`;
 fs.writeFileSync(path.join(site, estilo), css);
 

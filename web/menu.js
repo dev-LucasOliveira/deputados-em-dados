@@ -1,6 +1,8 @@
 // Menu do topo. No computador, cada item abre a sua lista ao passar o mouse ou pelo botão da seta; no celular,
 // o botão "Menu" abre um painel e cada lista abre ao toque. Os links moram no index.html, para funcionar também nos buscadores.
 import { emCartaz } from "./renovacao-regras.js";
+import { telaAgora } from "./rotas.js";
+import { itemAtual } from "./menu-regras.js";
 
 const nav = document.getElementById("site-nav");
 const botaoMenu = document.getElementById("abre-menu");
@@ -11,7 +13,15 @@ const estreito = matchMedia("(max-width: 1019px)");
 if (!emCartaz()) nav.querySelector('a[href="/renovacao"]')?.parentElement.remove();
 
 const setaDe = (li) => li.querySelector(".abre-lista");
+// Marca, na lista que abre, o item da página em que a pessoa está. É lido na hora de abrir porque filtros e abas
+// mudam o endereço sem trocar de tela.
+function marcarAtual(li) {
+  const links = [...li.querySelectorAll(":scope > ul a")];
+  const atual = itemAtual(telaAgora(), links.map((a) => a.getAttribute("href")));
+  links.forEach((a, i) => (i === atual ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
+}
 function abrirLista(li, abrir) {
+  if (abrir) marcarAtual(li);
   if (abrir) for (const outro of itens) if (outro !== li) abrirLista(outro, false);
   li.classList.toggle("aberta", abrir);
   setaDe(li).setAttribute("aria-expanded", String(abrir));
@@ -40,10 +50,16 @@ for (const li of itens) {
   li.addEventListener("pointerenter", (e) => {
     if (!comMouse(e)) return;
     clearTimeout(espera);
-    abrirLista(li, true);
+    // Com outra lista aberta, espera um instante: o mouse pode só estar passando a caminho dela.
+    if (itens.some((x) => x !== li && x.classList.contains("aberta"))) espera = setTimeout(() => abrirLista(li, true), 120);
+    else abrirLista(li, true);
   });
   // A folga perdoa o mouse que sai por um instante a caminho da lista.
-  li.addEventListener("pointerleave", (e) => { if (comMouse(e)) espera = setTimeout(() => abrirLista(li, false), 160); });
+  li.addEventListener("pointerleave", (e) => {
+    if (!comMouse(e)) return;
+    clearTimeout(espera);
+    espera = setTimeout(() => abrirLista(li, false), 160);
+  });
   // Com o mouse, a lista já abriu ao passar por cima: o clique na seta não a fecha.
   setaDe(li).addEventListener("click", (e) => abrirLista(li, (e.pointerType === "mouse" && !estreito.matches) || !li.classList.contains("aberta")));
   li.addEventListener("focusout", (e) => { if (!estreito.matches && e.relatedTarget && !li.contains(e.relatedTarget)) abrirLista(li, false); });
