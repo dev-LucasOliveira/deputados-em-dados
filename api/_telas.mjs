@@ -1,11 +1,12 @@
 // O que a prévia de cada link do site diz e mostra. Recebe o endereço (/politicos?cargo=presidente&leg=55) e devolve
 // { titulo, texto, imagem, ok }. Vale sozinho para mandato, eleição ou pessoa nova: tudo sai dos dados do site.
-import { ARQUIVO, CASAS, daCasa, GRUPOS, textos } from "../web/renovacao-regras.js";
+import { ARQUIVO, CASAS, daCasa, fraseReeleitos, GRUPOS, textos } from "../web/renovacao-regras.js";
 import { ABERTURA_SEGUINDO, TITULO_SEGUINDO } from "../web/seguir-regras.js";
 import { ABERTURA_CORRECOES, TITULO_CORRECOES } from "../web/correcoes-regras.js";
 import { ABERTURA_DADOS, TITULO_DADOS } from "../web/dados-regras.js";
 import { ABERTURA_REPRESENTA, TITULO_REPRESENTA } from "../web/representa-regras.js";
-import { aberturaTrocas, ARQUIVO_TROCAS, CASAS_TROCAS, daCasaTrocas, TITULO_TROCAS } from "../web/trocas-regras.js";
+import { ABERTURA_VOTOU, TITULO_VOTOU } from "../web/como-votou-regras.js";
+import { aberturaTrocas, ARQUIVO_TROCAS, CASAS_TROCAS, daCasaTrocas, fraseJanela, TITULO_TROCAS, tituloTrocas } from "../web/trocas-regras.js";
 import { ABERTURA_VOTADOS, arquivoVotados, cargoVotados, TITULO_VOTADOS, votadosDe } from "../web/mais-votados-regras.js";
 import { ABERTURA as ABERTURA_ANOS, ARQUIVO as ARQUIVO_ANOS, medidaPedida, MEDIDAS as MEDIDAS_ANOS, noPeriodo, quandoOscilou, TITULO as TITULO_ANOS, ultimo } from "../web/linha-do-tempo-regras.js";
 import { DE_UF, fmtBRL, fmtDec, fmtInt, fmtPct, fmtPct0, NOME_UF } from "../web/formato.js";
@@ -398,13 +399,13 @@ async function telaRankings(d, q) {
 async function telaRenovacao(d, q) {
   const dados = await d.json(ARQUIVO);
   const casa = nomeado(CASAS, q.get("cargo")) || "deputado";
-  const { titulo, abertura } = textos(dados);
+  const { titulo: h1, tituloAba: titulo, abertura } = textos(dados);
   const ver = nomeado(GRUPOS, q.get("ver")) || "chegam";
   const uf = nomeado(NOME_UF, q.get("uf"));
   const c = daCasa(dados, casa);
   const gente = c[ver].filter((p) => (!uf || p.uf === uf) && p.fotos.length).slice(0, 6);
-  const texto = `${abertura} ${c.frase}`;
-  if (!gente.length) return { titulo, texto, imagem: { tipo: "texto", topo: CASAS[casa].nome, titulo } };
+  const texto = `${fraseReeleitos(dados, casa)} ${abertura}`;
+  if (!gente.length) return { titulo, texto, imagem: { tipo: "texto", topo: CASAS[casa].nome, titulo: h1 } };
   return { titulo, texto, imagem: { tipo: "lista", topo: `${GRUPOS[ver]} ${CASAS[casa].na}${uf ? `, ${NOME_UF[uf]}` : ""}`, gente } };
 }
 
@@ -413,7 +414,8 @@ async function telaTrocas(d, q) {
   const casa = nomeado(CASAS_TROCAS, q.get("cargo")) || "deputado";
   const uf = nomeado(NOME_UF, q.get("uf"));
   const topo = `${CASAS_TROCAS[casa].nome}${uf ? `, ${NOME_UF[uf]}` : ""}`;
-  return { titulo: TITULO_TROCAS, texto: `${aberturaTrocas(dados)} ${topo}: ${daCasaTrocas(dados, casa, uf || "").resumo}`, imagem: { tipo: "texto", topo, titulo: TITULO_TROCAS } };
+  const janela = casa === "deputado" ? fraseJanela(dados) : "";
+  return { titulo: tituloTrocas(dados), texto: `${aberturaTrocas(dados)} ${janela ? `${janela} ` : ""}${topo}: ${daCasaTrocas(dados, casa, uf || "").resumo}`, imagem: { tipo: "texto", topo, titulo: TITULO_TROCAS } };
 }
 
 async function telaVotados(d, q) {
@@ -465,6 +467,7 @@ export async function telaDe(endereco, origem) {
       case "mais-votados": return telaVotados(d, q);
       case "trocas": return telaTrocas(d, q);
       case "linha-do-tempo": return telaAnos(d, q);
+      case "como-meu-deputado-votou": return { titulo: TITULO_VOTOU, texto: ABERTURA_VOTOU, imagem: { tipo: "texto", topo: "Passo a passo", titulo: TITULO_VOTOU } };
       case "quem-me-representa": return { titulo: TITULO_REPRESENTA, texto: ABERTURA_REPRESENTA, imagem: { tipo: "texto", topo: "Sua cidade e seu estado", titulo: TITULO_REPRESENTA } };
       case "dados-abertos": return { titulo: TITULO_DADOS, texto: ABERTURA_DADOS, imagem: { tipo: "texto", topo: "Para baixar", titulo: TITULO_DADOS } };
       case "seguindo": return { titulo: TITULO_SEGUINDO, texto: ABERTURA_SEGUINDO, imagem: { tipo: "texto", topo: "Sem cadastro", titulo: TITULO_SEGUINDO } };

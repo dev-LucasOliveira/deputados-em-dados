@@ -12,6 +12,7 @@ import { paginaLinhaDoTempo } from "./linha-do-tempo.js";
 import { paginaRepresenta } from "./representa.js";
 import { botaoSeguir, paginaSeguindo } from "./seguir.js";
 import { paginaCorrecoes } from "./correcoes.js";
+import { paginaComoVotou } from "./como-votou.js";
 import { paginaDadosAbertos } from "./dados-abertos.js";
 import "./menu.js";
 import { ir, real, telaAgora, trocarEndereco, marcarCanonico, primeiraTelaPronta } from "./rotas.js";
@@ -2996,6 +2997,7 @@ async function rotear() {
     trocas: "politicos",
     "linha-do-tempo": "politicos",
     "quem-me-representa": "politicos",
+    "como-meu-deputado-votou": "politicos",
     metodologia: "metodologia",
     "dados-abertos": "metodologia",
     correcoes: "metodologia",
@@ -3035,6 +3037,7 @@ async function rotear() {
     else if (partes[0] === "trocas") view = await paginaTrocas(params);
     else if (partes[0] === "linha-do-tempo") view = await paginaLinhaDoTempo(params);
     else if (partes[0] === "quem-me-representa") view = await paginaRepresenta(params);
+    else if (partes[0] === "como-meu-deputado-votou") view = paginaComoVotou();
     else if (partes[0] === "dados-abertos") view = paginaDadosAbertos();
     else if (partes[0] === "seguindo") view = await paginaSeguindo();
     else if (partes[0] === "correcoes") view = paginaCorrecoes();
@@ -3057,8 +3060,9 @@ async function rotear() {
       $app.removeAttribute("data-pronta");
       primeiraTelaPronta();
     } else {
+      // data-titulo: página cuja aba diz mais que o título grande (o mesmo dos buscadores)
       document.title =
-        mapaNav[rotaRaiz] && partes[0] && h1 ? `${textoCorrido(h1)} | República Transparente` : "República Transparente: o que fazem os seus políticos";
+        mapaNav[rotaRaiz] && partes[0] && h1 ? `${view.dataset.titulo || textoCorrido(h1)} | República Transparente` : "República Transparente: o que fazem os seus políticos";
       marcarCanonico();
     }
 

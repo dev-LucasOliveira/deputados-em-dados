@@ -1,12 +1,13 @@
 // Página inteira para buscadores e robôs de IA, que não executam JavaScript: o index.html do site com o título,
 // a descrição, o canonical, os dados estruturados e o conteúdo da tela pedida. Separado de previa.mjs porque a
 // CDN guarda por URL, não por user-agent. Quem entra aqui é decidido em vercel.json.
-import { ARQUIVO, CASAS, daCasa, explica, GRUPOS, textos } from "../web/renovacao-regras.js";
+import { ARQUIVO, CASAS, daCasa, explica, fraseReeleitos, GRUPOS, textos } from "../web/renovacao-regras.js";
 import { ABERTURA_SEGUINDO, COMO_SEGUIR, SEGREDO_SEGUINDO, SOBRE_VOTOS_SEGUINDO, TITULO_SEGUINDO } from "../web/seguir-regras.js";
 import { ABERTURA_CORRECOES, COMO_AVISAR, CORRECOES, ERRO_NA_FONTE, LINK_AVISAR, TITULO_CORRECOES } from "../web/correcoes-regras.js";
 import { ABERTURA_DADOS, ARQUIVOS_DADOS, AVISO_DADOS, PASTA_DADOS, PEDIDO_DADOS, PERGUNTAS_DADOS, TITULO_DADOS } from "../web/dados-regras.js";
 import { ABERTURA_REPRESENTA, SEGREDO_CEP, TITULO_REPRESENTA } from "../web/representa-regras.js";
-import { aberturaTrocas, ARQUIVO_TROCAS, CASAS_TROCAS, daCasaTrocas, frase, NOTA_TROCAS, partidosDoMandato, TITULO_TROCAS } from "../web/trocas-regras.js";
+import { ABERTURA_VOTOU, ALCANCE, AVISO_VOTOS, FONTE_VOTOU, LIMITES, PASSOS_VOTOU, TITULO_ALCANCE, TITULO_LIMITES, TITULO_VOTOS, TITULO_VOTOU, VOTOS } from "../web/como-votou-regras.js";
+import { aberturaTrocas, ARQUIVO_TROCAS, CASAS_TROCAS, daCasaTrocas, FONTE_JANELA, frase, fraseJanela, NOTA_TROCAS, partidosDoMandato, TITULO_TROCAS, tituloTrocas } from "../web/trocas-regras.js";
 import { ABERTURA_VOTADOS, arquivoVotados, cargoVotados, CARGOS_VOTADOS, NOTA_VOTADOS, TITULO_VOTADOS, votadosDe } from "../web/mais-votados-regras.js";
 import { ARQUIVO as ARQUIVO_ANOS, LUGARES, MEDIAS, MEDIDAS as MEDIDAS_ANOS, posicaoDoBrasil, quemGovernou, ranking, temPaises, TITULO as TITULO_ANOS, ultimo } from "../web/linha-do-tempo-regras.js";
 import { canonico, CARGOS_DE_LISTA, DOMINIO } from "../web/canonico.js";
@@ -486,7 +487,7 @@ async function deFixa(d, rota, q) {
 /** Quem chega, quem fica e quem sai, com todos os nomes. */
 async function deRenovacao(d) {
   const [dados, { legislatura }] = await Promise.all([d.json(ARQUIVO), d.json("meta.json")]);
-  const { titulo, abertura, quando } = textos(dados);
+  const { titulo, tituloAba, abertura, quando } = textos(dados);
   const link = ([cargo, id, leg], nome) => a(`/${cargo}/${id}${leg === legislatura ? "" : `?leg=${leg}`}`, nome);
   const item = (x) => `${x.perfil ? link(x.perfil, x.nome) : esc(x.nome)}${esc(`, ${[x.partido, x.uf, x.detalhe, x.etiqueta].filter(Boolean).join(", ")}`)}`;
   const daVez = Object.keys(CASAS).map((casa) => {
@@ -495,8 +496,8 @@ async function deRenovacao(d) {
       + Object.entries(GRUPOS).map(([g, rot]) => `<h3>${esc(`${rot} ${CASAS[casa].na}: ${c[g].length}`)}</h3>${p(explica(g, casa))}${ul(c[g].map(item))}`).join("");
   });
   return {
-    titulo: `${titulo} | ${SITE}`, h1: titulo, migalhas: [inicio, politicos, ["Quem chega e quem sai"]],
-    descricao: `${abertura} Veja, nome por nome, quem chega, quem fica e quem sai da Câmara e do Senado.`,
+    titulo: caber(`${tituloAba} | ${SITE}`, tituloAba), h1: titulo, migalhas: [inicio, politicos, ["Quem chega e quem sai"]],
+    descricao: `${Object.keys(CASAS).map((casa) => fraseReeleitos(dados, casa)).join(" ")} ${abertura} Veja, nome por nome, quem chega, quem fica e quem sai da Câmara e do Senado.`,
     corpo: p(abertura) + daVez.join("") + p(quando) + ul([a("/politicos", "Políticos"), a("/metodologia", "De onde vêm os números")]),
     dados: { "@type": "Dataset", name: titulo, description: `${abertura} Lista de quem chega, quem fica e quem sai da Câmara dos Deputados e do Senado Federal.`, dateModified: dados.gerado_em,
       isBasedOn: ["https://dadosabertos.tse.jus.br/", "https://dadosabertos.camara.leg.br/", "https://www12.senado.leg.br/dados-abertos"] },
@@ -573,16 +574,30 @@ function deRepresenta() {
   };
 }
 
+function deComoVotou() {
+  return {
+    titulo: caber(`${TITULO_VOTOU} | ${SITE}`, TITULO_VOTOU), h1: TITULO_VOTOU, migalhas: [inicio, politicos, [TITULO_VOTOU]],
+    descricao: ABERTURA_VOTOU,
+    corpo: p(ABERTURA_VOTOU) + `<ol>${PASSOS_VOTOU.map((x) => `<li>${esc(x.texto)}${x.rota ? ` ${a(x.rota, x.botao)}` : ""}</li>`).join("")}</ol>` +
+      h2(TITULO_VOTOS) + ul(VOTOS.map(([nome, texto]) => esc(`${nome}: ${texto}`))) + p(AVISO_VOTOS) +
+      h2(TITULO_LIMITES) + ul(LIMITES.map(esc)) + h2(TITULO_ALCANCE) + p(ALCANCE) + p(FONTE_VOTOU) +
+      ul([a("/politicos", "Políticos"), a("/metodologia", "De onde vêm os números")]),
+    dados: { "@type": "WebPage", name: TITULO_VOTOU, description: ABERTURA_VOTOU },
+  };
+}
+
 async function deTrocas(d) {
   const [dados, { legislatura }] = await Promise.all([d.json(ARQUIVO_TROCAS), d.json("meta.json")]);
   const abertura = aberturaTrocas(dados);
+  const janela = fraseJanela(dados);
   const leg = dados.legislatura === legislatura ? "" : `?leg=${dados.legislatura}`;
   return {
-    titulo: `${TITULO_TROCAS} | ${SITE}`, h1: TITULO_TROCAS, migalhas: [inicio, politicos, [TITULO_TROCAS]],
-    descricao: abertura,
+    titulo: caber(`${tituloTrocas(dados)} | ${SITE}`, tituloTrocas(dados)), h1: TITULO_TROCAS, migalhas: [inicio, politicos, [TITULO_TROCAS]],
+    descricao: [abertura, janela].filter(Boolean).join(" "),
     corpo: p(abertura) + Object.entries(CASAS_TROCAS).map(([casa, { nome }]) => {
       const { linhas, resumo } = daCasaTrocas(dados, casa);
-      return h2(nome) + p(resumo) + ul(linhas.map((x) => `${a(`/${casa}/${x.id}${leg}`, x.nome)}${esc(`, ${x.uf}, ${data(x.data)}. ${frase(x)}.`)}`));
+      const daJanela = casa === "deputado" && janela ? p(janela) + ul([a(FONTE_JANELA, "Datas no site do TSE")]) : "";
+      return h2(nome) + daJanela + p(resumo) + ul(linhas.map((x) => `${a(`/${casa}/${x.id}${leg}`, x.nome)}${esc(`, ${x.uf}, ${data(x.data)}. ${frase(x)}.`)}`));
     }).join("") + p(NOTA_TROCAS) + p(`Fontes: Câmara dos Deputados e Senado Federal. Dados de ${data(dados.gerado_em)}.`) + ul([a("/politicos", "Políticos"), a("/metodologia", "De onde vêm os números")]),
     dados: { "@type": "Dataset", name: TITULO_TROCAS, description: abertura, dateModified: dados.gerado_em,
       isBasedOn: ["https://dadosabertos.camara.leg.br/", "https://www12.senado.leg.br/dados-abertos"] },
@@ -639,6 +654,7 @@ async function telaPagina(d, url) {
     case "correcoes": return deCorrecoes();
     case "dados-abertos": return deDadosAbertos();
     case "quem-me-representa": return deRepresenta();
+    case "como-meu-deputado-votou": return deComoVotou();
     case "rankings": return deRankings(d, q);
     case "proposta": return numero ? deProposta(d, resto[0]) : naoExiste();
     default: return Object.hasOwn(FIXAS, rota) ? deFixa(d, rota, q) : naoExiste();

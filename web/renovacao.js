@@ -79,7 +79,7 @@ export async function paginaRenovacao(params) {
   uf.addEventListener("input", mostrar);
   mostrar();
 
-  return h("div", { class: "container pagina-lista" },
+  const tela = h("div", { class: "container pagina-lista" },
     h("div", { class: "pagina-topo" },
       h("h1", { class: "titulo-lg" }, t.titulo),
       h("p", { class: "lead-copy" }, t.abertura),
@@ -90,4 +90,6 @@ export async function paginaRenovacao(params) {
       h("label", { class: "filter-field" }, h("span", null, "Estado"), uf)),
     status, grade, mais,
     h("p", { class: "quiz-meta" }, t.quando, " ", h("a", { class: "link", href: "#/metodologia" }, "Como fazemos a conta")));
+  tela.dataset.titulo = t.tituloAba;
+  return tela;
 }
