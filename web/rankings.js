@@ -2,7 +2,7 @@
 // As listas moram em rankings-listas.js; aqui, a leitura dos dados e a tela.
 // app.js importa este arquivo: nada daqui roda antes de a página abrir.
 import { h } from "./pautas.js";
-import { baseCamara, dadoNaoPublicado, imgDeputado, marcarAba, teclasDeAbas } from "./app.js";
+import { baseCamara, dadoNaoPublicado, imgDeputado } from "./app.js";
 import { CARGOS, cargoPadrao, comRecursos, fmtInt } from "./cargos.js";
 import { contasDoMandato, lerContas } from "./contas.js";
 import { casasDe, lerCasa } from "./casas.js";
@@ -11,10 +11,10 @@ import { MUNICIPAIS } from "./eleitos-regras.js";
 import { NOME_UF } from "./formato.js";
 import { lerGovernos } from "./governo.js";
 import { avisoGastoRecente, legislaturas, periodoPorExtenso } from "./legislatura.js";
-import { lerPessoas, linkDe, opcoesDeEstado, partidoDe, rolarAteMarcado, ufDe } from "./politicos.js";
+import { lerPessoas, linkDe, opcoesDeEstado, partidoDe, ufDe } from "./politicos.js";
 import { doMandato as receitasDoMandato, lerReceitas } from "./receitas.js";
 import { lerResultados } from "./resultados.js";
-import { comListas, governoDe, LISTAS, notaDosRankings, ordenar, serve } from "./rankings-listas.js";
+import { comListas, governoDe, GRUPOS, LISTAS, NAO_SO_DELE, notaDosRankings, ordenar, serve } from "./rankings-listas.js";
 import { telaAgora, trocarEndereco } from "./rotas.js";
 
 const DE_CARA = 10;
@@ -63,13 +63,17 @@ export async function paginaRankings(params) {
   let ativa = params.get("lista");
   let dados;
 
-  const titulo = h("h2", { class: "rank-panel-title" });
+  const titulo = h("h2");
   const sub = h("p", { class: "rank-panel-sub" });
+  const resposta = h("div", { class: "rank-primeiro", role: "status" });
+  const seguinte = h("button", { type: "button", class: "btn-outline" });
+  const frente = h("section", { class: "no-tempo ano-a-ano rank-frente", tabindex: "-1" }, titulo, sub, resposta, h("div", { class: "load-more-wrap" }, seguinte));
   const lista = h("div", { class: "rank-listas" });
   const mais = h("button", { type: "button", class: "btn-outline" });
-  const painel = h("div", { role: "tabpanel", id: "painel-rank", tabindex: "0" }, titulo, sub, lista);
-  const menu = h("div", { class: "rank-menu", role: "tablist", "aria-label": "Tipos de lista" });
+  const painel = h("div", { class: "rank-grade" }, frente, h("section", { class: "no-tempo ano-a-ano", "aria-label": "Lista" }, lista));
+  const assunto = h("select", { onchange: () => { ativa = assunto.value; mostrar(); } });
   const nota = h("span");
+  const troca = h("select", { onchange: () => abrir(troca.value) }, cargos.map((c) => h("option", { value: c }, CARGOS[c].titulo)));
   const uf = h("select");
   const campoUf = h("label", { class: "filter-field rank-estado" }, h("span", null, "Estado"), uf);
   const cidade = h("select");
@@ -94,15 +98,32 @@ export async function paginaRankings(params) {
     cidade.value = (pedida && nomes.find((n) => mesmaCidade(n, pedida))) || nomes.reduce((a, b) => (votos.get(b) > votos.get(a) ? b : a), nomes[0]);
   }
 
-  const linhas = (cfg, itens, maior) => itens.map(({ d, pos }) => h("li", { class: "rank-row" },
-    h("a", { href: linkDe(d) },
-      h("span", { class: "rank-num" }, `${pos}º`),
-      imgDeputado(d),
-      h("div", null, h("span", { class: "rank-name" }, d.nome),
-        h("span", { class: "rank-party" }, [partidoDe(d), d.mandato, d.municipio, d.tse && !d.municipio ? NOME_UF[d.uf] : ufDe(d)].filter(Boolean).join(", ")),
-        d.etiqueta && h("span", { class: "etiqueta" }, d.etiqueta)),
-      h("div", { class: "rank-val" }, h("strong", null, cfg.val(d)), " ", h("small", null, cfg.unid(d))),
-      !cfg.semBarra && h("div", { class: "rank-bar-track" }, h("div", { class: "rank-bar-fill", style: `inline-size:${Math.max(4, (100 * d.m[cfg.chave]) / maior).toFixed(1)}%` })))));
+  const quemE = (d) => [partidoDe(d), d.mandato, d.municipio, d.tse && !d.municipio ? NOME_UF[d.uf] : ufDe(d)].filter(Boolean).join(", ");
+  /** A barra sai do zero, para a esquerda se o número é negativo. */
+  const barra = (valor, [menor, maior], classe = "") => {
+    const parte = (v) => `${((100 * v) / (maior - menor || 1)).toFixed(1)}%`;
+    return h("div", { class: "rank-bar-track" }, h("div", { class: `rank-bar-fill${classe}`, style: `margin-inline-start:${parte(Math.min(valor, 0) - menor)};inline-size:${parte(Math.abs(valor))}` }));
+  };
+  const linhas = (cfg, itens, escala) => itens.map(({ d, pos }) => {
+    const par = d.pares?.[cfg.chave];
+    return h("li", { class: "rank-row" },
+      h("a", { href: linkDe(d) },
+        h("span", { class: "rank-num" }, `${pos}º`),
+        imgDeputado(d),
+        h("div", null, h("span", { class: "rank-name" }, d.nome), h("span", { class: "rank-party" }, quemE(d)), d.etiqueta && h("span", { class: "etiqueta" }, d.etiqueta)),
+        h("div", { class: "rank-val" }, h("strong", null, cfg.val(d)), !par && [" ", h("small", null, cfg.unid(d))]),
+        par ? h("div", { class: "rank-par" }, par.map((x, i) => [h("span", null, x.quando), barra(x.valor, escala, i ? "" : " antes"), h("b", null, x.texto)])) : barra(d.m[cfg.chave], escala)));
+  });
+  /** A resposta da pergunta, escrita: quem está em primeiro e com que número. */
+  function primeiro(cfg, itens) {
+    const juntos = itens.filter((x) => x.pos === 1).map((x) => x.d);
+    const [d] = juntos;
+    return [juntos.length === 1 && imgDeputado(d), h("p", { class: "ano-resposta" },
+      h("span", null, juntos.length > 1 ? "Empate em 1º lugar" : "Em 1º lugar"),
+      h("strong", null, juntos.length > 2 ? `${fmtInt(juntos.length)} pessoas` : juntos.map((x) => x.nome).join(" e ")),
+      juntos.length === 1 && h("span", null, quemE(d)),
+      h("span", { class: "rank-porque" }, h("b", null, cfg.val(d)), d.pares?.[cfg.chave] ? `, ${d.pares[cfg.chave].map((x, i) => `${i ? "para" : "de"} ${x.texto}`).join(" ")}${cfg.conta ? ` ${cfg.conta}` : ""}` : new Set(juntos.map(cfg.unid)).size === 1 ? ` ${cfg.unid(d)}` : ""))].filter(Boolean);
+  }
 
   function mostrar() {
     const { listas, quando } = dados;
@@ -110,11 +131,20 @@ export async function paginaRankings(params) {
     const servem = Object.keys(listas).filter((k) => serve(listas[k], pessoas));
     if (!servem.includes(ativa)) ativa = servem[0];
     const cfg = listas[ativa];
-    menu.replaceChildren(...servem.map((k) => h("button", { type: "button", role: "tab", class: "rank-tab", id: `aba-rank-${k}`, "aria-controls": "painel-rank", "data-k": k, onclick: () => { ativa = k; mostrar(); document.getElementById(`aba-rank-${k}`)?.focus({ preventScroll: true }); } }, listas[k].aba)));
-    for (const b of troca.children) b.setAttribute("aria-pressed", String(b.dataset.cargo === cargo));
+    const opcao = (k) => h("option", { value: k }, listas[k].aba);
+    const grupos = Object.entries(GRUPOS[cargo] || {}).map(([nome, quais]) => [nome, servem.filter((k) => quais.includes(k))]).filter(([, quais]) => quais.length);
+    const soltos = servem.filter((k) => !grupos.some(([, quais]) => quais.includes(k)));
+    assunto.replaceChildren(...grupos.map(([nome, quais]) => h("optgroup", { label: nome }, quais.map(opcao))), ...soltos.map(opcao));
+    assunto.value = ativa;
+    const proxima = servem[(servem.indexOf(ativa) + 1) % servem.length];
+    seguinte.hidden = servem.length < 2;
+    seguinte.textContent = cfg ? `Próximo assunto: ${listas[proxima].aba}` : "";
+    seguinte.onclick = () => { ativa = proxima; mostrar(); frente.focus({ preventScroll: true }); frente.scrollIntoView({ block: "start" }); };
+    troca.value = cargo;
     if (!cfg) {
       titulo.textContent = CARGOS[cargo].titulo;
       sub.textContent = "";
+      resposta.replaceChildren();
       lista.replaceChildren(dadoNaoPublicado());
       return;
     }
@@ -122,13 +152,17 @@ export async function paginaRankings(params) {
     const lugar = !campoCidade.hidden ? `${cidade.value} (${uf.value})` : noEstado ? NOME_UF[uf.value] : cargo === "prefeito" ? "capitais" : "";
     const { itens, periodo, fora } = ordenar(cfg, noEstado && CARGOS[cargo].temAfinidade ? pessoas.filter((p) => ufDe(p) === uf.value) : pessoas);
     titulo.textContent = cfg.titulo;
-    sub.replaceChildren(h("strong", null, `${CARGOS[cargo].titulo}${lugar && `, ${lugar}`}. ${periodo ? `Dados de ${periodo}` : quando}.`), ` ${cfg.sub}${ativa === "gastos" && dados.avisoGasto ? ` ${dados.avisoGasto}` : ""}`);
-    const maior = Math.max(...itens.map(({ d }) => d.m[cfg.chave]), 0) || 1;
-    const ol = (quais, rotulo) => h("ol", { class: "rank-list", "aria-label": rotulo || cfg.titulo }, linhas(cfg, quais, maior));
+    sub.replaceChildren(h("strong", null, `${CARGOS[cargo].titulo}${lugar && `, ${lugar}`}. ${periodo ? `Dados de ${periodo}` : quando}.`), ` ${cfg.sub.replace(NAO_SO_DELE, "")}${ativa === "gastos" && dados.avisoGasto ? ` ${dados.avisoGasto}` : ""}`);
+    resposta.replaceChildren(...(itens.length ? primeiro(cfg, itens) : []));
+    const comPar = itens.some(({ d }) => d.pares?.[cfg.chave]);
+    const valores = itens.flatMap(({ d }) => d.pares?.[cfg.chave]?.map((x) => x.valor) ?? d.m[cfg.chave]);
+    const escala = [Math.min(0, ...valores), Math.max(0, ...valores)];
+    const ol = (quais, rotulo) => h("ol", { class: "rank-list", "aria-label": rotulo || cfg.titulo }, linhas(cfg, quais, escala));
+    const legenda = comPar && h("p", { class: "rank-legenda" }, h("i", { class: "antes" }), "Antes da posse", h("i"), "No mandato", cfg.conta && h("span", null, `Número de ${cfg.conta}`));
     const faltou = fora > 0 && !(noEstado && CARGOS[cargo].temAfinidade) && h("p", { class: "rank-nota" }, `${cargo === "presidente" ? (fora === 1 ? "Um mandato ficou" : `${fmtInt(fora)} mandatos ficaram`) : fora === 1 ? "Uma pessoa ficou" : `${fmtInt(fora)} ficaram`} de fora, sem dado que dê para comparar.`);
     let visiveis = DE_CARA;
     const inteira = () => {
-      lista.replaceChildren(...[ol(itens.slice(0, visiveis)), visiveis >= itens.length && faltou, visiveis < itens.length && mais].filter(Boolean));
+      lista.replaceChildren(...[h("h3", { class: "rank-ponta" }, visiveis >= itens.length ? "Lista completa" : `Os ${fmtInt(visiveis)} primeiros de ${fmtInt(itens.length)}`), legenda, ol(itens.slice(0, visiveis)), visiveis >= itens.length && faltou, visiveis < itens.length && mais].filter(Boolean));
       mais.textContent = `Mostrar mais (faltam ${fmtInt(itens.length - visiveis)})`;
     };
     mais.onclick = () => {
@@ -139,17 +173,11 @@ export async function paginaRankings(params) {
     };
     if (!itens.length) lista.replaceChildren(dadoNaoPublicado());
     else if (cfg.pontas && itens.length > DE_CARA) {
-      lista.replaceChildren(h("p", { class: "rank-ponta" }, cfg.pontas[0]), ol(itens.slice(0, 5), cfg.pontas[0]), h("p", { class: "rank-ponta" }, cfg.pontas[1]), ol(itens.slice(-5), cfg.pontas[1]), mais);
+      lista.replaceChildren(...[h("h3", { class: "rank-ponta" }, cfg.pontas[0]), legenda, ol(itens.slice(0, 5), cfg.pontas[0]), h("h3", { class: "rank-ponta" }, cfg.pontas[1]), ol(itens.slice(-5), cfg.pontas[1]), mais].filter(Boolean));
       mais.textContent = `Ver a lista inteira (${fmtInt(itens.length)})`;
     } else inteira();
 
-    nota.textContent = `${notaDosRankings(cargo, { tempo: camara.rotuloMinimo(), semDatas: camara.semDatas })} `;
-    const aba = document.getElementById(`aba-rank-${ativa}`) || menu.querySelector(`[data-k="${ativa}"]`);
-    marcarAba(menu, aba);
-    painel.setAttribute("aria-labelledby", aba.id);
-    const mostrarAba = () => { menu.scrollLeft = aba.offsetLeft - menu.offsetLeft - 16; };
-    if (menu.isConnected) mostrarAba();
-    else new ResizeObserver((_, obs) => { if (menu.clientWidth) { mostrarAba(); obs.disconnect(); } }).observe(menu); // link direto para uma aba do fim
+    nota.textContent = `${cfg.sub.startsWith(NAO_SO_DELE) ? NAO_SO_DELE : ""}${notaDosRankings(cargo, { tempo: camara.rotuloMinimo(), semDatas: camara.semDatas })} `;
     // O endereço guarda a lista: link copiado e "voltar" caem no mesmo lugar.
     if (/^#\/rankings/.test(telaAgora())) trocarEndereco(`#/rankings?${new URLSearchParams({ cargo, lista: ativa, ...(noEstado && { uf: uf.value }), ...(!campoCidade.hidden && { cidade: cidade.value }) })}`);
   }
@@ -167,19 +195,15 @@ export async function paginaRankings(params) {
     mostrar();
     painel.removeAttribute("aria-busy");
   }
-  const troca = h("div", { class: "pt-filtros em-linha rank-cargos", role: "group", "aria-label": "Cargo" }, cargos.map((c) =>
-    h("button", { type: "button", class: "pt-chip", "data-cargo": c, "aria-pressed": String(c === cargo), onclick: () => abrir(c) }, CARGOS[c].titulo)));
   uf.addEventListener("input", () => (CARGOS[cargo].porEstado ? abrir(cargo, { estado: uf.value }) : mostrar()));
   cidade.addEventListener("input", mostrar);
-  teclasDeAbas(menu);
   await abrir(cargo, { estado: params.get("uf"), municipio: params.get("cidade") });
 
-  return h("section", { class: "container section-pad" },
-    h("h1", { class: "titulo-lg" }, "Rankings dos políticos"),
-    h("p", { class: "lead-copy" }, "Quem está nas pontas de cada lista. Cada cargo é comparado só com ele mesmo."),
-    h("div", { class: "rank-grade" },
-      h("div", { class: "rank-lado" },
-        cargos.length > 1 && rolarAteMarcado(troca),
-        menu),
-      h("div", null, h("div", { class: "rank-lugar" }, campoUf, campoCidade), painel, h("p", { class: "rank-nota" }, nota, h("a", { href: "#/metodologia" }, "Entenda as contas")))));
+  return h("div", { class: "container pagina-lista" },
+    h("div", { class: "pagina-topo" },
+      h("h1", { class: "titulo-lg" }, "Rankings dos políticos"),
+      h("p", { class: "lead-copy" }, "Escolha um cargo e um assunto. Cada cargo é comparado só com ele mesmo."),
+      h("div", { class: "rank-escolha" },
+        cargos.length > 1 && h("label", { class: "filter-field" }, h("span", null, "Cargo"), troca), h("label", { class: "filter-field" }, h("span", null, "Assunto"), assunto), campoUf, campoCidade)),
+    painel, h("p", { class: "rank-nota" }, nota, h("a", { href: "#/metodologia" }, "Entenda as contas")));
 }
