@@ -1,13 +1,13 @@
 // Página "Quem mudou de partido" (#/trocas). As palavras estão em trocas-regras.js.
 // app.js importa este arquivo: nada daqui pode usar app.js antes de a página abrir.
-import { h } from "./pautas.js";
+import { h, linkFora } from "./pautas.js";
 import { buscarDado } from "./dados.js";
 import { fmtInt } from "./formato.js";
 import { enderecoDe, legislaturas } from "./legislatura.js";
 import { dataCurta } from "./pautas-regras.js";
 import { opcoesDeEstado } from "./politicos.js";
 import { telaAgora, trocarEndereco } from "./rotas.js";
-import { aberturaTrocas, ARQUIVO_TROCAS, CASAS_TROCAS, daCasaTrocas, frase, NOTA_TROCAS, partidosDoMandato, TITULO_TROCAS } from "./trocas-regras.js";
+import { aberturaTrocas, ARQUIVO_TROCAS, CASAS_TROCAS, daCasaTrocas, FONTE_JANELA, frase, fraseJanela, NOTA_TROCAS, partidosDoMandato, TITULO_TROCAS, tituloTrocas } from "./trocas-regras.js";
 
 const PASSO = 30;
 const lerTrocas = () => buscarDado(`data/${ARQUIVO_TROCAS}`).then((r) => { if (!r.ok) throw new Error(`${ARQUIVO_TROCAS}: HTTP ${r.status}`); return r.json(); });
@@ -28,6 +28,8 @@ export async function paginaTrocas(params) {
   const mais = h("div", { class: "load-more-wrap" }, botao);
   const casas = Object.entries(CASAS_TROCAS).map(([k, c]) => h("button", { type: "button", class: "pt-chip", "data-valor": k, onclick: () => { casa = k; mostrar(); } }, c.nome));
   let linhas = [];
+  const texto = fraseJanela(d);
+  const janela = texto && h("p", { class: "quiz-meta" }, `${texto} `, linkFora(FONTE_JANELA, "Datas no site do TSE"));
 
   const linha = (x) => h("a", { class: "pt-linha", href: enderecoDe(d.legislatura, atual, `#/${casa}/${x.id}`) },
     h("span", { class: "pt-linha-titulo" }, x.nome, h("small", null, `, ${x.uf}`)),
@@ -46,6 +48,7 @@ export async function paginaTrocas(params) {
     const c = daCasaTrocas(d, casa, uf.value);
     linhas = c.linhas;
     status.textContent = c.resumo;
+    if (janela) janela.hidden = casa !== "deputado";
     for (const b of casas) b.setAttribute("aria-pressed", String(b.dataset.valor === casa));
     lista.replaceChildren();
     acrescentar();
@@ -57,13 +60,16 @@ export async function paginaTrocas(params) {
   uf.addEventListener("input", mostrar);
   mostrar();
 
-  return h("div", { class: "container pagina-lista" },
+  const tela = h("div", { class: "container pagina-lista" },
     h("div", { class: "pagina-topo" },
       h("h1", { class: "titulo-lg" }, TITULO_TROCAS),
       h("p", { class: "lead-copy" }, aberturaTrocas(d)),
+      janela,
       h("div", { class: "pt-filtros", role: "group", "aria-label": "Casa" }, casas)),
     h("div", { class: "renova-escolha" },
       h("label", { class: "filter-field" }, h("span", null, "Estado"), uf)),
     status, lista, mais,
     h("p", { class: "quiz-meta" }, `${NOTA_TROCAS} Fontes: Câmara e Senado. `, h("a", { class: "link", href: "#/metodologia" }, "Como fazemos a conta")));
+  tela.dataset.titulo = tituloTrocas(d);
+  return tela;
 }

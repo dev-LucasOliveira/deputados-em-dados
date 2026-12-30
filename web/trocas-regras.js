@@ -12,6 +12,19 @@ export const CASAS_TROCAS = {
 export const TITULO_TROCAS = "Quem mudou de partido";
 export const NOTA_TROCAS = "A lista também traz quem mudou porque o partido se juntou a outro. O registro oficial não diz o motivo.";
 
+// Janela partidária de 2026 (datas do TSE). O registro na Câmara pode sair depois: conta até 30 de abril.
+export const FONTE_JANELA = "https://www.tse.jus.br/comunicacao/noticias/2026/Marco/eleicoes-2026-janela-partidaria-termina-nesta-sexta-feira-3";
+const JANELA = { legislatura: 57, inicio: "2026-03-05", registro: "2026-04-30" };
+/** Frase sobre os deputados na janela; vazia em outro mandato ou sem nenhum registro. */
+export function fraseJanela(d) {
+  if (d.legislatura !== JANELA.legislatura) return "";
+  const n = new Set(d.casas.deputado.filter((x) => x.data >= JANELA.inicio && x.data <= JANELA.registro).map((x) => x.id)).size;
+  if (!n) return "";
+  return `A janela partidária de 2026 foi de 5 de março a 3 de abril, período em que deputados podiam trocar de partido sem perder o mandato. De 5 de março a 30 de abril, a Câmara registrou a troca de ${fmtInt(n)} ${n === 1 ? "deputado" : "deputados"}. A conta passa de 3 de abril porque o registro pode sair dias depois.`;
+}
+/** Título da aba, dos buscadores e da prévia; o título grande da página continua o mesmo. */
+export const tituloTrocas = (d) => (fraseJanela(d) ? `${TITULO_TROCAS}: janela partidária de 2026` : TITULO_TROCAS);
+
 const legivel = (s) => (s === "Sem partido" ? s : siglaLegivel(s));
 /** "De PSC para PODE", "Saiu do PL e ficou sem partido", "Estava sem partido e entrou no PP". */
 export function frase({ de, para }) {

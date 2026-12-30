@@ -11,7 +11,7 @@ import relatorias
 import teto
 import votos_antigos
 from exercicio import Janela, condicao, faixas_fora, mudou_no_recesso, periodos
-from legislatura import DADOS, GUARDADA, LEG, OUT, RAW, INICIO as INICIO_LEG, FIM as FIM_LEG, YEARS
+from legislatura import ANO_INICIO, DADOS, GUARDADA, LEG, OUT, RAW, INICIO as INICIO_LEG, FIM as FIM_LEG, YEARS
 
 # --- classificação de proposições -------------------------------------------------
 LEGISLATIVA = {"PL", "PLP", "PEC", "PDL", "PDC", "PRC", "PLN", "PLV"}
@@ -363,6 +363,10 @@ def main():
         tem_cota_todos = YEARS[0] >= 2008
         tem_cota_algum = YEARS[-1] >= 2008 and bool(cota_mes)
         total_cota = round(sum(cota_mes[did].values()), 2) if tem_cota_algum else None
+        # soma do último ano do mandato em andamento, sem contar o janeiro final; sem nenhum mês no ano, fica sem valor
+        ano_cota = min(YEARS[-1], ANO_INICIO + 3)
+        do_ano = [v for ym, v in cota_mes[did].items() if ym.startswith(f"{ano_cota}-")] if tem_cota_algum and not GUARDADA else []
+        cota_ano = round(sum(do_ano), 2) if do_ano else None
         meses = janela.meses()
         cota_em_exercicio = sum(v for ym, v in cota_mes[did].items() if ym in meses)
         cota_mensal = round(cota_em_exercicio / max(1, round(dias / 30.4)), 2) if tem_cota_todos and dias >= min_mes else None
@@ -389,6 +393,7 @@ def main():
             "projetos_peso_por_ano": por_ano(peso), "projetos_principal_por_ano": por_ano(peso_princ),
             "licencas": licencas,
             "cota_total": total_cota, "cota_mensal": cota_mensal, "cota_teto_pct": cota_teto_pct,
+            "cota_ano": cota_ano, "cota_ano_de": ano_cota if cota_ano is not None else None,
             "avisos": aviso,
         }
         medidas[did] = m

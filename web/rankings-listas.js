@@ -28,6 +28,7 @@ export const RANKINGS_CONGRESSO = {
   }),
   deputado(pessoas) {
     const temTeto = pessoas.some((d) => d.m.cota_teto_pct != null);
+    const ano = pessoas.find((d) => d.m.cota_ano != null)?.m.cota_ano_de; // só o mandato em andamento tem
     return {
       participacao: { aba: "Votações", titulo: "Quem mais e quem menos vota?", sub: "Em quantas das votações com nome registrado cada um votou. Licenças não contam como falta.", chave: "participacao_votos", pontas: ["Votaram mais", "Votaram menos"], val: (d) => fmtPct(d.m.participacao_votos), unid: () => "das votações" },
       governo: { aba: "Governo", titulo: "Quem mais e quem menos vota com o governo?", sub: "Quantos votos foram iguais ao que o líder do governo pediu. Mostra posição, não qualidade.", chave: "alinhamento_governo", pontas: ["Mais votos iguais", "Menos votos iguais"], val: (d) => fmtPct(d.m.alinhamento_governo), unid: () => "dos votos iguais" },
@@ -35,6 +36,7 @@ export const RANKINGS_CONGRESSO = {
       gastos: temTeto
         ? { aba: "Gastos", titulo: "Quem mais usou do limite da cota?", sub: "A cota paga passagens, combustível, escritório e divulgação. O limite é maior para quem mora longe de Brasília.", chave: "cota_teto_pct", val: (d) => fmtPct(d.m.cota_teto_pct), unid: () => "do limite" }
         : { aba: "Gastos", titulo: "Quem mais gastou da cota por mês?", sub: "Média por mês. A cota paga passagens, combustível, escritório e divulgação, e o limite muda conforme o estado.", chave: "cota_mensal", val: (d) => fmtBRL(d.m.cota_mensal), unid: () => "por mês" },
+      ...(ano && { gastos_ano: { aba: `Gastos em ${ano}`, titulo: `Quem mais gastou da cota em ${ano}?`, sub: `Soma em reais do que cada um usou da cota em ${ano}, já com os descontos. A cota paga passagens, combustível, escritório e divulgação. O limite muda conforme o estado, então a comparação justa é a da lista “Gastos”, que mostra quanto do limite cada um usou no mandato. Os gastos dos últimos meses ainda podem subir: o deputado tem até 90 dias para entregar as notas.`, chave: "cota_ano", val: (d) => fmtBRL(d.m.cota_ano), unid: () => `em ${ano}` } }),
       leis: { aba: "Leis", titulo: "Quem é o primeiro autor de mais leis?", sub: "Leis em que o deputado é o primeiro a assinar. A maioria não tem nenhuma: aprovar uma lei costuma levar anos.", chave: "leis_principal", val: (d) => fmtInt(d.m.leis_principal), unid: (d) => `como primeiro autor; ${textoCoautor(d.m)}` },
       presenca: { aba: "Presença", titulo: "Quem mais e quem menos vai às sessões?", sub: "Em quantas das sessões de votação do Plenário cada um registrou presença. Licenças não contam como falta.", chave: "presenca_plenario", pontas: ["Foram a mais sessões", "Foram a menos sessões"], val: (d) => fmtPct(d.m.presenca_plenario), unid: () => "das sessões" },
       partido: { aba: "Partido", titulo: "Quem mais e quem menos vota com o próprio partido?", sub: "Quantos votos foram iguais ao que o líder do partido pediu. Mostra posição, não qualidade.", chave: "alinhamento_partido", pontas: ["Mais votos iguais", "Menos votos iguais"], val: (d) => fmtPct(d.m.alinhamento_partido), unid: () => "dos votos iguais" },

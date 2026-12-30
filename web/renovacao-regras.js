@@ -26,9 +26,18 @@ export function textos(d) {
   const passou = jaFoi(d);
   return {
     titulo: `Quem ${passou ? "chegou e quem saiu" : "chega e quem sai"} do Congresso em ${anoDe(d.posse)}`,
+    tituloAba: `Reeleitos e novos no Congresso em ${anoDe(d.posse)}: quem ${passou ? "chegou e quem saiu" : "chega e quem sai"}`,
     abertura: `A turma eleita em ${d.eleicao} ${passou ? "tomou" : "toma"} posse em 1º de fevereiro de ${anoDe(d.posse)}.`,
     quando: `Comparamos quem foi eleito com quem estava no cargo em ${d.retrato.split("-").reverse().join("/")}. Fontes: TSE, Câmara e Senado.`,
   };
+}
+
+/** "Na Câmara, 303 deputados reeleitos e 210 que chegam." No Senado, quem está no meio do mandato vai à parte. */
+export function fraseReeleitos(d, casa) {
+  const { ficam, chegam, seguem } = d.casas[casa];
+  const { na, varios } = CASAS[casa];
+  const novos = `${fmtInt(chegam.length)} que ${jaFoi(d) ? "chegaram" : "chegam"}`;
+  return `${maiuscula(na)}, ${fmtInt(ficam.length)} ${varios} reeleitos${seguem.length ? `, ${novos} e ${fmtInt(seguem.length)} no meio do mandato` : ` e ${novos}`}.`;
 }
 
 /** Por onde a pessoa que chega já passou no Congresso. */
