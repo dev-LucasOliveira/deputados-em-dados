@@ -716,7 +716,7 @@ select {
   padding: 0;
 }
 
-.rank-row a {
+.rank-row :is(a, .rank-sem-link) {
   display: grid;
   grid-template-columns: 2.4rem 44px minmax(0, 1fr) auto;
   gap: 0.15rem 0.85rem;

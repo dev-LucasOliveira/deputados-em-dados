@@ -7,13 +7,13 @@ export function anoDaEleicao(cargo, n) {
   return MUNICIPAIS.includes(cargo) ? 2024 + 4 * (n - 57) : 2022 + 4 * (n - 57);
 }
 
-const POSSE = { presidente: "01-05", governador: "01-06", estadual: "02-01", prefeito: "01-01", vereador: "01-01" };
+const POSSE = { presidente: "01-05", governador: "01-06", estadual: "02-01", deputado: "02-01", senador: "02-01", prefeito: "01-01", vereador: "01-01" };
 /** O mandato dessa eleição já começou? Entre a eleição e a posse, quem está no cargo é o eleito de antes. */
 export const jaComecou = (cargo, ano) => new Date() >= posseDe(cargo, ano);
 export const posseDe = (cargo, ano) => new Date(`${ano + 1}-${POSSE[cargo]}T00:00:00`);
 
 // ---------- Pessoa ----------
-const SIGLAS = { "PC do B": "PCdoB", "UNIÃO": "União", REPUBLICANOS: "Republicanos", SOLIDARIEDADE: "Solidariedade", CIDADANIA: "Cidadania", AVANTE: "Avante", PATRIOTA: "Patriota", PODE: "PODE" };
+const SIGLAS = { "PC do B": "PCdoB", "UNIÃO": "União", REPUBLICANOS: "Republicanos", SOLIDARIEDADE: "Solidariedade", CIDADANIA: "Cidadania", AVANTE: "Avante", PATRIOTA: "Patriota", "MISSÃO": "Missão", PODE: "PODE" };
 export const siglaLegivel = (s) => SIGLAS[s] || s;
 /** O TSE publica tudo em maiúsculas. */
 export const legivel = (nome) => (nome || "").toLocaleLowerCase("pt-BR").replace(/\.(?=\p{L}{3})/gu, ". ").replace(/\s+/g, " ").trim()
