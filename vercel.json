@@ -60,9 +60,16 @@
     "api/og.mjs": {
       "includeFiles": "{node_modules/@fontsource/schibsted-grotesk/files/schibsted-grotesk-latin-*-normal.woff,web/logo.svg}",
       "maxDuration": 20
+    },
+    "api/og-afinidade.mjs": {
+      "includeFiles": "{node_modules/@fontsource/schibsted-grotesk/files/schibsted-grotesk-latin-*-normal.woff,web/logo.svg}"
     }
   },
   "rewrites": [
+    {
+      "source": "/afinidade/r/:codigo",
+      "destination": "/api/afinidade?r=:codigo"
+    },
     {
       "source": "/sitemap.xml",
       "destination": "/api/sitemap"

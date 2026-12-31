@@ -31,6 +31,9 @@ import { ligarMovimento, trocarPagina } from "./movimento.js";
 import { avisoSituacao, contar, lerPoliticos, linkDe, paginaEstado, paginaPoliticos, partidoDe, ufDe, voltarAoEstado } from "./politicos.js";
 import { tituloSimples } from "./pautas-regras.js";
 import { icone } from "./icones.js";
+import { compartilharCartao, decodificar, montarCartao, renderCartao } from "./cartao-afinidade.js";
+import { botaoCompartilhar } from "./compartilhar.js";
+import { fimDeJogo, linkProximoJogo } from "./fim-jogo.js";
 import { embaralhar, escolhaDosJogos, lerVotos, montarMesas, perguntaDaMesa, sortear } from "./jogos.js";
 import { mapaVotos, painelVotacao, sequenciaDeVotos } from "./marcas.js";
 import { barraComum, barraEmPartes, caminhos, colunasDeQuantos, folhas, listaDeBarras, numeroGrande, reais } from "./visual.js";
@@ -62,26 +65,6 @@ function h(tag, attrs = {}, ...kids) {
 
 // O <br> separa palavras na tela, mas não no textContent.
 const textoCorrido = (el) => [...el.childNodes].map((n) => (n.nodeName === "BR" ? " " : n.textContent)).join("").replace(/\s+/g, " ").trim();
-
-// Abas: só a escolhida entra na ordem do Tab; setas, Home e End andam entre elas.
-export function marcarAba(lista, escolhida) {
-  for (const b of lista.querySelectorAll('[role="tab"]')) {
-    b.setAttribute("aria-selected", String(b === escolhida));
-    b.tabIndex = b === escolhida ? 0 : -1;
-  }
-}
-export function teclasDeAbas(lista) {
-  lista.addEventListener("keydown", (e) => {
-    const abas = [...lista.querySelectorAll('[role="tab"]')];
-    const i = abas.indexOf(document.activeElement);
-    const n = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: abas.length - 1 }[e.key];
-    if (i < 0 || n == null) return;
-    e.preventDefault();
-    const alvo = abas[(n + abas.length) % abas.length];
-    alvo.focus();
-    alvo.click();
-  });
-}
 
 export const fmtData = (s) => (s ? s.slice(0, 10).split("-").reverse().join("/") : "—");
 export const norm = (s) => (s || "").normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
@@ -260,6 +243,11 @@ function calcularAfinidade(respostas, pautasSel) {
   const matches = [];
   const partyAcc = new Map(); // partido -> { ig, tot }
 
+  // Só entra quem votou em pelo menos 60% das pautas que a pessoa respondeu: com 2 ou 3 votos
+  // em comum, "100%" não quer dizer nada.
+  const respondidas = respostas.slice(0, qtdPerguntas).filter((r) => r === "S" || r === "N").length;
+  const minComum = Math.max(2, Math.ceil(respondidas * 0.6));
+
   for (const [did, seq] of afinidade.votos) {
     const dep = porId.get(did);
     if (!dep) continue;
@@ -278,7 +266,6 @@ function calcularAfinidade(respostas, pautasSel) {
         partyAcc.set(dep.siglaPartido, st);
       }
     }
-    const minComum = Math.max(2, Math.floor(qtdPerguntas * 0.45));
     if (comuns >= minComum) {
       matches.push({ dep, iguais, comuns, pct: (100 * iguais) / comuns, seq });
     }
@@ -412,6 +399,7 @@ function criarQuizWidget({ nivelInicial = "rapido" } = {}) {
 
     if (passo < total) {
       const p = pautas[passo];
+      const contextoAntes = window.innerWidth >= 768;
       const steps = h(
         "div",
         { class: "quiz-steps", "aria-hidden": "true" },
@@ -425,7 +413,9 @@ function criarQuizWidget({ nivelInicial = "rapido" } = {}) {
         h("p", { class: "quiz-meta" }, `Votação ${passo + 1} de ${total}: ${p.tema} (${p.cod})`),
         h("h2", { class: "quiz-title" }, p.titulo),
         h("p", { class: "quiz-desc" }, p.resumo),
-        renderBlocoEducativoPauta(p, { aberto: window.innerWidth >= 768 }),
+        // No computador o contexto vem aberto, antes do voto. No celular fica fechado e desce,
+        // para Sim e Não caberem na primeira tela.
+        ...(contextoAntes ? [renderBlocoEducativoPauta(p, { aberto: true })] : []),
         h(
           "div",
           { class: "quiz-btns" },
@@ -487,7 +477,8 @@ function criarQuizWidget({ nivelInicial = "rapido" } = {}) {
                 "Voltar à anterior"
               )
             : null
-        )
+        ),
+        ...(contextoAntes ? [] : [renderBlocoEducativoPauta(p, { aberto: false })])
       );
       return;
     }
@@ -506,6 +497,7 @@ function criarQuizWidget({ nivelInicial = "rapido" } = {}) {
 
     // Resultado completo na página #/afinidade
     card.replaceChildren(renderResultadoCompletoAfinidade(res, respostas, nivel, reiniciar));
+    requestAnimationFrame(() => card.querySelector(".cartao-afinidade")?.scrollIntoView({ block: "start", behavior: "instant" }));
   }
 
   wrap.append(card);
@@ -536,10 +528,12 @@ function renderBussolaSVG(x, y) {
 function renderResultadoCompletoAfinidade(res, respostas, nivel, reiniciar) {
   const topMais = res.matches.slice(0, 8);
   const topMenos = res.matches.slice(-5).reverse();
+  const cartao = montarCartao(res, ehConhecido);
 
   return h(
     "div",
     {},
+    h("div", { class: "cartao-topo" }, renderCartao(cartao, porId), compartilharCartao(cartao, porId)),
     h(
       "div",
       { style: "display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-end; gap:1rem; padding-block-end:1.25rem; border-block-end:1px solid var(--line);" },
@@ -1512,6 +1506,8 @@ async function paginaAfinidade(params) {
       h("p", { class: "lead-copy" }, `Não há teste para o mandato ${periodo()}.`)
     );
   }
+  const recebido = cartaoRecebido(params.get("r"));
+  if (recebido) return paginaResultadoRecebido(recebido);
   const nivelParam = params.get("nivel");
   let nivel = ["rapido", "medio", "completo"].includes(nivelParam) ? nivelParam : "medio";
 
@@ -1519,9 +1515,9 @@ async function paginaAfinidade(params) {
   const seletor = h("div", { class: "tier-selector", role: "group", "aria-label": "Quantas votações responder" });
 
   const opcoes = [
-    ["rapido", "5 votações (1 min)"],
-    ["medio", "12 votações (3 min)"],
-    ["completo", "25 votações e bússola (6 min)"],
+    ["rapido", "5 votações", "1 min"],
+    ["medio", "12 votações", "3 min"],
+    ["completo", "25 votações", "6 min"],
   ];
 
   function trocarNivel(novo) {
@@ -1531,7 +1527,7 @@ async function paginaAfinidade(params) {
     widget.reiniciar(novo);
   }
 
-  for (const [cod, rot] of opcoes) {
+  for (const [cod, rot, tempo] of opcoes) {
     seletor.append(
       h(
         "button",
@@ -1542,7 +1538,8 @@ async function paginaAfinidade(params) {
           "aria-pressed": String(cod === nivel),
           onclick: () => trocarNivel(cod),
         },
-        rot
+        h("span", {}, rot),
+        h("span", { class: "tier-tempo" }, tempo)
       )
     );
   }
@@ -1552,7 +1549,7 @@ async function paginaAfinidade(params) {
     {},
     h(
       "section",
-      { class: "teste-faixa", style: "border-block-start:0;" },
+      { class: "teste-faixa teste-topo", style: "border-block-start:0;" },
       h(
         "div",
         { class: "container" },
@@ -1560,12 +1557,36 @@ async function paginaAfinidade(params) {
         h(
           "p",
           { class: "lead-copy" },
-          `Diga como você votaria em votações reais da Câmara. Comparamos suas respostas com os votos de ${fmtInt(indice.length)} deputados federais; os senadores ficam de fora, porque votam em outras sessões. Nada do que você responde é salvo ou enviado.`
+          `Vote em propostas reais e compare com ${fmtInt(indice.length)} deputados federais. Suas respostas não são salvas nem enviadas.`
         ),
         seletor
       )
     ),
-    h("section", { class: "container section-pad", style: "padding-block-start:2.5rem;" }, widget.el)
+    h("section", { class: "container section-pad teste-corpo" }, widget.el)
+  );
+}
+
+// Link compartilhado (?r=): quem não está no mandato aberto sai do cartão.
+function cartaoRecebido(codigo) {
+  const cartao = decodificar(codigo);
+  if (!cartao) return null;
+  const itens = cartao.itens.filter(([id]) => porId.has(id));
+  const conhecidos = cartao.conhecidos.every(([id]) => porId.has(id)) ? cartao.conhecidos : [];
+  return itens.length ? { ...cartao, itens, conhecidos } : null;
+}
+
+function paginaResultadoRecebido(cartao) {
+  return h(
+    "section",
+    { class: "container section-pad", style: "padding-block-start:1.25rem;" },
+    h("h1", { class: "titulo-md", style: "margin-block-end:0.75rem;" }, "Teste de afinidade"),
+    h(
+      "div",
+      { class: "cartao-topo" },
+      renderCartao(cartao, porId, { recebido: true }),
+      h("div", {}, h("a", { class: "btn-dark", href: "#/afinidade" }, "Fazer o meu teste")),
+      h("p", { class: "cartao-suave cartao-compartilhar", style: "margin:0;" }, "Este é o resultado de outra pessoa. O link mostra só o resultado, não as respostas dela.")
+    )
   );
 }
 
@@ -1574,80 +1595,81 @@ async function paginaAfinidade(params) {
 // ============================================================================
 async function paginaJogos(params) {
   await carregarBase();
-  const { atual, arquivada } = await legislaturas();
-  // Link de rodada do Painel sem cargo é de quando os jogos só tinham deputados.
-  const escolha = { cargo: CARGOS[params.get("cargo")] ? params.get("cargo") : params.get("seed") && !params.has("cargo") ? cargoPadrao() : "", todosPeriodos: params.get("periodo") === "todos" };
-  let mesas = await montarMesas(escolha);
-  let modo;
-  const palco = h("div", { class: "game-stage", id: "palco-jogo", role: "tabpanel" });
-  const nav = h("div", { class: "games-nav", role: "tablist", "aria-label": "Jogos" });
-
+  let mesas;
   const jogos = [
     {
       id: "trivia",
       titulo: "Perguntas e respostas",
       desc: "Votos, gastos, partidos e como a política funciona. A próxima pergunta aparece sozinha depois de 7 segundos.",
-      render: () => jogoTriviaInfinita(mesas),
+      render: () => jogoTriviaInfinita(mesas, saidas),
     },
     {
       id: "painel10",
       titulo: "Painel 10",
       desc: "Adivinhe os números ou os votos de dez políticos e revele um por um. O modo estúdio serve para gravar vídeos.",
-      render: () => jogoPainel10(mesas, params, endereco),
+      render: () => jogoPainel10(mesas, params, saidas),
     },
     {
       id: "duelo",
       titulo: "Duelo",
       desc: "Dois políticos do mesmo cargo frente a frente: quem votou mais, é o primeiro autor de mais leis ou gastou menos da cota?",
-      render: () => jogoDueloTrabalho(mesas),
+      render: () => jogoDueloTrabalho(mesas, saidas),
     },
     {
       id: "plenario",
       titulo: "Como o Plenário votou?",
       desc: "Veja uma proposta importante e tente acertar quantos votaram Sim.",
-      render: () => jogoComoPlenarioVotou(mesas),
+      render: () => jogoComoPlenarioVotou(mesas, saidas),
     },
     {
       id: "cegas",
       titulo: "Escolha às cegas",
       desc: "Veja os números de três políticos do mesmo cargo sem foto, nome nem partido. Escolha um e descubra quem é.",
-      render: () => jogoEscolhaAsCegas(mesas),
+      render: () => jogoEscolhaAsCegas(mesas, saidas),
     },
   ];
 
-  // O endereço guarda o jogo e a escolha: o link enviado a um amigo abre igual.
-  function endereco(extra = {}) {
-    return `#/jogos?${new URLSearchParams({ modo, cargo: escolha.cargo || "todos", ...(escolha.todosPeriodos && { periodo: "todos" }), ...extra })}`;
-  }
-  const nota = h("p", { class: "quiz-meta jogos-nota" }, "Para ficar mais fácil de reconhecer, os jogos com deputados usam alguns dos nomes mais conhecidos da Câmara. A lista é uma escolha do site, não uma avaliação. No Painel 10 você pode jogar com todos.");
-
-  function abrirJogo(id, primeira = false) {
-    const j = jogos.find((x) => x.id === id) || jogos[0];
-    modo = j.id;
-    marcarAba(nav, nav.querySelector(`[data-id="${j.id}"]`));
-    palco.setAttribute("aria-labelledby", `aba-jogo-${j.id}`);
-    palco.replaceChildren(h("p", { class: "game-desc" }, j.desc), mesas.length ? j.render() : h("p", {}, "Não temos dados desse cargo neste período. Escolha outro cargo ou outro período."));
-    nota.hidden = !mesas.some((m) => m.conhecidos);
-    if (!primeira) trocarEndereco(endereco());
-    mostrarAba();
-  }
-  // No celular a fila de jogos rola de lado: traz o escolhido para a vista.
-  function mostrarAba() {
-    const ativo = nav.querySelector('[aria-selected="true"]');
-    if (ativo) nav.scrollLeft = ativo.offsetLeft - nav.offsetLeft - (nav.clientWidth - ativo.offsetWidth) / 2;
-  }
-
-  for (const j of jogos) {
-    nav.append(
+  // Sem jogo no endereço: a lista. Cada jogo tem o seu (#/jogos?modo=duelo), para o "voltar",
+  // o recarregar e o link compartilhado caírem no jogo certo.
+  const jogo = jogos.find((j) => j.id === params.get("modo"));
+  if (!jogo) {
+    return h(
+      "div",
+      { class: "container section-pad" },
+      h("h1", { class: "titulo-lg" }, "Aprenda política jogando"),
+      h("p", { class: "lead-copy" }, "Cinco jogos com dados oficiais, de presidente a vereador. Sem conta e sem cadastro."),
       h(
-        "button",
-        { type: "button", role: "tab", id: `aba-jogo-${j.id}`, "aria-controls": "palco-jogo", class: "game-tab-card", "data-id": j.id, onclick: () => abrirJogo(j.id) },
-        icone(j.id, 22),
-        j.titulo
+        "ul",
+        { class: "jogos-lista jogos-todos" },
+        jogos.map((j) => h("li", {}, h("a", { href: `#/jogos?modo=${j.id}` }, icone(j.id, 22), h("span", {}, h("strong", {}, j.titulo), h("span", {}, j.desc)))))
       )
     );
   }
-  teclasDeAbas(nav);
+
+  // Link de rodada do Painel sem cargo é de quando os jogos só tinham deputados.
+  const escolha = { cargo: CARGOS[params.get("cargo")] ? params.get("cargo") : params.get("seed") && !params.has("cargo") ? cargoPadrao() : "", todosPeriodos: params.get("periodo") === "todos" };
+  mesas = await montarMesas(escolha);
+  const palco = h("div", { class: "game-stage" });
+
+  // O endereço guarda o jogo e a escolha: o link enviado a um amigo abre igual.
+  function endereco(extra = {}) {
+    return `#/jogos?${new URLSearchParams({ modo: jogo.id, cargo: escolha.cargo || "todos", ...(escolha.todosPeriodos && { periodo: "todos" }), ...extra })}`;
+  }
+  // Para onde a tela final de um jogo aponta.
+  const saidas = {
+    url: (extra) => `${location.origin}${real(endereco(extra))}`,
+    proximo() {
+      const p = jogos[(jogos.indexOf(jogo) + 1) % jogos.length];
+      return { href: real(endereco({ modo: p.id })), titulo: p.titulo };
+    },
+    afinidade: () => (temTeste() ? real("#/afinidade") : ""),
+  };
+  const nota = h("p", { class: "quiz-meta jogos-nota" }, "Para ficar mais fácil de reconhecer, os jogos com deputados usam alguns dos nomes mais conhecidos da Câmara. A lista é uma escolha do site, não uma avaliação. No Painel 10 você pode jogar com todos.");
+
+  function abrirJogo() {
+    palco.replaceChildren(mesas.length ? jogo.render() : h("p", {}, "Não temos dados desse cargo neste período. Escolha outro cargo ou outro período."));
+    nota.hidden = !mesas.some((m) => m.conhecidos);
+  }
 
   let pedido = 0;
   const seletor = await escolhaDosJogos(escolha, async () => {
@@ -1656,19 +1678,19 @@ async function paginaJogos(params) {
     if (meu !== pedido || !palco.isConnected) return; // trocou de novo, ou saiu da página, antes de chegar
     mesas = novas;
     params = new URLSearchParams(); // a rodada do link era da escolha anterior
-    abrirJogo(modo);
+    abrirJogo();
+    trocarEndereco(endereco());
   }, endereco);
-  abrirJogo(params.get("modo"), true);
-  requestAnimationFrame(mostrarAba);
+  abrirJogo();
 
   return h(
     "div",
-    { class: "container section-pad" },
-    h("h1", { class: "titulo-lg" }, "Aprenda política jogando"),
-    h("p", { class: "lead-copy" }, "Escolha sobre quem quer jogar e teste o que você sabe, só ou com amigos. Sem conta e sem cadastro."),
-    seletor,
-    nav,
-    palco,
+    { class: "container section-pad pagina-jogo" },
+    h("p", { class: "voltar" }, h("a", { class: "link", href: "#/jogos" }, icone("voltar", 16), "Todos os jogos")),
+    h("h1", { class: "titulo-md" }, jogo.titulo),
+    h("p", { class: "game-desc" }, jogo.desc),
+    // No celular a escolha de cargo e período desce, para a primeira resposta caber na tela.
+    ...(window.innerWidth < 720 ? [palco, seletor] : [seletor, palco]),
     nota
   );
 }
@@ -1695,7 +1717,7 @@ function mulberry32(seed) {
 }
 
 // --- Jogo 01: Painel 10 (??) — Inspirado no formato @projetotriviafutebol ---
-function jogoPainel10(mesas, params, endereco) {
+function jogoPainel10(mesas, params, saidas) {
   const mapaVotosAfinidade = new Map(afinidade.votos);
 
   const temasDe = (mesa) => [
@@ -1806,7 +1828,13 @@ function jogoPainel10(mesas, params, endereco) {
     const revelados = new Array(n).fill(false);
     let proximoIdx = 0;
     const btnProx = h("button", { type: "button", class: "btn-palco-forte" });
-    const btnCopia = h("button", { type: "button", class: "btn-palco" }, "Copiar link desta rodada");
+    const compartilhar = botaoCompartilhar({
+      titulo: "Painel 10, República Transparente",
+      texto: `Painel 10 do República Transparente: ${tema.titulo.replace(/[.?!]?$/, (fim) => fim || ".")} Tente adivinhar antes de revelar.`,
+      url: saidas.url({ seed, elenco: filtroElenco, tema: temaId, uf: filtroUf, partido: filtroPart }),
+      classe: "btn-palco",
+    });
+    const depois = h("p", { class: "board10-depois" }, linkProximoJogo(saidas.proximo()));
     const btnEstudio = h("button", { type: "button", class: "btn-palco" }, "Modo estúdio");
 
     const grid = h("div", { class: "board10-grid" });
@@ -1847,6 +1875,7 @@ function jogoPainel10(mesas, params, endereco) {
       const faltam = revelados.filter((x) => !x).length;
       btnProx.textContent = faltam ? `Revelar próximo (${n - faltam + 1}/${n})` : `Todos os ${n} revelados`;
       btnProx.disabled = faltam === 0;
+      depois.hidden = faltam > 0;
       btnEstudio.textContent = modoEstudio ? "Sair do modo estúdio" : "Modo estúdio";
     }
 
@@ -1919,19 +1948,6 @@ function jogoPainel10(mesas, params, endereco) {
       atualizarToolbar();
     };
 
-    btnCopia.onclick = async () => {
-      const { atual } = await legislaturas();
-      const rodada = endereco({ seed, elenco: filtroElenco, tema: temaId, uf: filtroUf, partido: filtroPart });
-      try {
-        await navigator.clipboard.writeText(`${location.origin}${enderecoDe(legislatura(), atual, rodada)}`);
-        btnCopia.textContent = "Link copiado";
-        setTimeout(() => (btnCopia.textContent = "Copiar link desta rodada"), 2000);
-      } catch {
-        trocarEndereco(rodada);
-        btnCopia.textContent = "Copie o endereço da página";
-      }
-    };
-
     grid.replaceChildren(...cards.map((c) => c.cardBtn));
     atualizarToolbar();
 
@@ -1947,7 +1963,8 @@ function jogoPainel10(mesas, params, endereco) {
       ),
       grid,
       nota,
-      h("div", { class: "board10-toolbar" }, btnProx, btnTudo, btnReset, btnNova, btnEstudio, btnCopia)
+      h("div", { class: "board10-toolbar" }, btnProx, btnTudo, btnReset, btnNova, btnEstudio, compartilhar),
+      depois
     );
   }
 
@@ -1979,7 +1996,8 @@ function jogoPainel10(mesas, params, endereco) {
 }
 
 // --- Jogo 02: Trivia Política Infinita (+15.000 perguntas dinâmicas + banco cívico) ---
-function jogoTriviaInfinita(mesas) {
+function jogoTriviaInfinita(mesas, saidas) {
+  const PARTIDA = 10;
   const BANCO_CIVICO = [
     { cat: "Política geral", p: "Quantos deputados federais compõem a Câmara dos Deputados no Brasil?", op: ["513 deputados", "450 deputados", "594 deputados", "81 deputados"], c: 0, exp: "A Câmara possui 513 deputados eleitos pelo sistema proporcional por 4 anos. Somando os 81 senadores, o Congresso Nacional tem 594 parlamentares." },
     { cat: "Política geral", p: "Qual é o tempo de mandato de um Senador da República no Brasil?", op: ["4 anos", "6 anos", "8 anos", "10 anos"], c: 2, exp: "Senadores têm mandato de 8 anos (o dobro do de um deputado), com renovação alternada de 1/3 e 2/3 das cadeiras a cada 4 anos." },
@@ -2003,6 +2021,7 @@ function jogoTriviaInfinita(mesas) {
   let acertos = 0;
   let respondidas = 0;
   let streak = 0;
+  let maiorSequencia = 0;
   let timerAuto = null;
 
   function limparTimer() {
@@ -2450,7 +2469,8 @@ function jogoTriviaInfinita(mesas) {
       });
       const alvo = votantes[Math.floor(Math.random() * votantes.length)];
       const votoReal = mapaVotosAfinidade.get(alvo.id)[idxPauta] === "S" ? "Votou Sim" : "Votou Não";
-      const ops = ["Votou Sim", "Votou Não", "Esteve ausente / não votou"];
+      // Só Sim e Não: o alvo é sempre alguém que votou, e os dados não separam falta de quem não estava no cargo.
+      const ops = ["Votou Sim", "Votou Não"];
       return {
         cat: "Votações registradas",
         p: `Como ${alvo.nome} (${alvo.siglaPartido}-${alvo.siglaUf}) votou na pauta "${pauta.titulo}" (${pauta.cod})?`,
@@ -2493,9 +2513,39 @@ function jogoTriviaInfinita(mesas) {
     return Math.random() < 0.6 ? gerarPerguntaPolemica() : gerarPerguntaDeputado();
   }
 
+  const atualizarHud = (numero) => {
+    hudStats.textContent = `Pergunta ${numero} de ${PARTIDA}, acertos: ${acertos}, em sequência: ${streak}`;
+  };
+
+  function novaPartida() {
+    acertos = respondidas = streak = maiorSequencia = 0;
+    proxima();
+  }
+
+  function mostrarFim() {
+    hudStats.textContent = "";
+    palco.replaceChildren(
+      fimDeJogo({
+        id: "trivia",
+        nome: "Perguntas e respostas",
+        linha: `Você acertou ${acertos} de ${PARTIDA}`,
+        placar: [acertos, PARTIDA],
+        detalhe: `Maior sequência nesta partida: ${maiorSequencia}.`,
+        textoCompartilhar: `Acertei ${acertos} de ${PARTIDA} nas Perguntas e respostas do República Transparente. Quanto você faz?`,
+        url: saidas.url(),
+        proximo: saidas.proximo(),
+        afinidade: saidas.afinidade(),
+        deNovo: novaPartida,
+        rotuloDeNovo: "Jogar mais 10",
+      })
+    );
+    irParaPergunta(palco, true);
+  }
+
   function proxima() {
     limparTimer();
-    hudStats.textContent = `Acertos: ${acertos}/${respondidas}, em sequência: ${streak}`;
+    if (respondidas >= PARTIDA) return mostrarFim();
+    atualizarHud(respondidas + 1);
     const q = sortearPergunta();
     const feedback = h("div", { "aria-live": "polite" });
     const botoes = q.op.map((txt, idx) =>
@@ -2510,10 +2560,11 @@ function jogoTriviaInfinita(mesas) {
             if (acertou) {
               acertos++;
               streak++;
+              maiorSequencia = Math.max(maiorSequencia, streak);
             } else {
               streak = 0;
             }
-            hudStats.textContent = `Acertos: ${acertos}/${respondidas}, em sequência: ${streak}`;
+            atualizarHud(respondidas);
 
             botoes.forEach((b, j) => {
               b.disabled = true;
@@ -2522,7 +2573,8 @@ function jogoTriviaInfinita(mesas) {
             });
 
             let seg = 7;
-            const btnProx = h("button", { type: "button", class: "btn-dark btn-sm", "aria-live": "off", onclick: proxima }, `Próxima pergunta (${seg}s)`);
+            const rotuloProx = respondidas >= PARTIDA ? "Ver meu resultado" : "Próxima pergunta";
+            const btnProx = h("button", { type: "button", class: "btn-dark btn-sm", "aria-live": "off", onclick: proxima }, `${rotuloProx} (${seg}s)`);
             const btnPausa = h("button", { type: "button", class: "btn-outline btn-sm" }, "Pausar");
             const barraFill = h("div", {
               style: "block-size:3px; background:var(--dourado); inline-size:100%; transition:inline-size 1s linear;",
@@ -2538,7 +2590,7 @@ function jogoTriviaInfinita(mesas) {
                 proxima();
                 return;
               }
-              btnProx.textContent = `Próxima pergunta (${seg}s)`;
+              btnProx.textContent = `${rotuloProx} (${seg}s)`;
               barraFill.style.inlineSize = `${(seg / 7) * 100}%`;
             }, 1000);
 
@@ -2550,7 +2602,7 @@ function jogoTriviaInfinita(mesas) {
               if (timerAuto) {
                 limparTimer();
                 btnPausa.remove();
-                btnProx.textContent = "Próxima pergunta";
+                btnProx.textContent = rotuloProx;
                 btnProx.focus();
               }
             };
@@ -2600,7 +2652,7 @@ function jogoTriviaInfinita(mesas) {
 
   selCat.addEventListener("change", () => {
     categoria = selCat.value;
-    proxima();
+    novaPartida();
   });
 
   proxima();
@@ -2613,7 +2665,7 @@ function jogoTriviaInfinita(mesas) {
 }
 
 // --- Jogo 1: Duelo de Trabalho ---
-function jogoDueloTrabalho(mesas) {
+function jogoDueloTrabalho(mesas, saidas) {
   if (!mesas.some((x) => x.medidas.some((m) => !m.soTema))) return h("p", { class: "lead-copy" }, "Não encontramos números suficientes na fonte oficial para este jogo. Escolha outro cargo ou período.");
   // Cada rodada sorteia um cargo e período; a pergunta não se repete enquanto houver outra.
   function sortearPerguntas() {
@@ -2636,34 +2688,56 @@ function jogoDueloTrabalho(mesas) {
 
   function sortearPar(cfg) {
     const elegiveis = cfg.mesa.elenco(700, (d) => d.m[cfg.k] != null);
-    for (let tent = 0; tent < 400; tent++) {
+    for (let tent = 0; tent < 400 && elegiveis.length > 1; tent++) {
       const a = elegiveis[Math.floor(Math.random() * elegiveis.length)];
       const b = elegiveis[Math.floor(Math.random() * elegiveis.length)];
       if (a.id !== b.id && Math.abs(a.m[cfg.k] - b.m[cfg.k]) > cfg.dif) {
         return [a, b];
       }
     }
-    return [elegiveis[0], elegiveis[1]];
+    // Sem par com folga: o menor e o maior valor. Se forem iguais, não há resposta certa.
+    const ordem = elegiveis.slice().sort((x, y) => x.m[cfg.k] - y.m[cfg.k]);
+    const par = [ordem[0], ordem[ordem.length - 1]];
+    if (!par[0] || par[0].m[cfg.k] === par[1].m[cfg.k]) return null;
+    return Math.random() < 0.5 ? par : par.reverse();
   }
 
   function proxima() {
     if (rodada >= perguntas.length) {
+      if (!perguntas.length) return raiz.replaceChildren(h("p", { class: "lead-copy" }, "Não encontramos números suficientes na fonte oficial para este jogo. Escolha outro cargo ou período."));
       raiz.replaceChildren(
-        h("p", { class: "rotulo" }, "Fim do desafio"),
-        h("h2", { class: "titulo-lg" }, `Você acertou ${pontos} de ${perguntas.length} rodadas`),
-        h("p", { style: "color:var(--ink-soft); margin-block:0.75rem 1.5rem;" }, "Os números vêm da Câmara, do Senado e da Justiça Eleitoral. No perfil de cada um há mais detalhes."),
-        h("button", { type: "button", class: "btn-dark", onclick: () => { perguntas = sortearPerguntas(); rodada = 0; pontos = 0; proxima(); } }, "Jogar de novo")
+        fimDeJogo({
+          id: "duelo",
+          nome: "Duelo",
+          linha: `Você acertou ${pontos} de ${perguntas.length}`,
+          placar: [pontos, perguntas.length],
+          textoCompartilhar: `Acertei ${pontos} de ${perguntas.length} no Duelo do República Transparente. Quanto você faz?`,
+          url: saidas.url(),
+          proximo: saidas.proximo(),
+          afinidade: saidas.afinidade(),
+          deNovo: () => { perguntas = sortearPerguntas(); rodada = 0; pontos = 0; proxima(); },
+          rotuloDeNovo: "Jogar de novo",
+        })
       );
+      irParaPergunta(raiz, true);
       return;
     }
 
     const cfg = perguntas[rodada];
-    const [a, b] = sortearPar(cfg);
+    const par = sortearPar(cfg);
+    if (!par) {
+      // Pergunta sem resposta certa neste elenco: sai da partida.
+      perguntas.splice(rodada, 1);
+      return proxima();
+    }
+    const [a, b] = par;
     const va = a.m[cfg.k];
     const vb = b.m[cfg.k];
     const vencedorId = (cfg.menor ? va < vb : va > vb) ? a.id : b.id;
 
     const feedback = h("div", { style: "margin-block-start:1.5rem;", "aria-live": "polite" });
+    const placar = h("p", { class: "quiz-meta" });
+    const atualizarPlacar = () => (placar.textContent = `${mesas.length > 1 ? `${cfg.mesa.rotulo}. ` : ""}Rodada ${rodada + 1} de ${perguntas.length}, pontos: ${pontos}`);
     const btnA = criarBotaoDuelo(a);
     const btnB = criarBotaoDuelo(b);
 
@@ -2694,6 +2768,7 @@ function jogoDueloTrabalho(mesas) {
 
       const acertou = escolhidoId === vencedorId;
       if (acertou) pontos++;
+      atualizarPlacar();
 
       for (const btn of [btnA, btnB]) {
         if (btn._dep.id === vencedorId) btn.classList.add("correct");
@@ -2715,8 +2790,9 @@ function jogoDueloTrabalho(mesas) {
       );
     }
 
+    atualizarPlacar();
     raiz.replaceChildren(
-      h("p", { class: "quiz-meta" }, `${mesas.length > 1 ? `${cfg.mesa.rotulo}. ` : ""}Rodada ${rodada + 1} de ${perguntas.length}, pontos: ${pontos}`),
+      placar,
       h("h2", { class: "quiz-title" }, `Quem ${cfg.quem}?`),
       h("div", { class: "duel-grid" }, btnA, h("span", { class: "vs-pill" }, "ou"), btnB),
       feedback
@@ -2729,7 +2805,7 @@ function jogoDueloTrabalho(mesas) {
 }
 
 // --- Jogo 2: Como o Plenário Votou? ---
-function jogoComoPlenarioVotou(mesas) {
+function jogoComoPlenarioVotou(mesas, saidas) {
   // As pautas do teste têm explicação e quase nunca são unânimes: por isso as faixas são outras.
   const FAIXAS_TESTE = [["78% ou mais de votos Sim", 78], ["De 70% a 77% de votos Sim", 70], ["Menos de 70% de votos Sim", 0]];
   const FAIXAS = [["95% ou mais de votos Sim", 95], ["De 75% a 94% de votos Sim", 75], ["Menos de 75% de votos Sim", 0]];
@@ -2761,16 +2837,20 @@ function jogoComoPlenarioVotou(mesas) {
   function render() {
     if (i >= pool.length) {
       raiz.replaceChildren(
-        h("p", { class: "rotulo" }, "Resultado final"),
-        h("h2", { class: "titulo-lg" }, `Você acertou ${acertos} de ${pool.length} resultados do Plenário`),
-        h("p", { style: "color:var(--ink-soft); margin-block:0.75rem 1.5rem;" }, mesas.some(doTeste) ? "Quer descobrir quais deputados votam como você?" : "Os placares vêm dos registros oficiais do Plenário."),
-        h(
-          "div",
-          { style: "display:flex; gap:0.75rem; flex-wrap:wrap;" },
-          mesas.some(doTeste) && h("a", { class: "btn-dark", href: "#/afinidade?nivel=medio" }, "Fazer o teste de afinidade"),
-          h("button", { type: "button", class: mesas.some(doTeste) ? "btn-outline" : "btn-dark", onclick: () => { pool = sortearPautas(); i = 0; acertos = 0; render(); } }, "Jogar outra vez")
-        )
+        fimDeJogo({
+          id: "plenario",
+          nome: "Como o Plenário votou?",
+          linha: `Você acertou ${acertos} de ${pool.length}`,
+          placar: [acertos, pool.length],
+          textoCompartilhar: `Acertei ${acertos} de ${pool.length} em "Como o Plenário votou?", do República Transparente. Quanto você faz?`,
+          url: saidas.url(),
+          proximo: saidas.proximo(),
+          afinidade: mesas.some(doTeste) && saidas.afinidade(),
+          deNovo: () => { pool = sortearPautas(); i = 0; acertos = 0; render(); },
+          rotuloDeNovo: "Jogar de novo",
+        })
       );
+      irParaPergunta(raiz, true);
       return;
     }
 
@@ -2829,7 +2909,7 @@ function jogoComoPlenarioVotou(mesas) {
 }
 
 // --- Jogo 3: Escolha às Cegas ---
-function jogoEscolhaAsCegas(mesas) {
+function jogoEscolhaAsCegas(mesas, saidas) {
   mesas = mesas.filter((x) => x.medidas.filter((m) => !m.soTema).length && x.lista.length > 2);
   if (!mesas.length) return h("p", { class: "lead-copy" }, "Não encontramos números suficientes na fonte oficial para este jogo. Escolha outro cargo ou período.");
   const raiz = h("div", {});
@@ -2912,8 +2992,14 @@ function jogoEscolhaAsCegas(mesas) {
           ),
           h(
             "div",
-            { style: "margin-block-start:1.25rem;" },
-            h("button", { type: "button", class: "btn-dark btn-sm", onclick: novaRodada }, "Sortear outros três perfis")
+            { class: "cegas-depois" },
+            botaoCompartilhar({
+              titulo: "Escolha às cegas, República Transparente",
+              texto: `Escolhi às cegas, só pelos números, e saiu ${escolhido.nome} (${escolhido.siglaPartido}-${escolhido.siglaUf}). Quem sai para você?`,
+              url: saidas.url(),
+            }),
+            h("button", { type: "button", class: "btn-outline btn-sm", onclick: novaRodada }, "Sortear outros três perfis"),
+            linkProximoJogo(saidas.proximo())
           )
         )
       );
