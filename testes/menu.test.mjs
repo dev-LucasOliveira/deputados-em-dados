@@ -19,11 +19,11 @@ test("filtros, perfis e escolhas iniciais marcam o item certo", () => {
   assert.equal(marcado("#/eleito/2024/prefeito/SP/1", "politicos"), "/politicos?cargo=prefeito");
   assert.equal(marcado("#/estado/SP", "politicos"), "/#estados");
   assert.equal(marcado("#/rankings", "rankings"), "/rankings?cargo=deputado");
-  assert.equal(marcado("#/jogos", "jogos"), "/jogos?modo=trivia");
 });
 
 test("sem item próprio, nada se marca", () => {
   assert.equal(marcado("#/politicos", "politicos"), undefined);
+  assert.equal(marcado("#/jogos", "jogos"), undefined); // a lista dos jogos não é um jogo
   assert.equal(marcado("#/", "politicos"), undefined);
   assert.equal(marcado("#/trocas", "rankings"), undefined);
 });

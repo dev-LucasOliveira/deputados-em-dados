@@ -8,7 +8,6 @@ function comoNoMenu(caminho, q) {
   if (rota === "eleito") return ["/politicos", { cargo: cargoDaEleicao }];
   if (rota === "estado") return ["/#estados", {}];
   if (rota === "rankings" && !q.cargo) return [caminho, { ...q, cargo: "deputado" }];
-  if (rota === "jogos" && !q.modo) return [caminho, { ...q, modo: "trivia" }];
   return [caminho, q];
 }
 
