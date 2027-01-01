@@ -8,7 +8,7 @@ import { enderecoDe, legislaturas, periodoPorExtenso } from "./legislatura.js";
 import { h } from "./pautas.js";
 import { gradeDe, lerPessoas, linkDe, opcoesDeEstado } from "./politicos.js";
 import { telaAgora, trocarEndereco } from "./rotas.js";
-import { ABERTURA_REPRESENTA, ARQUIVO_CEP, CARGOS_REPRESENTA, cidadesDoCep, formatarCep, lerCep, SEGREDO_CEP, TITULO_REPRESENTA } from "./representa-regras.js";
+import { ABERTURA_REPRESENTA, ARQUIVO_CEP, CARGOS_REPRESENTA, cidadesDoCep, formatarCep, lerCep, SEGREDO_CEP, TITULO_BUSCA_REPRESENTA, TITULO_REPRESENTA } from "./representa-regras.js";
 
 let tabela;
 const lerTabela = () => (tabela ??= buscarDado(`data/${ARQUIVO_CEP}`).then((r) => { if (!r.ok) throw new Error(`${ARQUIVO_CEP}: HTTP ${r.status}`); return r.json(); })
@@ -103,7 +103,7 @@ export async function paginaRepresenta(params) {
   cidade.addEventListener("input", () => { recado.replaceChildren(); mostrar(); });
 
   if (uf.value) await escolher([uf.value, params.get("cidade") || ""]);
-  return h("div", { class: "container pagina-lista" },
+  const tela = h("div", { class: "container pagina-lista" },
     h("div", { class: "pagina-topo" },
       h("h1", { class: "titulo-lg" }, TITULO_REPRESENTA),
       h("p", { class: "lead-copy" }, ABERTURA_REPRESENTA)),
@@ -114,4 +114,6 @@ export async function paginaRepresenta(params) {
       h("label", { class: "filter-field" }, h("span", null, "Ou escolha o estado"), uf),
       h("label", { class: "filter-field" }, h("span", null, "Cidade"), cidade)),
     area);
+  tela.dataset.titulo = TITULO_BUSCA_REPRESENTA;
+  return tela;
 }
