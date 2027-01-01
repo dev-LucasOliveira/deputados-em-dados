@@ -2,7 +2,9 @@
 // aparelho. A tela (representa.js), a página dos buscadores e a prévia dos links (api/) usam as mesmas palavras.
 export const ARQUIVO_CEP = "cep.json";
 export const TITULO_REPRESENTA = "Quem me representa";
-export const ABERTURA_REPRESENTA = "Digite o CEP e veja quem foi eleito para a sua cidade e o seu estado, de vereador a senador.";
+// O que vai no título da aba, do buscador e da prévia; o h1 segue com TITULO_REPRESENTA.
+export const TITULO_BUSCA_REPRESENTA = "Quem é meu vereador, prefeito e deputado: veja pelo CEP";
+export const ABERTURA_REPRESENTA = "Digite o CEP e veja quem foi eleito vereador, prefeito, deputado, senador e governador onde você mora.";
 export const SEGREDO_CEP = "O CEP não é enviado nem guardado: a conta é feita no seu aparelho.";
 /** Do mais perto para o mais longe. */
 export const CARGOS_REPRESENTA = ["prefeito", "vereador", "governador", "estadual", "deputado", "senador"];

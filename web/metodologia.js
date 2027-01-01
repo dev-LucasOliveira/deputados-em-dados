@@ -41,6 +41,11 @@ export function textoDaMetodologia(h, { atual, meta, medianas, afinidade, custo,
       {},
       `Tudo aqui é coletado automaticamente de fontes oficiais: ${atual ? "a Câmara dos Deputados (votos, presença, propostas e gastos), o Senado Federal (senadores), o Portal da Transparência (emendas), o Tesouro Nacional (contas do governo federal, de estados e de prefeituras), o Ministério da Saúde, o Inep, o IBGE, o Inpe e o Ministério do Trabalho (o que mudou em cada lugar), as Assembleias de Minas Gerais, Acre, Alagoas, Amazonas, Paraíba, Piauí, Rondônia, Roraima e Tocantins e a Câmara Municipal de São Paulo (projetos e leis) e o Tribunal Superior Eleitoral (eleição, campanha e bens)" : `a Câmara dos Deputados, o Senado Federal, ${legislatura >= 55 ? "o Portal da Transparência (emendas), " : ""}e o Tribunal Superior Eleitoral (eleições)`}. ${base ? `A base tem ${fmtInt(base.pessoas)} políticos, de presidente a vereador, ${fmtInt(base.votacoes.deputado + base.votacoes.senador)} votações da Câmara e do Senado desde ${base.votacoes_desde} e ${fmtInt(base.eleicoes)} eleições desde ${base.eleicoes_desde}. ` : ""}Os números desta página cobrem o mandato ${periodo}, que começou em fevereiro de ${anoInicio}. A Câmara chama esse período de quatro anos de ${legislatura}ª Legislatura.`
     ),
+    h("p", {}, "Veja também: ",
+      h("a", { class: "link", href: "/perguntas-frequentes" }, "perguntas frequentes"), ", ",
+      h("a", { class: "link", href: "/glossario" }, "glossário"), ", ",
+      h("a", { class: "link", href: "/quanto-ganha-deputado-federal" }, "quanto ganha um deputado federal"), " e ",
+      h("a", { class: "link", href: "/quanto-ganha-senador" }, "quanto ganha um senador"), "."),
     titulo("Por que não damos nota"),
     h(
       "p",

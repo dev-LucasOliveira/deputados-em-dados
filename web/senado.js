@@ -307,7 +307,7 @@ export async function paginaSenador(id) {
   });
 
   const anos = s.mandato.map((d) => d.slice(0, 4)).join(" a ");
-  return h("div", { class: "container section-pad perfil" },
+  return h("div", { class: "container section-pad perfil", "data-nome": s.nome },
     h("div", { class: "profile-hero" },
       voltarAoEstado(s.uf),
       h("div", { class: "profile-top-mobile" },

@@ -1,5 +1,7 @@
 // "Como ver como meu deputado votou" (#/como-meu-deputado-votou): os textos, iguais na tela e para os robôs. Sem nada de tela.
 export const TITULO_VOTOU = "Como ver como meu deputado votou";
+// O que vai no título da aba, do buscador e da prévia; o h1 e a imagem seguem com TITULO_VOTOU.
+export const TITULO_BUSCA_VOTOU = "Como saber como meu deputado votou: passo a passo";
 export const ABERTURA_VOTOU = "Procure o deputado pelo nome ou pelo CEP, abra o perfil dele e veja a parte “Como votou”.";
 export const PASSOS_VOTOU = [
   { texto: "Se você não sabe quem é o seu deputado, digite o CEP e veja os deputados do seu estado.", rota: "/quem-me-representa", botao: "Quem me representa" },

@@ -11,5 +11,5 @@ test("texto sem travessão", () => {
   assert.doesNotMatch(JSON.stringify(textos), /—|–/);
 });
 test("a página tem prévia de link", async () => {
-  assert.equal((await telaDe("/como-meu-deputado-votou", "http://x")).titulo, textos.TITULO_VOTOU);
+  assert.equal((await telaDe("/como-meu-deputado-votou", "http://x")).titulo, textos.TITULO_BUSCA_VOTOU);
 });

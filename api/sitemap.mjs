@@ -1,6 +1,6 @@
 // Sitemap: /sitemap.xml é o índice e /sitemap-{parte}.xml são as partes. Só endereços canônicos.
 // Vereadores e deputados estaduais ficam de fora por enquanto.
-import { canonico, CARGOS_DE_LISTA, DOMINIO } from "../web/canonico.js";
+import { canonico, CARGOS_DE_LISTA, DOMINIO, enderecoDoPerfil } from "../web/canonico.js";
 import { jaComecou } from "../web/eleitos-regras.js";
 import { NOME_UF } from "../web/formato.js";
 import { leitor, rankingPedido } from "./_telas.mjs";
@@ -24,7 +24,7 @@ const PARTES = {
       (await rankingPedido(d, new URLSearchParams({ cargo }))).servem.map((lista) => url(`/rankings?cargo=${cargo}&lista=${lista}`, gerado_em))));
     return [
       ...rankings.flat(),
-      ...["/", "/politicos", "/pautas", "/afinidade", "/comparar", "/jogos", "/rankings", "/quem-me-representa", "/como-meu-deputado-votou", "/seguindo", "/renovacao", "/mais-votados", "/mais-votados?cargo=senador", "/mais-votados?cargo=estadual", "/mais-votados?cargo=governador", "/trocas", "/linha-do-tempo", "/dados-abertos", "/correcoes", "/metodologia"].map((e) => url(e)),
+      ...["/", "/politicos", "/pautas", "/afinidade", "/comparar", "/jogos", "/rankings", "/quem-me-representa", "/como-meu-deputado-votou", "/quanto-ganha-deputado-federal", "/quanto-ganha-senador", "/glossario", "/perguntas-frequentes", "/seguindo", "/renovacao", "/mais-votados", "/mais-votados?cargo=senador", "/mais-votados?cargo=estadual", "/mais-votados?cargo=governador", "/trocas", "/linha-do-tempo", "/dados-abertos", "/correcoes", "/metodologia"].map((e) => url(e)),
       ...Object.keys(NOME_UF).map((uf) => url(`/estado/${uf}`, gerado_em)),
       ...CARGOS_DE_LISTA.map((c) => url(`/politicos?cargo=${c}`)),
       ...CARGOS_DE_LISTA.filter((c) => c !== "presidente").flatMap((c) => Object.keys(NOME_UF)
@@ -35,14 +35,15 @@ const PARTES = {
   async congresso(d) {
     const { gerado_em } = await d.json("meta.json");
     const listas = await Promise.all(["deputado", "senador"].map((c) => d.lista(c)));
-    return listas.flat().map((x) => url(`/${x.cargo}/${x.id}`, gerado_em));
+    return listas.flat().map((x) => url(enderecoDoPerfil(x.cargo, x.id, x.nome), gerado_em));
   },
   async eleitos(d) {
     const meta = await d.json("eleitos/meta.json");
     const pessoas = [];
-    for (const cargo of ["presidente", "governador", "prefeito"]) {
+    // Vereador fica de fora: são dezenas de milhares de páginas, mais do que um arquivo de sitemap comporta.
+    for (const cargo of ["presidente", "governador", "estadual", "prefeito"]) {
       const ano = anoEmExercicio(meta, cargo);
-      const ufs = cargo === "prefeito" ? Object.keys(NOME_UF).filter((uf) => uf !== "DF") : [""];
+      const ufs = cargo === "prefeito" ? Object.keys(NOME_UF).filter((uf) => uf !== "DF") : cargo === "estadual" ? Object.keys(NOME_UF) : [""];
       for (const lista of await Promise.all(ufs.map((uf) => d.lista(cargo, { ano, uf })))) pessoas.push(...lista);
     }
     return pessoas.map((x) => {
