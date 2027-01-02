@@ -14,9 +14,14 @@ import { paginaRepresenta } from "./representa.js";
 import { botaoSeguir, paginaSeguindo } from "./seguir.js";
 import { paginaCorrecoes } from "./correcoes.js";
 import { paginaComoVotou } from "./como-votou.js";
+import { paginaGanhaDeputado } from "./quanto-ganha-deputado-federal.js";
+import { paginaGanhaSenador } from "./quanto-ganha-senador.js";
+import { paginaGlossario } from "./glossario.js";
+import { paginaPerguntas } from "./perguntas-frequentes.js";
 import { paginaDadosAbertos } from "./dados-abertos.js";
 import "./menu.js";
 import { ir, real, telaAgora, trocarEndereco, marcarCanonico, primeiraTelaPronta } from "./rotas.js";
+import { enderecoDoPerfil, idDoPerfil } from "./canonico.js";
 import { milhar } from "./formato.js";
 import { CONTA_DA_MAIORIA, niveisDoTeste, textoDaMetodologia } from "./metodologia.js";
 import { avisoGastoRecente, enderecoDe, legislaturas, mandatoAcabou, outrosMandatos, periodoDe, compararMandatos } from "./legislatura.js";
@@ -1299,7 +1304,7 @@ async function paginaDeputado(id, cargo = cargoPadrao()) {
 
   return h(
     "div",
-    { class: "container section-pad perfil" },
+    { class: "container section-pad perfil", "data-nome": d.nome },
     h(
       "div",
       { class: "profile-hero" },
@@ -3147,6 +3152,10 @@ async function rotear() {
     "linha-do-tempo": "politicos",
     "quem-me-representa": "politicos",
     "como-meu-deputado-votou": "politicos",
+    "quanto-ganha-deputado-federal": "politicos",
+    "quanto-ganha-senador": "politicos",
+    glossario: "metodologia",
+    "perguntas-frequentes": "metodologia",
     metodologia: "metodologia",
     "dados-abertos": "metodologia",
     correcoes: "metodologia",
@@ -3175,7 +3184,9 @@ async function rotear() {
     }
     else if (cargoPorRota(partes[0]) && partes[1]) {
       const c = cargoPorRota(partes[0]);
-      view = c === cargoPadrao() ? await paginaDeputado(partes[1], c) : await carregarBase().then(() => paginaSenador(partes[1]));
+      // O endereço pode trazer o nome antes do número (/deputado/fulano-de-tal-123): vale o número.
+      const id = idDoPerfil(partes[1]) || partes[1];
+      view = c === cargoPadrao() ? await paginaDeputado(id, c) : await carregarBase().then(() => paginaSenador(id));
     }
     else if (partes[0] === "comparar") view = await paginaComparar(params);
     else if (partes[0] === "afinidade") view = await paginaAfinidade(params);
@@ -3191,6 +3202,10 @@ async function rotear() {
     else if (partes[0] === "linha-do-tempo") view = await paginaLinhaDoTempo(params);
     else if (partes[0] === "quem-me-representa") view = await paginaRepresenta(params);
     else if (partes[0] === "como-meu-deputado-votou") view = paginaComoVotou();
+    else if (partes[0] === "quanto-ganha-deputado-federal") view = await paginaGanhaDeputado();
+    else if (partes[0] === "quanto-ganha-senador") view = await paginaGanhaSenador();
+    else if (partes[0] === "glossario") view = paginaGlossario();
+    else if (partes[0] === "perguntas-frequentes") view = await paginaPerguntas();
     else if (partes[0] === "dados-abertos") view = paginaDadosAbertos();
     else if (partes[0] === "seguindo") view = await paginaSeguindo();
     else if (partes[0] === "correcoes") view = paginaCorrecoes();
@@ -3208,6 +3223,11 @@ async function rotear() {
       window.scrollTo(0, 0);
     });
     if (rota !== rotaAtual) return;
+    // Perfil de deputado ou senador: o endereço passa a levar o nome, o mesmo que os buscadores recebem.
+    if (view.dataset.nome && idDoPerfil(partes[1])) {
+      const certo = enderecoDoPerfil(partes[0], idDoPerfil(partes[1]), view.dataset.nome);
+      if (certo !== caminho) trocarEndereco(`#${certo}${query ? `?${query}` : ""}`);
+    }
     // Página que veio pronta do servidor: o título, a descrição e o canonical dele já valem.
     if ($app.hasAttribute("data-pronta")) {
       $app.removeAttribute("data-pronta");

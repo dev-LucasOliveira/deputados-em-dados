@@ -4,6 +4,13 @@ import { NOME_UF } from "./formato.js";
 export const DOMINIO = "https://republicatransparente.com.br";
 export const CARGOS_DE_LISTA = ["presidente", "governador", "senador", "deputado", "estadual", "prefeito", "vereador"];
 
+/** O nome no endereço: "Érika Kokay" vira "erika-kokay". */
+export const nomeNoEndereco = (nome) => String(nome || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").replace(/-?\d+$/, "");
+/** Endereço do perfil de deputado ou senador, com o nome antes do número: /deputado/aj-albuquerque-204549. */
+export const enderecoDoPerfil = (cargo, id, nome) => `/${cargo}/${[nomeNoEndereco(nome), id].filter(Boolean).join("-")}`;
+/** O número do perfil, venha o endereço com nome ou sem ("204549" ou "aj-albuquerque-204549"); vazio se não é um. */
+export const idDoPerfil = (trecho) => /^(?:[a-z0-9-]*-)?(\d{1,12})$/.exec(trecho || "")?.[1] || "";
+
 /** `endereco` é o caminho com a busca. `leg` (o ?leg= pedido) só fica se for um dos mandatos `anteriores`: outra legislatura, outro conteúdo. */
 export function canonico(endereco, { leg, anteriores = [] } = {}) {
   const url = new URL(endereco, DOMINIO);

@@ -18,6 +18,10 @@ Câmara dos Deputados, Senado Federal, Portal da Transparência, Tesouro Naciona
 - [Políticos](https://republicatransparente.com.br/politicos)
 - [Quem me representa](https://republicatransparente.com.br/quem-me-representa)
 - [Como ver como meu deputado votou](https://republicatransparente.com.br/como-meu-deputado-votou): onde achar o voto de cada deputado federal, o que quer dizer cada voto e quando não há registro individual.
+- [Quanto ganha um deputado federal](https://republicatransparente.com.br/quanto-ganha-deputado-federal): salário bruto, gasto comum com equipe e cota e limite da cota por estado.
+- [Quanto ganha um senador](https://republicatransparente.com.br/quanto-ganha-senador): salário, mandato, suplentes e gasto comum com a cota.
+- [Glossário da política em palavras simples](https://republicatransparente.com.br/glossario)
+- [Perguntas frequentes](https://republicatransparente.com.br/perguntas-frequentes)
 - [Pautas na Câmara](https://republicatransparente.com.br/pautas)
 - [Comparar](https://republicatransparente.com.br/comparar)
 - [Rankings](https://republicatransparente.com.br/rankings)

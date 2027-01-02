@@ -4,8 +4,13 @@ import { ARQUIVO, CASAS, daCasa, fraseReeleitos, GRUPOS, textos } from "../web/r
 import { ABERTURA_SEGUINDO, TITULO_SEGUINDO } from "../web/seguir-regras.js";
 import { ABERTURA_CORRECOES, TITULO_CORRECOES } from "../web/correcoes-regras.js";
 import { ABERTURA_DADOS, TITULO_DADOS } from "../web/dados-regras.js";
-import { ABERTURA_REPRESENTA, TITULO_REPRESENTA } from "../web/representa-regras.js";
-import { ABERTURA_VOTOU, TITULO_VOTOU } from "../web/como-votou-regras.js";
+import { ABERTURA_REPRESENTA, TITULO_BUSCA_REPRESENTA, TITULO_REPRESENTA } from "../web/representa-regras.js";
+import { ABERTURA_VOTOU, TITULO_BUSCA_VOTOU, TITULO_VOTOU } from "../web/como-votou-regras.js";
+import { descricaoGanhaDeputado, TITULO_GANHA_DEPUTADO } from "../web/quanto-ganha-deputado-federal-regras.js";
+import { descricaoGanhaSenador, TITULO_GANHA_SENADOR } from "../web/quanto-ganha-senador-regras.js";
+import { ABERTURA_GLOSSARIO, TITULO_GLOSSARIO } from "../web/glossario-regras.js";
+import { ABERTURA_PERGUNTAS, TITULO_PERGUNTAS } from "../web/perguntas-frequentes-regras.js";
+import { DESCRICAO_COMPARAR, TITULO_BUSCA_COMPARAR } from "../web/comparar-regras.js";
 import { aberturaTrocas, ARQUIVO_TROCAS, CASAS_TROCAS, daCasaTrocas, fraseJanela, TITULO_TROCAS, tituloTrocas } from "../web/trocas-regras.js";
 import { ABERTURA_VOTADOS, arquivoVotados, cargoVotados, TITULO_VOTADOS, votadosDe } from "../web/mais-votados-regras.js";
 import { ABERTURA as ABERTURA_ANOS, ARQUIVO as ARQUIVO_ANOS, medidaPedida, MEDIDAS as MEDIDAS_ANOS, noPeriodo, quandoOscilou, TITULO as TITULO_ANOS, ultimo } from "../web/linha-do-tempo-regras.js";
@@ -16,6 +21,7 @@ import { classificar, norm, resumoDoAcervo, TITULO_DO_ACERVO } from "../web/paut
 import { anoDaEleicao, jaComecou, legivel, mandatoAcabou, marcarTrocas, mesmaCidade, MUNICIPAIS, pessoaDe, siglaLegivel, tituloSituacao, TSE_COMPLETO } from "../web/eleitos-regras.js";
 import { doLugar, MEDIDAS } from "../web/resultados-conta.js";
 import { comListas, governoDe, LISTAS, ordenar, RANKINGS_CONGRESSO, serve } from "../web/rankings-listas.js";
+import { idDoPerfil } from "../web/canonico.js";
 import { carregarProposta } from "./_proposta.mjs";
 
 export const SITE = "República Transparente";
@@ -251,7 +257,7 @@ async function telaComparar(d, q) {
     if (id && toda) return d.carreira(cargo, id, n).catch(() => null);
     return id ? d.pessoa(cargo, id, n).catch(() => null) : null;
   }));
-  if (!dois[0] || !dois[1]) return { titulo: "Compare dois políticos", texto: "Escolha duas pessoas do mesmo cargo e veja votos, projetos, gastos e bens lado a lado.", imagem: { tipo: "texto", topo: "Comparar", desenho: "duelo", titulo: "Compare dois políticos do mesmo cargo" } };
+  if (!dois[0] || !dois[1]) return { titulo: TITULO_BUSCA_COMPARAR, texto: DESCRICAO_COMPARAR, imagem: { tipo: "texto", topo: "Comparar", desenho: "duelo", titulo: "Compare dois políticos do mesmo cargo" } };
   // De quem governa, o mandato; com menos de dois números em comum, a eleição.
   const mandatos = await Promise.all(dois.map((p) => (toda ? [] : numerosDoMandato(d, p))));
   const governo = mandatos[0].filter(([rot]) => mandatos[1].some(([r]) => r === rot)).length > 1;
@@ -457,7 +463,7 @@ export async function telaDe(endereco, origem) {
       case "senadores": return telaPoliticos(d, q, "senador");
       case "estado": return telaEstado(d, (resto[0] || "").toUpperCase());
       case "deputado":
-      case "senador": return numero ? telaPessoa(d, await d.pessoa(rota, resto[0]), q.get("aba")) : null;
+      case "senador": return idDoPerfil(resto[0]) ? telaPessoa(d, await d.pessoa(rota, idDoPerfil(resto[0])), q.get("aba")) : null;
       case "eleito": {
         const [ano, cargo, uf, id] = resto;
         return /^\d{4}$/.test(ano) && nomeado(CARGOS, cargo) && !ehCongresso(cargo) ? telaPessoa(d, await d.pessoa(cargo, `${uf}-${id}`, ano)) : null;
@@ -468,8 +474,12 @@ export async function telaDe(endereco, origem) {
       case "mais-votados": return telaVotados(d, q);
       case "trocas": return telaTrocas(d, q);
       case "linha-do-tempo": return telaAnos(d, q);
-      case "como-meu-deputado-votou": return { titulo: TITULO_VOTOU, texto: ABERTURA_VOTOU, imagem: { tipo: "texto", topo: "Passo a passo", titulo: TITULO_VOTOU } };
-      case "quem-me-representa": return { titulo: TITULO_REPRESENTA, texto: ABERTURA_REPRESENTA, imagem: { tipo: "texto", topo: "Sua cidade e seu estado", titulo: TITULO_REPRESENTA } };
+      case "como-meu-deputado-votou": return { titulo: TITULO_BUSCA_VOTOU, texto: ABERTURA_VOTOU, imagem: { tipo: "texto", topo: "Passo a passo", titulo: TITULO_VOTOU } };
+      case "quem-me-representa": return { titulo: TITULO_BUSCA_REPRESENTA, texto: ABERTURA_REPRESENTA, imagem: { tipo: "texto", topo: "Sua cidade e seu estado", titulo: TITULO_REPRESENTA } };
+      case "quanto-ganha-deputado-federal": return { titulo: TITULO_GANHA_DEPUTADO, texto: descricaoGanhaDeputado(await d.json("custo.json")), imagem: { tipo: "texto", topo: "Salário e gastos", titulo: TITULO_GANHA_DEPUTADO } };
+      case "quanto-ganha-senador": return { titulo: TITULO_GANHA_SENADOR, texto: descricaoGanhaSenador(await d.json("custo.json")), imagem: { tipo: "texto", topo: "Salário e cota", titulo: TITULO_GANHA_SENADOR } };
+      case "glossario": return { titulo: TITULO_GLOSSARIO, texto: ABERTURA_GLOSSARIO, imagem: { tipo: "texto", topo: "Glossário", titulo: TITULO_GLOSSARIO } };
+      case "perguntas-frequentes": return { titulo: TITULO_PERGUNTAS, texto: ABERTURA_PERGUNTAS, imagem: { tipo: "texto", topo: "Sobre o site e o Congresso", titulo: TITULO_PERGUNTAS } };
       case "dados-abertos": return { titulo: TITULO_DADOS, texto: ABERTURA_DADOS, imagem: { tipo: "texto", topo: "Para baixar", titulo: TITULO_DADOS } };
       case "seguindo": return { titulo: TITULO_SEGUINDO, texto: ABERTURA_SEGUINDO, imagem: { tipo: "texto", topo: "Sem cadastro", titulo: TITULO_SEGUINDO } };
       case "correcoes": return { titulo: TITULO_CORRECOES, texto: ABERTURA_CORRECOES, imagem: { tipo: "texto", topo: "O que já corrigimos", titulo: TITULO_CORRECOES } };

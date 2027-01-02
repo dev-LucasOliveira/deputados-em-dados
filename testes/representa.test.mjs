@@ -44,7 +44,7 @@ test("o CEP não vai para o endereço, a memória do aparelho nem a rede", () =>
 });
 test("a prévia do link não depende de dados", async () => {
   const t = await telaDe("/quem-me-representa", "http://localhost:1");
-  assert.equal(t.titulo, "Quem me representa");
+  assert.equal(t.titulo, "Quem é meu vereador, prefeito e deputado: veja pelo CEP");
   assert.doesNotMatch(JSON.stringify(t), /undefined|NaN|·|—/);
 });
 

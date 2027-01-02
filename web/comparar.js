@@ -12,6 +12,7 @@ import { carreiraNasCasas, compararCasas, lerCasa } from "./casas.js";
 import { carreiraNasContas, compararContas, lerContas } from "./contas.js";
 import { carreiraNoGoverno, compararGovernos, lerGovernos } from "./governo.js";
 import { carreiraNoGasto, carreiraNosResultados, compararGastoFederal, compararResultados, lerResultados, tituloResultados } from "./resultados.js";
+import { TITULO_BUSCA_COMPARAR } from "./comparar-regras.js";
 import { carreiraNasReceitas, compararReceitas, lerReceitas } from "./receitas.js";
 import { trocarEndereco } from "./rotas.js";
 import { lerPessoas, linkDe, opcoesDeEstado, partidoDe, rolarAteMarcado, ufDe } from "./politicos.js";
@@ -734,9 +735,11 @@ export async function paginaComparar(params) {
   await completarLados();
   await montar();
 
-  return h("div", { class: "container section-pad" },
+  const tela = h("div", { class: "container section-pad" },
     h("h1", { class: "titulo-lg" }, "Compare dois políticos"),
     abertura,
     rolarAteMarcado(h("div", { class: "pt-filtros em-linha", role: "group", "aria-label": "Cargo" }, chips)),
     escolhaDeModo, area, saida);
+  tela.dataset.titulo = TITULO_BUSCA_COMPARAR;
+  return tela;
 }

@@ -3474,6 +3474,7 @@ button.no-tempo-mandato[aria-pressed="true"] { background: var(--areia); }
 
 /* Correções */
 .correcoes-texto { margin: 0.6rem 0 1rem; max-inline-size: 60ch; }
+.correcoes-texto a:not([class]), .lead-copy a:not([class]) { color: var(--ink); text-decoration: underline; text-underline-offset: 0.2em; }
 .pagina-lista > .quiz-meta ~ .titulo-bloco { margin-block-start: 2rem; }
 .correcoes { list-style: none; margin: 0.5rem 0 1.25rem; padding: 0; max-inline-size: 44rem; }
 .correcoes li { padding-block: 1.1rem; border-block-end: 1px solid var(--line); }
