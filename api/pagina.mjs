@@ -22,6 +22,8 @@ import { notaDosRankings } from "../web/rankings-listas.js";
 import { jaComecou, legivel, mandatoAcabou, tituloSituacao } from "../web/eleitos-regras.js";
 import { DE_UF, fmtBRL, fmtInt, fmtPct, milhar, NOME_UF, reais } from "../web/formato.js";
 import { textoDaMetodologia } from "../web/metodologia.js";
+import { NIVEIS, ROTULOS } from "../web/pensa-conta.js";
+import { EIXOS } from "../web/pensa-dados.js";
 import {
   acervoDaCamara, acervoDoSenado, contagemDoAcervo, dataCurta, detalheDoAcervo, resumoDoAcervo, TITULO_DO_ACERVO,
   agrupar, aoVivo, assuntosDaPauta, chaveMateria, classificar, contagemDeVotos, diaHora, diaIso, diaLegivel, foraDaLista, isDeliberativo,
@@ -426,7 +428,8 @@ const FONTES = [
 ];
 const FIXAS = {
   pautas: ["O que a Câmara está decidindo", "Acompanhe as votações recentes e a próxima pauta, explicadas em linguagem simples.", "Pautas"],
-  afinidade: ["Quem vota mais parecido com você?", "Responda como votaria em propostas reais e veja os deputados que votam mais parecido.", "Teste de afinidade"],
+  afinidade: ["Quem vota mais parecido com você?", "Responda como votaria em propostas reais e veja os deputados que votam mais parecido.", "Como você votaria"],
+  pensa: ["O que você pensa sobre política?", "Teste de 24 a 96 afirmações: veja de qual campo político suas respostas ficam mais perto e quem pensa parecido. É uma estimativa, não um rótulo definitivo.", "O que você pensa"],
   rankings: ["Rankings dos políticos", "De presidente a vereador: quem está nas pontas de cada lista, cada cargo comparado só com ele mesmo.", "Rankings"],
   jogos: ["Aprenda política jogando", "Cinco jogos com dados oficiais, de presidente a vereador.", "Jogos"],
   comparar: ["Compare dois políticos", DESCRICAO_COMPARAR, "Comparar", TITULO_BUSCA_COMPARAR],
@@ -567,6 +570,16 @@ async function deRankings(d, q) {
   };
 }
 
+/** O teste "O que você pensa", com os números e nomes do próprio teste. */
+function textoDoPensa() {
+  const [curto, medio, completo] = NIVEIS;
+  return h2("Como é o teste") + p(`Você responde se concorda ou discorda de afirmações sobre ${EIXOS.length} temas. O resultado mostra de qual campo político suas respostas ficam mais perto e quem pensa parecido.`)
+    + h2("Três níveis") + p(`Você pode parar em ${curto}, ${medio} ou ${completo} afirmações. Com mais respostas, a estimativa fica mais precisa.`)
+    + h2("Os cinco rótulos") + ul(ROTULOS.map(esc))
+    + h2("É uma estimativa") + p("O resultado é uma estimativa aproximada, baseada em fontes de ciência política. Descreve as respostas, não a pessoa, e não é um rótulo definitivo.")
+    + ul([a("/metodologia", "Como funciona o teste e quais são as fontes")]);
+}
+
 async function deFixa(d, rota, q) {
   const [h1, texto, nome, titulo = h1] = FIXAS[rota];
   const tela = { titulo: caber(`${titulo} | ${SITE}`, titulo), descricao: texto, h1, migalhas: [inicio, [nome]], corpo: p(texto) };
@@ -580,6 +593,7 @@ async function deFixa(d, rota, q) {
     tela.corpo = await deMetodologia(d);
     tela.dados = { "@type": "Dataset", name: h1, description: texto, dateModified: gerado, isBasedOn: FONTES };
   }
+  if (rota === "pensa") tela.corpo += textoDoPensa();
   if (rota === "comparar" || rota === "jogos") tela.corpo += h2("Por cargo") + linksDeCargo();
   tela.corpo += ul([a("/politicos", "Políticos"), a("/metodologia", "De onde vêm os números")].filter((l) => !l.includes(`href="/${rota}"`)));
   return tela;
@@ -828,7 +842,7 @@ function montar(html, tela, { url, endereco, origem, previa }) {
     meta("description", tela.descricao);
     meta("og:title", previa.titulo);
     meta("og:description", previa.texto);
-    meta("og:image", `${origem}/api/og?v=7&l=${encodeURIComponent(endereco)}`);
+    meta("og:image", `${origem}/api/og?v=8&l=${encodeURIComponent(endereco)}`);
     extras.push(`<meta property="og:url" content="${esc(url)}">`, `<link rel="canonical" href="${esc(url)}">`,
       jsonLd({ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: tela.migalhas.map(([name, href], i) => ({ "@type": "ListItem", position: i + 1, name, item: href ? `${DOMINIO}${href}` : url })) }));
     if (tela.pessoa) {

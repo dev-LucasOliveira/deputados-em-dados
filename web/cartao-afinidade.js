@@ -1,33 +1,27 @@
 // Cartão de resultado do teste de afinidade, usado no site e na prévia do link (api/).
 // Não importa app.js: a API lê este arquivo no servidor, então nada de DOM fora das funções.
 
-import { botaoCompartilhar } from "./compartilhar.js";
-
-// Mesma ordem dos rótulos de calcularAfinidade (app.js): o link guarda só a posição.
-const PERFIS = ["Campo Progressista / Esquerda", "Centro-Esquerda", "Centro / Independente", "Centro-Direita", "Campo Conservador / Direita"];
-
-export function montarCartao(res, ehConhecido) {
-  const item = (m) => [Number(m.dep.id), Math.round(m.pct)];
-  const top = res.matches.slice(0, 3);
-  const outros = res.matches.slice(3).filter((m) => ehConhecido(m.dep));
-  return {
-    perfil: Math.max(0, PERFIS.indexOf(res.perfilRotulo)),
-    itens: top.map(item),
-    conhecidos: outros.length >= 2 ? [item(outros[0]), item(outros.at(-1))] : [],
-  };
+export function montarCartao(res) {
+  return { faixas: null, itens: res.matches.slice(0, 3).map((m) => [Number(m.dep.id), Math.round(m.pct)]), conhecidos: [] };
 }
 
-// Formato: perfil.id-pct.id-pct.id-pct.c.id-pct.id-pct (só o resultado, nunca as respostas).
-export function codificar({ perfil, itens, conhecidos }) {
+// Formato: campo.id-pct.id-pct.id-pct.c.id-pct.id-pct (só o resultado, nunca as respostas).
+// campo: "f" nos links novos. Os antigos trazem um dígito ou "f" e duas faixas (f23), de quando o teste
+// dava rótulo de esquerda ou direita: abrem como antes, sem o rótulo.
+export function codificar({ perfil, faixas, itens, conhecidos }) {
+  const campo = perfil ?? `f${faixas ? faixas.join("") : ""}`;
   const pares = (lista) => lista.map(([id, pct]) => `.${id}-${pct}`).join("");
-  return `${perfil}${pares(itens)}${conhecidos.length ? `.c${pares(conhecidos)}` : ""}`;
+  return `${campo}${pares(itens)}${conhecidos.length ? `.c${pares(conhecidos)}` : ""}`;
 }
 
 export function decodificar(str) {
-  const m = /^([0-4])((?:\.\d{1,9}-\d{1,3}){1,3})(?:\.c((?:\.\d{1,9}-\d{1,3}){2}))?$/.exec(str || "");
+  const m = /^([0-4]|f(?:[0-4]{2})?)((?:\.\d{1,9}-\d{1,3}){1,3})(?:\.c((?:\.\d{1,9}-\d{1,3}){2}))?$/.exec(str || "");
   if (!m) return null;
   const pares = (trecho = "") => trecho.split(".").filter(Boolean).map((p) => p.split("-").map(Number));
-  const cartao = { perfil: Number(m[1]), itens: pares(m[2]), conhecidos: pares(m[3]) };
+  const faixas = m[1].length === 3 ? [Number(m[1][1]), Number(m[1][2])] : null;
+  if (faixas && faixas[0] > faixas[1]) return null;
+  const campo = m[1].startsWith("f") ? { faixas } : { perfil: Number(m[1]) };
+  const cartao = { ...campo, itens: pares(m[2]), conhecidos: pares(m[3]) };
   return [...cartao.itens, ...cartao.conhecidos].every(([, pct]) => pct <= 100) ? cartao : null;
 }
 
@@ -82,21 +76,6 @@ export function renderCartao(cartao, porId, { recebido = false } = {}) {
           el("p", "cartao-suave", "Os conhecidos são uma escolha do site.")
         )
       : null,
-    el("p", "cartao-campo", `Campo: ${PERFIS[cartao.perfil].replace(/^Campo /, "")}`),
     el("div", "cartao-rodape", el("strong", "", "República Transparente"), el("span", "", "Votações reais da Câmara"))
   );
-}
-
-// Botão "Compartilhar resultado", sempre com retorno visível.
-export function compartilharCartao(cartao, porId, classe = "btn-dark btn-sm") {
-  const [id, pct] = cartao.itens[0];
-  return botaoCompartilhar({
-    rotulo: "Compartilhar resultado",
-    titulo: "Meu resultado no teste de afinidade",
-    texto: `Fiz o teste de afinidade do República Transparente: quem mais vota como eu na Câmara é ${porId.get(id).nome} (${pct}%). Faça o seu:`,
-    url: `${location.origin}/afinidade/r/${codificar(cartao)}`,
-    rotuloCampo: "Link do resultado",
-    nota: "O link leva só o resultado, não as suas respostas.",
-    classe,
-  });
 }

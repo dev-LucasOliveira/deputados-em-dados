@@ -1,0 +1,170 @@
+{
+ "aecio-neves": {
+  "nome": "Aécio Neves",
+  "arquivo": "fotos-politicos/aecio-neves.jpg",
+  "autor": "Senado Federal",
+  "licenca": "foto oficial",
+  "origem": "https://legis.senado.leg.br/senadores/fotos-oficiais/391"
+ },
+ "augusto-cury": {
+  "nome": "Augusto Cury",
+  "arquivo": "fotos-politicos/augusto-cury.jpg",
+  "autor": "Lima Andruška",
+  "licenca": "CC BY-SA 2.0",
+  "origem": "https://commons.wikimedia.org/wiki/File:Augusto_Cury.jpg"
+ },
+ "ciro-gomes": {
+  "nome": "Ciro Gomes",
+  "arquivo": "fotos-politicos/ciro-gomes.jpg",
+  "autor": "TSE",
+  "licenca": "foto de candidatura",
+  "origem": "https://divulgacandcontas.tse.jus.br/divulga/#/candidato/NORDESTE/CE/20322002026/60002531351/2026/CE"
+ },
+ "dilma-rousseff": {
+  "nome": "Dilma Rousseff",
+  "arquivo": "fotos-politicos/dilma-rousseff.jpg",
+  "autor": "Roberto Stuckert Filho / Presidência da República",
+  "licenca": "CC BY 3.0 br",
+  "origem": "https://commons.wikimedia.org/wiki/File:Dilma_Rousseff_-_foto_oficial_2011-01-09_(cropped).jpg"
+ },
+ "erika-hilton": {
+  "nome": "Erika Hilton",
+  "arquivo": "fotos-politicos/erika-hilton.jpg",
+  "autor": "Câmara dos Deputados",
+  "licenca": "foto oficial",
+  "origem": "https://www.camara.leg.br/internet/deputado/bandep/220645.jpg"
+ },
+ "fernando-collor": {
+  "nome": "Fernando Collor",
+  "arquivo": "fotos-politicos/fernando-collor.jpg",
+  "autor": "Ubirajara Dettimar / Presidência da República",
+  "licenca": "CC BY-SA 2.0",
+  "origem": "https://commons.wikimedia.org/wiki/File:Foto_oficial_do_presidente_Fernando_Collor_de_Melo._(38405801411)_(cropped).jpg"
+ },
+ "fernando-haddad": {
+  "nome": "Fernando Haddad",
+  "arquivo": "fotos-politicos/fernando-haddad.jpg",
+  "autor": "Vice-Presidência da República",
+  "licenca": "CC BY 2.0",
+  "origem": "https://commons.wikimedia.org/wiki/File:2025-01-16_San%C3%A7%C3%A3o_do_Projeto_de_Lei_Complementar_n%C2%BA_68_2024_de_regulamenta%C3%A7%C3%A3o_da_reforma_tribut%C3%A1ria_(54270457428)_(cropped).jpg"
+ },
+ "fernando-henrique-cardoso": {
+  "nome": "Fernando Henrique Cardoso",
+  "arquivo": "fotos-politicos/fernando-henrique-cardoso.jpg",
+  "autor": "Agência Brasil",
+  "licenca": "CC BY 3.0 br",
+  "origem": "https://commons.wikimedia.org/wiki/File:Fernando_Henrique_Cardoso_(1999).jpg"
+ },
+ "flavio-bolsonaro": {
+  "nome": "Flávio Bolsonaro",
+  "arquivo": "fotos-politicos/flavio-bolsonaro.jpg",
+  "autor": "Senado Federal",
+  "licenca": "foto oficial",
+  "origem": "https://legis.senado.leg.br/senadores/fotos-oficiais/5894"
+ },
+ "geraldo-alckmin": {
+  "nome": "Geraldo Alckmin",
+  "arquivo": "fotos-politicos/geraldo-alckmin.jpg",
+  "autor": "Lula Oficial",
+  "licenca": "CC BY-SA 4.0",
+  "origem": "https://commons.wikimedia.org/wiki/File:25.07.2022_-_FOTOS_OFICIAIS_-_VAMOS_JUNTOS_PELO_BRASIL_-_LULA_E_ALCKMIN_-_52240549662_(cropped).jpg"
+ },
+ "guilherme-boulos": {
+  "nome": "Guilherme Boulos",
+  "arquivo": "fotos-politicos/guilherme-boulos.jpg",
+  "autor": "Câmara dos Deputados",
+  "licenca": "foto oficial",
+  "origem": "https://www.camara.leg.br/internet/deputado/bandep/220639.jpg"
+ },
+ "itamar-franco": {
+  "nome": "Itamar Franco",
+  "arquivo": "fotos-politicos/itamar-franco.jpg",
+  "autor": "Radiobrás",
+  "licenca": "CC BY 3.0 br",
+  "origem": "https://commons.wikimedia.org/wiki/File:Itamar_Franco_(cropped).jpg"
+ },
+ "jair-bolsonaro": {
+  "nome": "Jair Bolsonaro",
+  "arquivo": "fotos-politicos/jair-bolsonaro.jpg",
+  "autor": "Isac Nóbrega / PR",
+  "licenca": "CC BY 2.0",
+  "origem": "https://commons.wikimedia.org/wiki/File:Jair_Bolsonaro_2019_Portrait_(3x4_cropped).jpg"
+ },
+ "jose-serra": {
+  "nome": "José Serra",
+  "arquivo": "fotos-politicos/jose-serra.jpg",
+  "autor": "Senado Federal",
+  "licenca": "foto oficial",
+  "origem": "https://legis.senado.leg.br/senadores/fotos-oficiais/90"
+ },
+ "kim-kataguiri": {
+  "nome": "Kim Kataguiri",
+  "arquivo": "fotos-politicos/kim-kataguiri.jpg",
+  "autor": "Câmara dos Deputados",
+  "licenca": "CC BY 3.0",
+  "origem": "https://commons.wikimedia.org/wiki/File:Deputado_Federal_Kim_Kataguiri.jpg"
+ },
+ "lula": {
+  "nome": "Lula",
+  "arquivo": "fotos-politicos/lula.jpg",
+  "autor": "Ricardo Stuckert / PR",
+  "licenca": "CC BY 2.0",
+  "origem": "https://commons.wikimedia.org/wiki/File:Foto_oficial_de_Luiz_In%C3%A1cio_Lula_da_Silva_(ombros).jpg"
+ },
+ "marina-silva": {
+  "nome": "Marina Silva",
+  "arquivo": "fotos-politicos/marina-silva.jpg",
+  "autor": "Câmara dos Deputados",
+  "licenca": "foto oficial",
+  "origem": "https://www.camara.leg.br/internet/deputado/bandep/220637.jpg"
+ },
+ "michel-temer": {
+  "nome": "Michel Temer",
+  "arquivo": "fotos-politicos/michel-temer.jpg",
+  "autor": "Beto Barata / PR",
+  "licenca": "CC BY 2.0",
+  "origem": "https://commons.wikimedia.org/wiki/File:Michel_Temer_(foto_oficial).jpg"
+ },
+ "nikolas-ferreira": {
+  "nome": "Nikolas Ferreira",
+  "arquivo": "fotos-politicos/nikolas-ferreira.jpg",
+  "autor": "Câmara dos Deputados",
+  "licenca": "foto oficial",
+  "origem": "https://www.camara.leg.br/internet/deputado/bandep/209787.jpg"
+ },
+ "renan-santos": {
+  "nome": "Renan Santos",
+  "arquivo": "fotos-politicos/renan-santos.jpg",
+  "autor": "TSE",
+  "licenca": "foto de candidatura",
+  "origem": "https://divulgacandcontas.tse.jus.br/divulga/#/candidato/BR/BR/20322002026/280002540694/2026/BR"
+ },
+ "romeu-zema": {
+  "nome": "Romeu Zema",
+  "arquivo": "fotos-politicos/romeu-zema.jpg",
+  "autor": "Governo do Estado de São Paulo",
+  "licenca": "CC BY 4.0",
+  "origem": "https://commons.wikimedia.org/wiki/File:Romeu_Zema_2025_(cropped).jpg"
+ },
+ "ronaldo-caiado": {
+  "nome": "Ronaldo Caiado",
+  "arquivo": "fotos-politicos/ronaldo-caiado.jpg",
+  "autor": "Bianca Kida",
+  "licenca": "CC BY 2.0",
+  "origem": "https://commons.wikimedia.org/wiki/File:Foto_oficial_do_governador_de_Goi%C3%A1s,_Ronaldo_Caiado_em_2023_(ombros).jpg"
+ },
+ "simone-tebet": {
+  "nome": "Simone Tebet",
+  "arquivo": "fotos-politicos/simone-tebet.jpg",
+  "autor": "Senado Federal",
+  "licenca": "foto oficial",
+  "origem": "https://legis.senado.leg.br/senadores/fotos-oficiais/5527"
+ },
+ "tabata-amaral": {
+  "nome": "Tabata Amaral",
+  "arquivo": "fotos-politicos/tabata-amaral.jpg",
+  "autor": "Câmara dos Deputados",
+  "licenca": "foto oficial",
+  "origem": "https://www.camara.leg.br/internet/deputado/bandep/204534.jpg"
+ }
+}
