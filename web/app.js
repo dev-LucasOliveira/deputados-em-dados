@@ -2,6 +2,7 @@
 // República Transparente — início, perfil do deputado, comparador, teste, jogos e rotas
 // ============================================================================
 
+import { blocoPrecisao, textoDaPrecisao } from "./precisao.js";
 import { botaoEnviar, linkFora, paginaPautas, secaoVotosDe } from "./pautas.js";
 import { paginaProposta } from "./proposta.js";
 import { NOME_UF } from "./formato.js";
@@ -17,10 +18,10 @@ import { paginaDadosAbertos } from "./dados-abertos.js";
 import "./menu.js";
 import { ir, real, telaAgora, trocarEndereco, marcarCanonico, primeiraTelaPronta } from "./rotas.js";
 import { milhar } from "./formato.js";
-import { CONTA_DA_MAIORIA, textoDaMetodologia } from "./metodologia.js";
+import { CONTA_DA_MAIORIA, niveisDoTeste, textoDaMetodologia } from "./metodologia.js";
 import { avisoGastoRecente, enderecoDe, legislaturas, mandatoAcabou, outrosMandatos, periodoDe, compararMandatos } from "./legislatura.js";
 import { CARGOS, cargoPadrao, cargoPorRota, cargoPorRotaAntiga, fmtBRL, fmtDec, fmtInt, fmtPct, fmtPct0, getJSON, juntarLista, lerTotais, METRICAS_CAMARA, projetosTxt, textoLeis, VOTO_CAMARA } from "./cargos.js";
-import { ehConhecido } from "./conhecidos.js";
+import { conhecidosPrimeiro, ehConhecido } from "./conhecidos.js";
 import { paginaSenador } from "./senado.js";
 import { blocoLigacoes, paginaEleito } from "./eleitos.js";
 import { eleicaoDoMandato, iniciais, lerLigacoes } from "./eleitos-dados.js";
@@ -31,7 +32,10 @@ import { ligarMovimento, trocarPagina } from "./movimento.js";
 import { avisoSituacao, contar, lerPoliticos, linkDe, paginaEstado, paginaPoliticos, partidoDe, ufDe, voltarAoEstado } from "./politicos.js";
 import { tituloSimples } from "./pautas-regras.js";
 import { icone } from "./icones.js";
-import { compartilharCartao, decodificar, montarCartao, renderCartao } from "./cartao-afinidade.js";
+import { codificar, decodificar, montarCartao, renderCartao } from "./cartao-afinidade.js";
+import { blocoDoCartao, cartaoVotaria } from "./cartao-imagem.js";
+import { paginaPensa } from "./pensa.js";
+import { porPartido } from "./pensa-conta.js";
 import { botaoCompartilhar } from "./compartilhar.js";
 import { fimDeJogo, linkProximoJogo } from "./fim-jogo.js";
 import { embaralhar, escolhaDosJogos, lerVotos, montarMesas, perguntaDaMesa, sortear } from "./jogos.js";
@@ -231,7 +235,51 @@ function iconeLupa() {
   });
 }
 
-// ---------- Motor de Cálculo de Afinidade & Espectro Político ----------
+// ---------- Motor de Cálculo de Afinidade ----------
+// Ordem das pautas, tirada dos próprios votos: cada uma é a que melhor separa os deputados que as
+// anteriores ainda deixam juntos. Assim o teste curto fica contido no médio, e o médio no completo.
+const ordensDePautas = new WeakMap();
+function ordemDasPautas() {
+  let ordem = ordensDePautas.get(afinidade);
+  if (ordem) return ordem;
+  let grupos = [afinidade.votos.map(([, seq]) => seq)];
+  const livres = afinidade.pautas.map((_, i) => i);
+  ordem = [];
+  while (livres.length) {
+    let melhor = null;
+    let menor = Infinity;
+    for (const i of livres) {
+      let custo = 0;
+      for (const grupo of grupos) {
+        let s = 0;
+        let n = 0;
+        for (const seq of grupo) {
+          if (seq[i] === "S") s++;
+          else if (seq[i] === "N") n++;
+        }
+        custo += (Math.max(s, n) + grupo.length - s - n) ** 2 + Math.min(s, n) ** 2;
+      }
+      if (custo < menor) {
+        menor = custo;
+        melhor = i;
+      }
+    }
+    livres.splice(livres.indexOf(melhor), 1);
+    ordem.push(afinidade.pautas[melhor]);
+    grupos = grupos.flatMap((grupo) => {
+      const s = grupo.filter((seq) => seq[melhor] === "S").length;
+      const n = grupo.filter((seq) => seq[melhor] === "N").length;
+      const lado = s <= n ? "S" : "N";
+      return [grupo.filter((seq) => seq[melhor] === lado), grupo.filter((seq) => seq[melhor] !== lado)].filter((g) => g.length);
+    });
+  }
+  ordensDePautas.set(afinidade, ordem);
+  return ordem;
+}
+
+// Pautas que a pessoa já viu nesta visita.
+const pautasVistas = new Set();
+
 function calcularAfinidade(respostas, pautasSel) {
   const pautas = pautasSel;
   // A sequência de votos segue a ordem de afinidade.pautas. O campo .idx é a posição em
@@ -241,12 +289,11 @@ function calcularAfinidade(respostas, pautasSel) {
 
   // 1. Afinidade individual com todos os 648 deputados
   const matches = [];
-  const partyAcc = new Map(); // partido -> { ig, tot }
 
   // Só entra quem votou em pelo menos 60% das pautas que a pessoa respondeu: com 2 ou 3 votos
   // em comum, "100%" não quer dizer nada.
   const respondidas = respostas.slice(0, qtdPerguntas).filter((r) => r === "S" || r === "N").length;
-  const minComum = Math.max(2, Math.ceil(respondidas * 0.6));
+  const minComum = Math.max(3, Math.ceil(respondidas * 0.6));
 
   for (const [did, seq] of afinidade.votos) {
     const dep = porId.get(did);
@@ -260,10 +307,6 @@ function calcularAfinidade(respostas, pautasSel) {
       if (votoDep === "S" || votoDep === "N") {
         comuns++;
         if (votoDep === resp) iguais++;
-        const st = partyAcc.get(dep.siglaPartido) || { ig: 0, tot: 0 };
-        st.tot++;
-        if (votoDep === resp) st.ig++;
-        partyAcc.set(dep.siglaPartido, st);
       }
     }
     if (comuns >= minComum) {
@@ -271,34 +314,23 @@ function calcularAfinidade(respostas, pautasSel) {
     }
   }
 
-  matches.sort((a, b) => b.pct - a.pct || b.comuns - a.comuns);
+  // Empate de resultado: primeiro os nomes conhecidos, depois ordem alfabética (a ordenação é estável).
+  const porDep = new Map(matches.map((m) => [m.dep, m]));
+  const porNome = matches.map((m) => m.dep).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+  const ordenados = conhecidosPrimeiro(porNome)
+    .map((d) => porDep.get(d))
+    .sort((a, b) => b.pct - a.pct || b.comuns - a.comuns);
 
-  // 2. Afinidade por Partido
-  const partidos = [...partyAcc.entries()]
-    .filter(([, v]) => v.tot >= Math.max(10, qtdPerguntas * 2))
-    .map(([sigla, v]) => ({ sigla, pct: (100 * v.ig) / v.tot }))
-    .sort((a, b) => b.pct - a.pct);
+  // 2. Partidos: média dos deputados comparáveis de cada um (só com 5 ou mais).
+  const partidos = porPartido(ordenados, (m) => m.dep.siglaPartido);
 
-  // 3. Eixos Políticos (Econômico & Costumes/Institucional) + Governo vs Oposição
-  // dir = +1 significa que votar "Sim" alinha ao polo Governista/Progressista/Estadista (-1 no eixo X clássico esq..dir -> vamos mapear -100 = Esquerda/Progressista, +100 = Direita/Conservador)
-  let econSoma = 0, econN = 0;
-  let costSoma = 0, costN = 0;
+  // 3. Governo federal: só votações em que ele orientou Sim ou Não
   let govIguais = 0, govTot = 0;
 
   for (let k = 0; k < qtdPerguntas; k++) {
     const resp = respostas[k];
     if (resp !== "S" && resp !== "N") continue;
     const p = pautas[k];
-    // Se p.dir === 1 (pauta progressista/governista) e usuário votou Sim -> -1 (esquerda). Se votou Não -> +1 (direita).
-    // Se p.dir === -1 (pauta conservadora/oposição) e usuário votou Sim -> +1 (direita). Se votou Não -> -1 (esquerda).
-    const sinalDireita = (resp === "S" ? 1 : -1) * (p.dir === -1 ? 1 : -1);
-    if (p.eixo === "econ") {
-      econSoma += sinalDireita;
-      econN++;
-    } else {
-      costSoma += sinalDireita;
-      costN++;
-    }
     if (p.gov === "Sim" || p.gov === "Não") {
       govTot++;
       const govCod = p.gov === "Sim" ? "S" : "N";
@@ -306,18 +338,7 @@ function calcularAfinidade(respostas, pautasSel) {
     }
   }
 
-  const eixoEcon = econN ? Math.round((100 * econSoma) / econN) : 0; // -100 (Estado/Redistribuição) a +100 (Mercado/Desoneração)
-  const eixoCost = costN ? Math.round((100 * costSoma) / costN) : 0; // -100 (Progressista) a +100 (Conservador)
-  const mediaGeral = Math.round(((econN ? eixoEcon : 0) + (costN ? eixoCost : 0)) / ((econN ? 1 : 0) + (costN ? 1 : 0) || 1));
-  const govPct = govTot ? Math.round((100 * govIguais) / govTot) : null;
-
-  let perfilRotulo = "Centro / Independente";
-  if (mediaGeral <= -45) perfilRotulo = "Campo Progressista / Esquerda";
-  else if (mediaGeral < -15) perfilRotulo = "Centro-Esquerda";
-  else if (mediaGeral >= 45) perfilRotulo = "Campo Conservador / Direita";
-  else if (mediaGeral > 15) perfilRotulo = "Centro-Direita";
-
-  return { matches, partidos, eixoEcon, eixoCost, mediaGeral, govPct, perfilRotulo, pautas };
+  return { matches: ordenados, partidos, govIguais, govTot, pautas, ordemVotos: posicao };
 }
 
 // ---------- Bloco Educativo de Pauta (Contexto + Os Dois Lados) ----------
@@ -365,7 +386,7 @@ function renderBlocoEducativoPauta(p, { aberto = true } = {}) {
 }
 
 // ---------- Teste de afinidade (#/afinidade) ----------
-function criarQuizWidget({ nivelInicial = "rapido" } = {}) {
+function criarQuizWidget({ nivelInicial = "rapido", aoMudarNivel = null } = {}) {
   let nivel = nivelInicial;
   let passo = 0;
   let respostas = [];
@@ -373,24 +394,46 @@ function criarQuizWidget({ nivelInicial = "rapido" } = {}) {
   const wrap = h("div", {});
   const card = h("div", { class: "quiz-card", "aria-live": "polite" });
 
-  function qtdAtual() {
-    return afinidade.niveis[nivel] || 5;
-  }
+  const qtdAtual = () => niveisDoTeste(afinidade.pautas.length).find(([n]) => n === nivel)[1];
+  const pautasPadrao = () => ordemDasPautas().slice(0, qtdAtual());
 
+  // Outras votações: primeiro as que a pessoa ainda não viu; o teste completo repete todas.
   function sortearPautasNivel(total) {
-    // Para o completo (25) usa todas; para rápido e médio sorteia aleatoriamente do pool de 25
-    if (total >= afinidade.pautas.length) return afinidade.pautas.slice();
-    return afinidade.pautas.slice().sort(() => Math.random() - 0.5).slice(0, total);
+    if (total >= afinidade.pautas.length) return ordemDasPautas().slice();
+    const ineditas = embaralhar(afinidade.pautas.filter((p) => !pautasVistas.has(p)));
+    const vistas = embaralhar(afinidade.pautas.filter((p) => pautasVistas.has(p)));
+    return [...ineditas, ...vistas].slice(0, total);
   }
 
-  let pautasSelecionadas = sortearPautasNivel(qtdAtual());
+  let pautasSelecionadas = pautasPadrao();
+
+  function comecar(pautas, anteriores = []) {
+    pautasSelecionadas = pautas;
+    respostas = anteriores.slice();
+    passo = respostas.length;
+    render();
+  }
+
+  // Volta à pergunta depois de um botão do resultado, que fica bem abaixo dela.
+  const verPergunta = () => requestAnimationFrame(() => card.scrollIntoView({ block: "start", behavior: "instant" }));
 
   function reiniciar(novoNivel) {
     nivel = novoNivel;
-    passo = 0;
-    respostas = [];
-    pautasSelecionadas = sortearPautasNivel(qtdAtual());
-    render();
+    comecar(pautasPadrao());
+  }
+
+  function refazer() {
+    comecar(sortearPautasNivel(qtdAtual()));
+    verPergunta();
+  }
+
+  // Sobe de nível sem perguntar de novo: as respondidas ficam na frente.
+  function continuar(novoNivel, anteriores) {
+    nivel = novoNivel;
+    aoMudarNivel?.(novoNivel);
+    const feitas = anteriores.pautas;
+    comecar([...feitas, ...ordemDasPautas().filter((p) => !feitas.includes(p))].slice(0, qtdAtual()), anteriores.respostas);
+    verPergunta();
   }
 
   function render() {
@@ -399,6 +442,7 @@ function criarQuizWidget({ nivelInicial = "rapido" } = {}) {
 
     if (passo < total) {
       const p = pautas[passo];
+      pautasVistas.add(p);
       const contextoAntes = window.innerWidth >= 768;
       const steps = h(
         "div",
@@ -487,17 +531,18 @@ function criarQuizWidget({ nivelInicial = "rapido" } = {}) {
     const res = calcularAfinidade(respostas, pautasSelecionadas);
     const respondidas = respostas.filter((r) => r === "S" || r === "N").length;
 
-    if (respondidas < 2 || !res.matches.length) {
+    if (respondidas < 3 || !res.matches.length) {
       card.replaceChildren(
-        h("h2", { class: "quiz-title" }, respondidas < 2 ? "Responda pelo menos 2 votações para ver o resultado." : "Faltou resposta para comparar. Pule menos votações."),
-        h("button", { type: "button", class: "btn-dark", onclick: () => reiniciar(nivel) }, "Recomeçar teste")
+        h("h2", { class: "quiz-title" }, respondidas < 3 ? "Responda pelo menos 3 votações para ver o resultado." : "Faltou resposta para comparar. Pule menos votações."),
+        h("button", { type: "button", class: "btn-dark", onclick: refazer }, "Recomeçar teste")
       );
       return;
     }
 
     // Resultado completo na página #/afinidade
-    card.replaceChildren(renderResultadoCompletoAfinidade(res, respostas, nivel, reiniciar));
-    requestAnimationFrame(() => card.querySelector(".cartao-afinidade")?.scrollIntoView({ block: "start", behavior: "instant" }));
+    const anteriores = { pautas: pautas.slice(), respostas: respostas.slice() };
+    card.replaceChildren(renderResultadoCompletoAfinidade(res, respostas, nivel, (destino) => continuar(destino, anteriores), refazer));
+    requestAnimationFrame(() => card.querySelector(".votaria-destaque")?.scrollIntoView({ block: "start", behavior: "instant" }));
   }
 
   wrap.append(card);
@@ -505,163 +550,165 @@ function criarQuizWidget({ nivelInicial = "rapido" } = {}) {
   return { el: wrap, reiniciar };
 }
 
-function renderBussolaSVG(x, y) {
-  // x: -100..100 (esquerda..direita econômica), y: -100..100 (progressista..conservador; invertido no SVG onde topo = conservador, base = progressista)
-  const cx = 180 + (x / 100) * 100;
-  const cy = 155 - (y / 100) * 100;
-  return h("div", {
-    html: `
-    <svg class="compass-svg" viewBox="0 0 360 310" role="img" aria-label="Mapa político em dois eixos">
-      <rect x="70" y="45" width="220" height="220" fill="var(--bg-suave)" stroke="#141414" stroke-width="1"/>
-      <line x1="180" y1="45" x2="180" y2="265" stroke="#85898B" stroke-dasharray="3 3"/>
-      <line x1="70" y1="155" x2="290" y2="155" stroke="#85898B" stroke-dasharray="3 3"/>
-      <text x="180" y="30" text-anchor="middle" font-family="inherit" font-size="13" fill="#141414">Conservador</text>
-      <text x="180" y="288" text-anchor="middle" font-family="inherit" font-size="13" fill="#141414">Progressista</text>
-      <text x="62" y="158" text-anchor="end" font-family="inherit" font-size="13" fill="#141414">Estado</text>
-      <text x="298" y="158" text-anchor="start" font-family="inherit" font-size="13" fill="#141414">Mercado</text>
-      <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="14" fill="rgba(20,20,20,0.12)"/>
-      <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="6.5" fill="var(--cor)" stroke="#FFFFFF" stroke-width="2"/>
-    </svg>`,
+// Avisa quando a lista corta um empate.
+function linhaEmpate(matches, mostrados) {
+  const ultimo = matches[mostrados - 1];
+  const n = matches.slice(mostrados).filter((m) => m.pct === ultimo.pct && m.comuns === ultimo.comuns).length;
+  if (!n) return null;
+  return h("p", { class: "quiz-meta", style: "margin:0.6rem 0 0;" }, n === 1 ? "Outro deputado teve o mesmo resultado." : `Outros ${fmtInt(n)} deputados tiveram o mesmo resultado.`);
+}
+
+function linhaMatch(m, baixo = false) {
+  return h(
+    "li",
+    { class: "match-item" },
+    h(
+      "a",
+      { href: `#/deputado/${m.dep.id}` },
+      imgDeputado(m.dep),
+      h(
+        "div",
+        {},
+        h("strong", { style: baixo ? "display:block;" : "display:block; font-size:1.02rem;" }, m.dep.nome),
+        h("span", { class: "quiz-meta", style: "margin:0;" }, `${m.dep.siglaPartido}, ${m.dep.siglaUf}, ${m.iguais} de ${m.comuns} votos iguais`)
+      ),
+      h("span", { class: baixo ? "match-pct low" : "match-pct" }, fmtPct0(m.pct))
+    )
+  );
+}
+
+// Para cada tema das votações respondidas, o partido com que a pessoa mais votou junto.
+function porTema(res, respostas) {
+  const temas = new Map();
+  res.pautas.forEach((p, k) => {
+    if (respostas[k] === "S" || respostas[k] === "N") temas.set(p.tema, [...(temas.get(p.tema) || []), k]);
+  });
+  return [...temas].flatMap(([tema, ks]) => {
+    const conta = new Map(res.partidos.map((p) => [p.sigla, [0, 0]]));
+    for (const m of res.matches) {
+      const c = conta.get(m.dep.siglaPartido);
+      if (!c) continue;
+      for (const k of ks) {
+        const voto = m.seq[res.ordemVotos[k]];
+        if (voto !== "S" && voto !== "N") continue;
+        c[1]++;
+        if (voto === respostas[k]) c[0]++;
+      }
+    }
+    // Empate fica com o partido mais próximo no geral (a ordem de res.partidos).
+    const melhor = [...conta].filter(([, [, total]]) => total >= 5).sort((a, b) => b[1][0] / b[1][1] - a[1][0] / a[1][1])[0];
+    return melhor ? [{ tema, sigla: melhor[0], pct: (100 * melhor[1][0]) / melhor[1][1], votacoes: ks.length }] : [];
   });
 }
 
-function renderResultadoCompletoAfinidade(res, respostas, nivel, reiniciar) {
-  const topMais = res.matches.slice(0, 8);
-  const topMenos = res.matches.slice(-5).reverse();
-  const cartao = montarCartao(res, ehConhecido);
+const votoDado = (v) => h("span", { class: `voto-${v}` }, v === "S" ? "Sim" : "Não");
+const barraDePartido = (p) =>
+  h(
+    "div",
+    { class: "party-bar-item" },
+    h("span", {}, p.sigla),
+    h("div", { class: "track-line" }, h("div", { class: "track-fill-b", style: `inline-size:${p.pct.toFixed(1)}%` })),
+    h("span", { style: "text-align:end;" }, fmtPct0(p.pct))
+  );
+const tituloDaParte = (texto) => h("h3", { class: "titulo-md pensa-titulo" }, texto);
+
+function compartilharVotaria(res) {
+  const [primeiro] = res.matches;
+  const dados = { primeiro, proximos: res.matches.slice(1, 4), partidos: res.partidos.slice(0, 3) };
+  return blocoDoCartao({
+    desenhar: () => cartaoVotaria(dados),
+    arquivo: "com-quem-eu-votaria.png",
+    titulo: "Com quem eu votaria",
+    texto: `Quem mais vota como eu na Câmara é ${primeiro.dep.nome} (${fmtPct0(primeiro.pct)}). Faça o seu:`,
+    url: `${location.origin}/afinidade/r/${codificar(montarCartao(res))}`,
+    alt: `Cartão com o seu resultado: ${primeiro.dep.nome} em primeiro`,
+  });
+}
+
+function renderResultadoCompletoAfinidade(res, respostas, nivel, subirPara, refazer) {
+  const [primeiro] = res.matches;
+  const seguintes = res.matches.slice(1, 5);
+  const diferentes = res.matches.slice(1).slice(-3).reverse();
+  const niveis = niveisDoTeste(afinidade.pautas.length);
+  const proximo = niveis[niveis.findIndex(([n]) => n === nivel) + 1];
+  const temas = porTema(res, respostas);
+  const discordam = res.pautas.flatMap((p, k) => {
+    const meu = respostas[k];
+    const dele = primeiro.seq[res.ordemVotos[k]];
+    return (meu === "S" || meu === "N") && (dele === "S" || dele === "N") && meu !== dele ? [{ p, meu, dele }] : [];
+  });
+  const maisPartidos = h("div", { class: "party-bar-list" }, res.partidos.slice(0, 5).map(barraDePartido));
 
   return h(
     "div",
-    {},
-    h("div", { class: "cartao-topo" }, renderCartao(cartao, porId), compartilharCartao(cartao, porId)),
+    { class: "votaria" },
+    blocoPrecisao(h, "votaria", niveis.find(([n]) => n === nivel)[1], !proximo),
+    // 1. Deputado mais próximo
+    h(
+      "a",
+      { class: "votaria-destaque", href: `#/deputado/${primeiro.dep.id}` },
+      h("span", { class: "nota-pequena" }, "Quem votou mais parecido com você"),
+      imgDeputado(primeiro.dep),
+      h("strong", { class: "votaria-nome" }, primeiro.dep.nome),
+      h("span", {}, `${primeiro.dep.siglaPartido}, ${primeiro.dep.siglaUf}`),
+      h("strong", { class: "votaria-pct" }, fmtPct0(primeiro.pct)),
+      h("span", {}, `Vocês votariam igual em ${primeiro.iguais} de ${primeiro.comuns} votações.`)
+    ),
+    linhaEmpate(res.matches, 1),
+    h("button", { type: "button", class: "quiz-skip", onclick: (e) => e.currentTarget.closest(".votaria").querySelector(".votaria-cartao").scrollIntoView() }, "Compartilhar meu resultado"),
+
+    // 2. Próximos 4
+    seguintes.length > 0 && [tituloDaParte("Em seguida"), h("ul", { class: "match-list" }, seguintes.map((m) => linhaMatch(m))), linhaEmpate(res.matches, 1 + seguintes.length)],
+
+    // 3. Partidos
+    res.partidos.length > 0 && [
+      tituloDaParte("Partidos, do mais próximo ao mais distante"),
+      h("p", { class: "nota-pequena" }, "Média dos deputados de cada partido. Só entram partidos com 5 ou mais deputados comparáveis."),
+      maisPartidos,
+      res.partidos.length > 5 &&
+        h("button", {
+          type: "button",
+          class: "quiz-skip",
+          onclick: (e) => {
+            maisPartidos.replaceChildren(...res.partidos.map(barraDePartido));
+            e.currentTarget.remove();
+          },
+        }, "Ver todos"),
+    ],
+
+    // 4. Por tema
+    temas.length > 0 && [
+      tituloDaParte("Por tema"),
+      h("p", { class: "nota-pequena" }, "O partido com que você mais votou junto em cada tema. Tema com poucas votações diz pouco."),
+      h("ul", { class: "votaria-temas" }, temas.map((t) => h("li", {}, h("span", {}, t.tema, h("span", { class: "nota-pequena pensa-bloco" }, t.votacoes === 1 ? "1 votação" : `${t.votacoes} votações`)), h("strong", {}, `${t.sigla}, ${fmtPct0(t.pct)}`)))),
+    ],
+
+    // 5. Onde discordam
+    tituloDaParte(`Onde você e ${primeiro.dep.nome} discordam`),
+    discordam.length
+      ? h("ul", { class: "votaria-discordam" }, discordam.map(({ p, meu, dele }) => h("li", {}, h("span", {}, p.titulo, h("span", { class: "nota-pequena pensa-bloco" }, p.cod)), h("span", {}, "Você: ", votoDado(meu)), h("span", {}, `${primeiro.dep.nome}: `, votoDado(dele)))))
+      : h("p", {}, "Vocês não votaram diferente em nenhuma das votações em comum."),
+
+    // 6. Mais diferentes
+    diferentes.length > 0 && [tituloDaParte("Quem votaria mais diferente de você"), h("ul", { class: "match-list" }, diferentes.map((m) => linhaMatch(m, true)))],
+
+    // 7. Avisos
     h(
       "div",
-      { style: "display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-end; gap:1rem; padding-block-end:1.25rem; border-block-end:1px solid var(--line);" },
+      { class: "pensa-precisao" },
+      h("p", {}, "Isso mede semelhança de voto, não se você é de esquerda ou de direita. Para isso, faça o teste ", h("a", { class: "link", href: "#/pensa" }, "O que você pensa"), "."),
+      proximo && h("p", {}, `Com mais votações o resultado fica mais certo. O teste de ${afinidade.pautas.length} é o mais preciso.`),
+      res.govTot >= 5 && h("p", {}, `Você votou como o governo federal pediu em ${res.govIguais} de ${res.govTot} votações.`),
+      h("p", { class: "nota-pequena" }, `Calculado contra todos os ${indice.length} deputados deste mandato nas pautas que você respondeu.${notaPautas()}`),
       h(
         "div",
-        {},
-        h("p", { class: "quiz-meta" }, "Pelas suas respostas, você está em:"),
-        h("h2", { class: "titulo-lg" }, res.perfilRotulo),
-        h(
-          "p",
-          { style: "color:var(--ink-soft); margin:0.4rem 0 0;" },
-          `Calculado contra todos os ${indice.length} deputados deste mandato nas pautas que você respondeu.${notaPautas()}`
-        )
-      ),
-      h(
-        "div",
-        { style: "display:flex; gap:0.6rem; flex-wrap:wrap;" },
-        nivel !== "completo"
-          ? h(
-              "button",
-              {
-                type: "button",
-                class: "btn-dark btn-sm",
-                onclick: () => reiniciar(nivel === "rapido" ? "medio" : "completo"),
-              },
-              nivel === "rapido" ? "Responder 12 votações" : "Responder 25 votações"
-            )
-          : null,
-        h("button", { type: "button", class: "btn-outline btn-sm", onclick: () => reiniciar(nivel) }, "Refazer este teste")
+        { class: "pensa-acoes" },
+        proximo && h("button", { type: "button", class: "btn-dark", onclick: () => subirPara(proximo[0]) }, `Responder ${proximo[1]} votações`),
+        h("button", { type: "button", class: "btn-outline", onclick: refazer }, proximo ? "Responder outras votações" : "Refazer este teste")
       )
     ),
 
-    h(
-      "div",
-      { class: "results-grid" },
-      // Coluna esquerda: Deputados mais próximos e mais distantes
-      h(
-        "div",
-        {},
-        h("h3", { class: "titulo-md", style: "margin-block-end:0.85rem;" }, "Deputados que votaram mais parecido com você"),
-        h(
-          "ul",
-          { class: "match-list" },
-          topMais.map((m) =>
-            h(
-              "li",
-              { class: "match-item" },
-              h(
-                "a",
-                { href: `#/deputado/${m.dep.id}` },
-                imgDeputado(m.dep),
-                h(
-                  "div",
-                  {},
-                  h("strong", { style: "display:block; font-size:1.02rem;" }, m.dep.nome),
-                  h("span", { class: "quiz-meta", style: "margin:0;" }, `${m.dep.siglaPartido}, ${m.dep.siglaUf}, ${m.iguais} de ${m.comuns} votos iguais`)
-                ),
-                h("span", { class: "match-pct" }, fmtPct0(m.pct))
-              )
-            )
-          )
-        ),
-
-        h("h3", { class: "titulo-md", style: "margin-block:2rem 0.85rem;" }, "Quem votou mais diferente de você"),
-        h(
-          "ul",
-          { class: "match-list" },
-          topMenos.map((m) =>
-            h(
-              "li",
-              { class: "match-item" },
-              h(
-                "a",
-                { href: `#/deputado/${m.dep.id}` },
-                imgDeputado(m.dep),
-                h(
-                  "div",
-                  {},
-                  h("strong", { style: "display:block;" }, m.dep.nome),
-                  h("span", { class: "quiz-meta", style: "margin:0;" }, `${m.dep.siglaPartido}, ${m.dep.siglaUf}, ${m.iguais} de ${m.comuns} votos iguais`)
-                ),
-                h("span", { class: "match-pct low" }, fmtPct0(m.pct))
-              )
-            )
-          )
-        )
-      ),
-
-      // Coluna direita: Bússola 2D + Partidos + Alinhamento com Governo
-      h(
-        "div",
-        { style: "display:grid; gap:1.5rem; align-content:start;" },
-        h(
-          "div",
-          { class: "spectrum-card" },
-          h("h3", { class: "titulo-md" }, "Sua posição na bússola"),
-          renderBussolaSVG(res.eixoEcon, res.eixoCost),
-          h(
-            "div",
-            { style: "display:grid; gap:0.4rem; font-size:0.85rem; color:var(--ink-soft);" },
-            h("div", {}, h("strong", {}, "Economia: "), res.eixoEcon < -15 ? "Mais favorável ao Estado e tributação progressiva" : res.eixoEcon > 15 ? "Mais favorável ao mercado e desoneração" : "Equilibrado entre Estado e mercado"),
-            h("div", {}, h("strong", {}, "Costumes e instituições: "), res.eixoCost < -15 ? "Mais alinhado a pautas progressistas e direitos" : res.eixoCost > 15 ? "Mais alinhado a pautas conservadoras e rigor penal" : "Posição intermediária"),
-            res.govPct != null
-              ? h("div", {}, h("strong", {}, "Governo federal: "), `você concordou com o que o governo pediu em ${res.govPct}% das votações.`)
-              : null
-          )
-        ),
-
-        h(
-          "div",
-          { class: "spectrum-card" },
-          h("h3", { class: "titulo-md" }, "Partidos mais próximos de você"),
-          h(
-            "div",
-            { class: "party-bar-list" },
-            res.partidos.slice(0, 8).map((pt) =>
-              h(
-                "div",
-                { class: "party-bar-item" },
-                h("span", {}, pt.sigla),
-                h("div", { class: "track-line" }, h("div", { class: "track-fill-b", style: `inline-size:${pt.pct.toFixed(1)}%` })),
-                h("span", { style: "text-align:end;" }, fmtPct0(pt.pct))
-              )
-            )
-          )
-        )
-      )
-    ),
+    h("div", { class: "votaria-cartao" }, tituloDaParte("Compartilhar"), compartilharVotaria(res)),
 
     // Gabarito das pautas respondidas
     h(
@@ -673,7 +720,7 @@ function renderResultadoCompletoAfinidade(res, respostas, nivel, reiniciar) {
         linhas: res.pautas.map((p, i) => [
           `${p.cod}: ${p.titulo}`,
           p.tema,
-          respostas[i] === "S" ? h("span", { class: "voto-S" }, "Sim") : respostas[i] === "N" ? h("span", { class: "voto-N" }, "Não") : "Pulou",
+          respostas[i] === "S" || respostas[i] === "N" ? votoDado(respostas[i]) : "Pulou",
           `${fmtInt(p.placar[0])} × ${fmtInt(p.placar[1])}`,
           p.gov || "Liberado",
         ]),
@@ -849,6 +896,13 @@ async function paginaHome() {
     leituraUF
   );
 
+  const secTestes = h("section", { class: "container secao-caminhos" },
+    h("h2", { class: "titulo-bloco" }, "Dois testes sobre você"),
+    caminhos([
+      temTeste() && ["#/afinidade", "Como você votaria", "Responda votações reais e veja com quem você votaria junto."],
+      ["#/pensa", "O que você pensa", "Responda o que acha e veja onde você fica em 8 temas."],
+    ]));
+
   const secPesquisa = h("section", { class: "faixa-pesquisa" },
     h("div", { class: "container secao-caminhos" },
       h("h2", { class: "titulo-bloco" }, "Para pesquisar a fundo"),
@@ -859,7 +913,7 @@ async function paginaHome() {
         ["#/metodologia", "De onde vem cada número", "Só fontes oficiais, com a conta explicada"],
       ])));
 
-  return h("div", {}, secHero, secPainel, h("section", { class: `container${secCusto ? " lado-a-lado" : ""} custo-e-estados` }, secCusto, secEstados), secPesquisa);
+  return h("div", {}, secHero, secPainel, h("section", { class: `container${secCusto ? " lado-a-lado" : ""} custo-e-estados` }, secCusto, secEstados), secTestes, secPesquisa);
 }
 
 // Link de quem não está na legislatura em tela (não se reelegeu, ou é novo).
@@ -1502,32 +1556,33 @@ async function paginaAfinidade(params) {
     return h(
       "section",
       { class: "container section-pad" },
-      h("h1", { class: "titulo-lg" }, "Teste de afinidade"),
+      h("h1", { class: "titulo-lg" }, "Como você votaria"),
       h("p", { class: "lead-copy" }, `Não há teste para o mandato ${periodo()}.`)
     );
   }
   const recebido = cartaoRecebido(params.get("r"));
   if (recebido) return paginaResultadoRecebido(recebido);
   const nivelParam = params.get("nivel");
-  let nivel = ["rapido", "medio", "completo"].includes(nivelParam) ? nivelParam : "medio";
+  const niveis = niveisDoTeste(afinidade.pautas.length);
+  const pedido = ["rapido", "medio", "completo"].includes(nivelParam) ? nivelParam : "medio";
+  // Sem um médio separado, o endereço antigo dele abre o completo.
+  let nivel = niveis.some(([n]) => n === pedido) ? pedido : "completo";
 
-  const widget = criarQuizWidget({ nivelInicial: nivel });
-  const seletor = h("div", { class: "tier-selector", role: "group", "aria-label": "Quantas votações responder" });
-
-  const opcoes = [
-    ["rapido", "5 votações", "1 min"],
-    ["medio", "12 votações", "3 min"],
-    ["completo", "25 votações", "6 min"],
-  ];
-
-  function trocarNivel(novo) {
+  const seletor = h("div", { class: "tier-selector", role: "group", "aria-label": "Quantas votações responder", style: `--niveis:${niveis.length}` });
+  // O botão do resultado também sobe de nível: seletor e endereço acompanham.
+  function marcarNivel(novo) {
     nivel = novo;
     trocarEndereco(`#/afinidade?nivel=${novo}`);
     for (const b of seletor.children) b.setAttribute("aria-pressed", String(b.dataset.n === novo));
+  }
+  const widget = criarQuizWidget({ nivelInicial: nivel, aoMudarNivel: marcarNivel });
+
+  function trocarNivel(novo) {
+    marcarNivel(novo);
     widget.reiniciar(novo);
   }
 
-  for (const [cod, rot, tempo] of opcoes) {
+  for (const [cod, total] of niveis) {
     seletor.append(
       h(
         "button",
@@ -1538,8 +1593,9 @@ async function paginaAfinidade(params) {
           "aria-pressed": String(cod === nivel),
           onclick: () => trocarNivel(cod),
         },
-        h("span", {}, rot),
-        h("span", { class: "tier-tempo" }, tempo)
+        h("span", {}, `${total} votações`),
+        h("span", { class: "tier-tempo" }, `${Math.max(1, Math.round((total * 15) / 60))} min`),
+        h("span", { class: "tier-precisao" }, textoDaPrecisao("votaria", total, cod === "completo"))
       )
     );
   }
@@ -1559,7 +1615,13 @@ async function paginaAfinidade(params) {
           { class: "lead-copy" },
           `Vote em propostas reais e compare com ${fmtInt(indice.length)} deputados federais. Suas respostas não são salvas nem enviadas.`
         ),
-        seletor
+        seletor,
+        h(
+          "details",
+          { class: "quiz-meta", style: "margin:0.85rem 0 0;" },
+          h("summary", {}, "Entenda a precisão"),
+          h("p", {}, `É quantas vezes, em 100, o partido mais próximo de um teste curto está entre os 3 primeiros partidos do teste de ${afinidade.pautas.length}.`)
+        )
       )
     ),
     h("section", { class: "container section-pad teste-corpo" }, widget.el)
@@ -1579,7 +1641,7 @@ function paginaResultadoRecebido(cartao) {
   return h(
     "section",
     { class: "container section-pad", style: "padding-block-start:1.25rem;" },
-    h("h1", { class: "titulo-md", style: "margin-block-end:0.75rem;" }, "Teste de afinidade"),
+    h("h1", { class: "titulo-md", style: "margin-block-end:0.75rem;" }, "Como você votaria"),
     h(
       "div",
       { class: "cartao-topo" },
@@ -3076,6 +3138,7 @@ async function rotear() {
     eleito: "politicos",
     comparar: "comparar",
     afinidade: "afinidade",
+    pensa: "afinidade",
     jogos: "jogos",
     rankings: "rankings",
     renovacao: "politicos",
@@ -3116,6 +3179,10 @@ async function rotear() {
     }
     else if (partes[0] === "comparar") view = await paginaComparar(params);
     else if (partes[0] === "afinidade") view = await paginaAfinidade(params);
+    else if (partes[0] === "pensa") {
+      await carregarBase();
+      view = paginaPensa(params, { pautas: afinidade.pautas, votos: afinidade.votos, porId, imgDeputado });
+    }
     else if (partes[0] === "jogos") view = await paginaJogos(params);
     else if (partes[0] === "rankings") view = await paginaRankings(params);
     else if (partes[0] === "renovacao") view = await paginaRenovacao(params);
@@ -3163,6 +3230,11 @@ async function rotear() {
     document.documentElement.style.scrollBehavior = "auto";
     window.scrollTo(0, 0);
     if (params.get("aba") === "emendas") document.getElementById("emendas")?.scrollIntoView();
+    const creditos = params.get("ver") === "fotos" && document.getElementById("creditos-fotos");
+    if (creditos) {
+      creditos.open = true;
+      creditos.scrollIntoView();
+    }
     // Leitor de tela e teclado começam pela página nova, não pelo menu.
     if (rota > 1 && h1) {
       h1.tabIndex = -1;

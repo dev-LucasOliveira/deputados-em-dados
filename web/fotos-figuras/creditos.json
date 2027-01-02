@@ -1,0 +1,219 @@
+{
+ "abraham-lincoln": {
+  "nome": "Abraham Lincoln",
+  "arquivo": "fotos-figuras/abraham-lincoln.jpg",
+  "autor": "Alexander Gardner",
+  "licenca": "Public domain",
+  "origem": "https://commons.wikimedia.org/wiki/File:Abraham_Lincoln_O-77_matte_collodion_print.jpg"
+ },
+ "adam-smith": {
+  "nome": "Adam Smith",
+  "arquivo": "fotos-figuras/adam-smith.jpg",
+  "autor": "Unknown author",
+  "licenca": "Public domain",
+  "origem": "https://commons.wikimedia.org/wiki/File:Adam_Smith_The_Muir_portrait.jpg"
+ },
+ "alberto-pasqualini": {
+  "nome": "Alberto Pasqualini",
+  "arquivo": "fotos-figuras/alberto-pasqualini.jpg",
+  "autor": "Giovanni Leite",
+  "licenca": "CC BY-SA 4.0",
+  "origem": "https://commons.wikimedia.org/wiki/File:Alberto-Pasqualini.jpg"
+ },
+ "alexander-hamilton": {
+  "nome": "Alexander Hamilton",
+  "arquivo": "fotos-figuras/alexander-hamilton.jpg",
+  "autor": "John Trumbull / Giuseppe Ceracchi",
+  "licenca": "Public domain",
+  "origem": "https://commons.wikimedia.org/wiki/File:Alexander_Hamilton_(NPG).jpg"
+ },
+ "alexis-de-tocqueville": {
+  "nome": "Alexis de Tocqueville",
+  "arquivo": "fotos-figuras/alexis-de-tocqueville.jpg",
+  "autor": "Théodore Chassériau",
+  "licenca": "Public domain",
+  "origem": "https://commons.wikimedia.org/wiki/File:Portrait_of_Alexis_de_Tocqueville.jpg"
+ },
+ "edmund-burke": {
+  "nome": "Edmund Burke",
+  "arquivo": "fotos-figuras/edmund-burke.jpg",
+  "autor": "autor não informado",
+  "licenca": "Public domain",
+  "origem": "https://commons.wikimedia.org/wiki/File:Sir_Joshua_Reynolds_-_Edmund_Burke,_1729_-_1797._Statesman,_orator_and_author_-_PG_2362_-_National_Galleries_of_Scotland_(cropped).jpg"
+ },
+ "emma-goldman": {
+  "nome": "Emma Goldman",
+  "arquivo": "fotos-figuras/emma-goldman.jpg",
+  "autor": "Takuma Kajiwara",
+  "licenca": "Public domain",
+  "origem": "https://commons.wikimedia.org/wiki/File:Emma_Goldman_seated.jpg"
+ },
+ "florestan-fernandes": {
+  "nome": "Florestan Fernandes",
+  "arquivo": "fotos-figuras/florestan-fernandes.jpg",
+  "autor": "Biblioteca Digital Curt Nimuendajú",
+  "licenca": "CC BY 3.0",
+  "origem": "https://commons.wikimedia.org/wiki/File:Florestan_Fernandes_(cropped).jpg"
+ },
+ "franklin-roosevelt": {
+  "nome": "Franklin Roosevelt",
+  "arquivo": "fotos-figuras/franklin-roosevelt.jpg",
+  "autor": "Leon Perskie",
+  "licenca": "CC BY 2.0",
+  "origem": "https://commons.wikimedia.org/wiki/File:FDR-1944-Campaign-Portrait_(3x4_retouched,_cropped).jpg"
+ },
+ "frederic-bastiat": {
+  "nome": "Frédéric Bastiat",
+  "arquivo": "fotos-figuras/frederic-bastiat.jpg",
+  "autor": "Émile Desmaisons. Lithograph by Auguste-Hilaire Léveillé.",
+  "licenca": "Public domain",
+  "origem": "https://commons.wikimedia.org/wiki/File:Bastiat.jpg"
+ },
+ "friedrich-hayek": {
+  "nome": "Friedrich Hayek",
+  "arquivo": "fotos-figuras/friedrich-hayek.jpg",
+  "autor": "The original uploader was DickClarkMises at English Wikipedia .",
+  "licenca": "CC BY-SA 3.0",
+  "origem": "https://commons.wikimedia.org/wiki/File:Friedrich_Hayek_portrait.jpg"
+ },
+ "g-k-chesterton": {
+  "nome": "G. K. Chesterton",
+  "arquivo": "fotos-figuras/g-k-chesterton.jpg",
+  "autor": "Ernest Herbert Mills",
+  "licenca": "Public domain",
+  "origem": "https://commons.wikimedia.org/wiki/File:Gilbert_Chesterton.jpg"
+ },
+ "george-washington": {
+  "nome": "George Washington",
+  "arquivo": "fotos-figuras/george-washington.jpg",
+  "autor": "Gilbert Stuart",
+  "licenca": "Public domain",
+  "origem": "https://commons.wikimedia.org/wiki/File:Gilbert_Stuart_Williamstown_Portrait_of_George_Washington.jpg"
+ },
+ "immanuel-kant": {
+  "nome": "Immanuel Kant",
+  "arquivo": "fotos-figuras/immanuel-kant.jpg",
+  "autor": "Johann Gottlieb Becker (1720-1782)",
+  "licenca": "Public domain",
+  "origem": "https://commons.wikimedia.org/wiki/File:Immanuel_Kant_-_Gemaelde_1.jpg"
+ },
+ "john-stuart-mill": {
+  "nome": "John Stuart Mill",
+  "arquivo": "fotos-figuras/john-stuart-mill.jpg",
+  "autor": "London Stereoscopic Company",
+  "licenca": "Public domain",
+  "origem": "https://commons.wikimedia.org/wiki/File:John_Stuart_Mill_by_London_Stereoscopic_Company,_c1870.jpg"
+ },
+ "juscelino-kubitschek": {
+  "nome": "Juscelino Kubitschek",
+  "arquivo": "fotos-figuras/juscelino-kubitschek.jpg",
+  "autor": "Governo do Brasil",
+  "licenca": "Public domain",
+  "origem": "https://commons.wikimedia.org/wiki/File:Juscelino_Kubitschek_in_1956.jpg"
+ },
+ "karl-marx": {
+  "nome": "Karl Marx",
+  "arquivo": "fotos-figuras/karl-marx.jpg",
+  "autor": "John Jabez Edwin Mayall",
+  "licenca": "Public domain",
+  "origem": "https://commons.wikimedia.org/wiki/File:Karl_Marx_by_John_Jabez_Edwin_Mayall_1875_-_Restored.png"
+ },
+ "leao-xiii": {
+  "nome": "Leão XIII",
+  "arquivo": "fotos-figuras/leao-xiii.jpg",
+  "autor": "Braun et Compagnie",
+  "licenca": "Public domain",
+  "origem": "https://commons.wikimedia.org/wiki/File:Papa_Leone_XIII_(3x4_cropped).jpeg"
+ },
+ "ludwig-von-mises": {
+  "nome": "Ludwig von Mises",
+  "arquivo": "fotos-figuras/ludwig-von-mises.jpg",
+  "autor": "Ludwig von Mises Institute",
+  "licenca": "CC BY-SA 3.0",
+  "origem": "https://commons.wikimedia.org/wiki/File:Ludwig_von_Mises_(3x4_cropped).jpg"
+ },
+ "marco-aurelio": {
+  "nome": "Marco Aurélio",
+  "arquivo": "fotos-figuras/marco-aurelio.jpg",
+  "autor": "Daniel Martin",
+  "licenca": "CC BY-SA 4.0",
+  "origem": "https://commons.wikimedia.org/wiki/File:MSR-ra-61-b-1-DM.jpg"
+ },
+ "mikhail-bakunin": {
+  "nome": "Mikhail Bakunin",
+  "arquivo": "fotos-figuras/mikhail-bakunin.jpg",
+  "autor": "Nadar",
+  "licenca": "Public domain",
+  "origem": "https://commons.wikimedia.org/wiki/File:Mikhail_Bakunin_Nader_(3x4_cropped).jpg"
+ },
+ "murray-rothbard": {
+  "nome": "Murray Rothbard",
+  "arquivo": "fotos-figuras/murray-rothbard.jpg",
+  "autor": "Ludwig von Mises Institute",
+  "licenca": "CC BY 3.0",
+  "origem": "https://commons.wikimedia.org/wiki/File:Murray_Rothbard_Portrait.jpg"
+ },
+ "piotr-kropotkin": {
+  "nome": "Piotr Kropotkin",
+  "arquivo": "fotos-figuras/piotr-kropotkin.jpg",
+  "autor": "Nadar",
+  "licenca": "Public domain",
+  "origem": "https://commons.wikimedia.org/wiki/File:Peter_Kropotkin_circa_1900.jpg"
+ },
+ "platao": {
+  "nome": "Platão",
+  "arquivo": "fotos-figuras/platao.jpg",
+  "autor": "Marie-Lan Nguyen",
+  "licenca": "Public domain",
+  "origem": "https://commons.wikimedia.org/wiki/File:Plato_Silanion_Musei_Capitolini_MC1377.png"
+ },
+ "rosa-luxemburgo": {
+  "nome": "Rosa Luxemburgo",
+  "arquivo": "fotos-figuras/rosa-luxemburgo.jpg",
+  "autor": "Unknown author",
+  "licenca": "Public domain",
+  "origem": "https://commons.wikimedia.org/wiki/File:Rosa_Luxemburg_(cropped).jpg"
+ },
+ "rui-barbosa": {
+  "nome": "Rui Barbosa",
+  "arquivo": "fotos-figuras/rui-barbosa.jpg",
+  "autor": "Fitz Gerald",
+  "licenca": "Public domain",
+  "origem": "https://commons.wikimedia.org/wiki/File:Ruy_Barbosa_1907.jpg"
+ },
+ "simone-de-beauvoir": {
+  "nome": "Simone de Beauvoir",
+  "arquivo": "fotos-figuras/simone-de-beauvoir.jpg",
+  "autor": "Moshe Milner",
+  "licenca": "CC BY-SA 3.0",
+  "origem": "https://commons.wikimedia.org/wiki/File:Simone_De_Beauvoir_(cropped).jpg"
+ },
+ "thomas-jefferson": {
+  "nome": "Thomas Jefferson",
+  "arquivo": "fotos-figuras/thomas-jefferson.jpg",
+  "autor": "Rembrandt Peale",
+  "licenca": "Public domain",
+  "origem": "https://commons.wikimedia.org/wiki/File:Official_Presidential_portrait_of_Thomas_Jefferson_(by_Rembrandt_Peale,_1800).jpg"
+ },
+ "thomas-more": {
+  "nome": "Thomas More",
+  "arquivo": "fotos-figuras/thomas-more.jpg",
+  "autor": "Hans Holbein the Younger",
+  "licenca": "Public domain",
+  "origem": "https://commons.wikimedia.org/wiki/File:Hans_Holbein,_the_Younger_-_Sir_Thomas_More_-_Google_Art_Project.jpg"
+ },
+ "visconde-de-cairu": {
+  "nome": "Visconde de Cairu",
+  "arquivo": "fotos-figuras/visconde-de-cairu.jpg",
+  "autor": "Francisco Vieira de Campos (1865-1943)",
+  "licenca": "Public domain",
+  "origem": "https://commons.wikimedia.org/wiki/File:Francisco_Vieira_de_Campos_-_Jos%C3%A9_da_Silva_Lisboa,_Visconde_de_Cair%C3%BA,_1908,_Acervo_da_Associa%C3%A7%C3%A3o_Comercial_da_Bahia_(cropped).png"
+ },
+ "winston-churchill": {
+  "nome": "Winston Churchill",
+  "arquivo": "fotos-figuras/winston-churchill.jpg",
+  "autor": "autor não informado",
+  "licenca": "Public domain",
+  "origem": "https://commons.wikimedia.org/wiki/File:Sir_Winston_Churchill_-_19086236948_(restored).jpg"
+ }
+}

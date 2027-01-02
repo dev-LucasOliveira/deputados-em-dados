@@ -315,7 +315,8 @@ async function telaProposta(d, pedido) {
 
 const FIXAS = {
   pautas: ["O que a Câmara está decidindo", "Acompanhe as votações recentes e a próxima pauta, explicadas em linguagem simples.", "Pautas"],
-  afinidade: ["Quem vota mais parecido com você?", "Responda como votaria em propostas reais e veja os deputados que votam mais parecido.", "Teste de afinidade", "votos"],
+  afinidade: ["Quem vota mais parecido com você?", "Responda como votaria em propostas reais e veja os deputados que votam mais parecido.", "Como você votaria", "votos"],
+  pensa: ["O que você pensa sobre política?", "Teste de 24 a 96 afirmações: veja de qual campo político suas respostas ficam mais perto e quem pensa parecido. É uma estimativa, não um rótulo definitivo.", "O que você pensa", "barras"],
   rankings: ["Rankings dos políticos", "De presidente a vereador: quem está nas pontas de cada lista, cada cargo comparado só com ele mesmo.", "Rankings", "lupa"],
   metodologia: ["De onde vêm os números", "As fontes oficiais, como cada conta é feita e o que ainda falta.", "Sobre os dados", "lupa"],
 };

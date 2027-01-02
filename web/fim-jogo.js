@@ -42,6 +42,6 @@ export function fimDeJogo({ id, nome, linha, placar, detalhe, textoCompartilhar,
     recorde && el("div", {}, el("p", { class: "fim-recorde" }, recorde), el("p", { class: "cartao-suave" }, "O recorde fica só neste aparelho.")),
     botaoCompartilhar({ titulo: `${nome}, República Transparente`, texto: textoCompartilhar, url, classe: "btn-outline" }),
     repetir,
-    el("div", { class: "fim-links" }, linkProximoJogo(proximo), afinidade && el("a", { class: "link", href: afinidade }, "Fazer o teste de afinidade"))
+    el("div", { class: "fim-links" }, linkProximoJogo(proximo), afinidade && el("a", { class: "link", href: afinidade }, "Como você votaria"), el("a", { class: "link", href: "/pensa" }, "O que você pensa"))
   );
 }

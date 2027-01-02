@@ -79,7 +79,7 @@
       "destination": "/api/sitemap?parte=:parte"
     },
     {
-      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|jogos|rankings|renovacao|mais-votados|trocas|linha-do-tempo|quem-me-representa|como-meu-deputado-votou|seguindo|dados-abertos|correcoes|metodologia)",
+      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|pensa|jogos|rankings|renovacao|mais-votados|trocas|linha-do-tempo|quem-me-representa|como-meu-deputado-votou|seguindo|dados-abertos|correcoes|metodologia)",
       "has": [
         {
           "type": "header",
@@ -90,7 +90,7 @@
       "destination": "/api/pagina?rota=:rota"
     },
     {
-      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|jogos|rankings|renovacao|mais-votados|trocas|linha-do-tempo|quem-me-representa|como-meu-deputado-votou|seguindo|dados-abertos|correcoes|metodologia)/:resto(.*)",
+      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|pensa|jogos|rankings|renovacao|mais-votados|trocas|linha-do-tempo|quem-me-representa|como-meu-deputado-votou|seguindo|dados-abertos|correcoes|metodologia)/:resto(.*)",
       "has": [
         {
           "type": "header",
@@ -101,7 +101,7 @@
       "destination": "/api/pagina?rota=:rota&resto=:resto"
     },
     {
-      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|jogos|rankings|renovacao|mais-votados|trocas|linha-do-tempo|quem-me-representa|como-meu-deputado-votou|seguindo|dados-abertos|correcoes|metodologia)",
+      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|pensa|jogos|rankings|renovacao|mais-votados|trocas|linha-do-tempo|quem-me-representa|como-meu-deputado-votou|seguindo|dados-abertos|correcoes|metodologia)",
       "has": [
         {
           "type": "header",
@@ -112,7 +112,7 @@
       "destination": "/api/previa?rota=:rota"
     },
     {
-      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|jogos|rankings|renovacao|mais-votados|trocas|linha-do-tempo|quem-me-representa|como-meu-deputado-votou|seguindo|dados-abertos|correcoes|metodologia)/:resto(.*)",
+      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|pensa|jogos|rankings|renovacao|mais-votados|trocas|linha-do-tempo|quem-me-representa|como-meu-deputado-votou|seguindo|dados-abertos|correcoes|metodologia)/:resto(.*)",
       "has": [
         {
           "type": "header",
@@ -123,7 +123,7 @@
       "destination": "/api/previa?rota=:rota&resto=:resto"
     },
     {
-      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|jogos|rankings|renovacao|mais-votados|trocas|linha-do-tempo|quem-me-representa|como-meu-deputado-votou|seguindo|dados-abertos|correcoes|metodologia)",
+      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|pensa|jogos|rankings|renovacao|mais-votados|trocas|linha-do-tempo|quem-me-representa|como-meu-deputado-votou|seguindo|dados-abertos|correcoes|metodologia)",
       "has": [
         {
           "type": "header",
@@ -134,7 +134,7 @@
       "destination": "/api/pagina?rota=:rota"
     },
     {
-      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|jogos|rankings|renovacao|mais-votados|trocas|linha-do-tempo|quem-me-representa|como-meu-deputado-votou|seguindo|dados-abertos|correcoes|metodologia)",
+      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|pensa|jogos|rankings|renovacao|mais-votados|trocas|linha-do-tempo|quem-me-representa|como-meu-deputado-votou|seguindo|dados-abertos|correcoes|metodologia)",
       "missing": [
         {
           "type": "header",
@@ -145,7 +145,7 @@
       "destination": "/api/pagina?rota=:rota"
     },
     {
-      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|jogos|rankings|renovacao|mais-votados|trocas|linha-do-tempo|quem-me-representa|como-meu-deputado-votou|seguindo|dados-abertos|correcoes|metodologia)/:resto(.*)",
+      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|pensa|jogos|rankings|renovacao|mais-votados|trocas|linha-do-tempo|quem-me-representa|como-meu-deputado-votou|seguindo|dados-abertos|correcoes|metodologia)/:resto(.*)",
       "has": [
         {
           "type": "header",
@@ -156,7 +156,7 @@
       "destination": "/api/pagina?rota=:rota&resto=:resto"
     },
     {
-      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|jogos|rankings|renovacao|mais-votados|trocas|linha-do-tempo|quem-me-representa|como-meu-deputado-votou|seguindo|dados-abertos|correcoes|metodologia)/:resto(.*)",
+      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|pensa|jogos|rankings|renovacao|mais-votados|trocas|linha-do-tempo|quem-me-representa|como-meu-deputado-votou|seguindo|dados-abertos|correcoes|metodologia)/:resto(.*)",
       "missing": [
         {
           "type": "header",
@@ -167,11 +167,11 @@
       "destination": "/api/pagina?rota=:rota&resto=:resto"
     },
     {
-      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|jogos|rankings|renovacao|mais-votados|trocas|linha-do-tempo|quem-me-representa|como-meu-deputado-votou|seguindo|dados-abertos|correcoes|metodologia)",
+      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|pensa|jogos|rankings|renovacao|mais-votados|trocas|linha-do-tempo|quem-me-representa|como-meu-deputado-votou|seguindo|dados-abertos|correcoes|metodologia)",
       "destination": "/"
     },
     {
-      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|jogos|rankings|renovacao|mais-votados|trocas|linha-do-tempo|quem-me-representa|como-meu-deputado-votou|seguindo|dados-abertos|correcoes|metodologia)/:resto(.*)",
+      "source": "/:rota(politicos|estado|deputado|senador|eleito|deputados|senadores|pautas|proposta|comparar|afinidade|pensa|jogos|rankings|renovacao|mais-votados|trocas|linha-do-tempo|quem-me-representa|como-meu-deputado-votou|seguindo|dados-abertos|correcoes|metodologia)/:resto(.*)",
       "destination": "/"
     }
   ],

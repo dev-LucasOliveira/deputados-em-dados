@@ -11,7 +11,7 @@ export async function GET(request) {
   const origem = new URL(request.url).origin;
   if (!codigo) return Response.redirect(`${origem}/afinidade`, 302);
 
-  const nome = "Meu resultado no teste de afinidade";
+  const nome = "Meu resultado em Como você votaria";
   const resumo = nomes.length
     ? `Quem mais vota como eu na Câmara: ${nomes[0].nome} (${nomes[0].pct}%). Faça o seu teste.`
     : "Veja quem vota mais parecido comigo na Câmara e faça o seu teste.";
@@ -26,7 +26,7 @@ export async function GET(request) {
     ["og:image:height", "630"],
   ].map(([p, c]) => `<meta property="${p}" content="${esc(c)}">`).join("\n");
 
-  const destino = `/afinidade?r=${codigo}`; // o código já passou por decodificar: só [0-9.c-]
+  const destino = `/afinidade?r=${codigo}`; // o código já passou por decodificar: só [0-9.cf-]
   const html = `<!doctype html>
 <html lang="pt-BR">
 <head>

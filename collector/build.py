@@ -454,35 +454,35 @@ def main():
     # --- matriz de afinidade (pautas curadas + votos de todos os 648 deputados) ----
     PAUTAS = [
         # --- Nível 1: Rápido (5 pautas essenciais) ---
-        {"idVotacao": "2196833-326", "cod": "PEC 45/2019", "tema": "Economia", "eixo": "econ", "dir": 1,
+        {"idVotacao": "2196833-326", "cod": "PEC 45/2019", "tema": "Economia", "eixo": "econ",
          "titulo": "Reforma tributária do consumo",
          "resumo": "Unifica cinco impostos sobre produtos e serviços (PIS, Cofins, IPI, ICMS e ISS) em dois novos tributos do tipo IVA (CBS federal e IBS estadual/municipal).",
          "contexto": "O Brasil tinha um dos sistemas de impostos sobre consumo mais complexos do mundo, onde empresas pagavam imposto em cascata e estados disputavam fábricas dando descontos fiscais (a chamada 'guerra fiscal'). A proposta troca 5 tributos por um modelo usado na maioria dos países desenvolvidos, cobrado no destino da compra e com devolução (cashback) para famílias de baixa renda.",
          "arg_sim": "Simplifica drasticamente a vida de quem produz, acaba com o imposto em cascata, reduz a guerra fiscal entre estados e zera a cesta básica nacional.",
          "arg_nao": "Críticos temem aumento da alíquota padrão para o setor de serviços, perda de autonomia tributária de estados e municípios e concentração de poder no conselho gestor."},
 
-        {"idVotacao": "2357053-47", "cod": "PLP 93/2023", "tema": "Economia", "eixo": "econ", "dir": 1,
+        {"idVotacao": "2357053-47", "cod": "PLP 93/2023", "tema": "Economia", "eixo": "econ",
          "titulo": "Novo arcabouço fiscal",
          "resumo": "Substitui o antigo Teto de Gastos por uma regra que permite às despesas do governo crescerem até 70% do aumento da arrecadação, atrelada a metas de contas públicas.",
          "contexto": "Desde 2016 valia o Teto de Gastos, que congelava a despesa federal corrigida apenas pela inflação. O novo arcabouço cria uma faixa flexível: o gasto público pode subir acima da inflação (entre 0,6% e 2,5% ao ano), desde que a arrecadação também cresça e o governo cumpra metas para zerar o déficit das contas públicas.",
          "arg_sim": "Combina previsibilidade para controlar a dívida pública com espaço no orçamento para investimentos em saúde, educação, obras e reajuste real do salário mínimo.",
          "arg_nao": "À direita, criticou-se que a regra depende demais de aumento de impostos para fechar a conta; à esquerda (como o PSOL), criticou-se que ainda impõe travas rígidas ao gasto social."},
 
-        {"idVotacao": "345311-270", "cod": "PL 490/2007", "tema": "Direitos e Meio Ambiente", "eixo": "cost", "dir": -1,
+        {"idVotacao": "345311-270", "cod": "PL 490/2007", "tema": "Direitos e Meio Ambiente", "eixo": "cost",
          "titulo": "Marco temporal para terras indígenas",
          "resumo": "Estabelece que só podem ser demarcadas como terras indígenas as áreas que já estavam ocupadas ou disputadas judicialmente pelos povos em 5 de outubro de 1988.",
          "contexto": "A data de 5 de outubro de 1988 é o dia em que a atual Constituição brasileira foi promulgada. O projeto transforma em lei a tese do 'marco temporal' (que o STF havia julgado inconstitucional) e flexibiliza regras sobre obras estratégicas e atividades econômicas nessas áreas.",
          "arg_sim": "Traz segurança jurídica ao agronegócio e a pequenos produtores rurais com títulos antigos de terra, evitando desapropriações imprevisíveis décadas depois.",
          "arg_nao": "Ignora que muitas comunidades indígenas foram expulsas à força antes de 1988 (inclusive durante a ditadura), inviabiliza demarcações e ameaça a preservação ambiental."},
 
-        {"idVotacao": "2439779-55", "cod": "PL 1958/2021", "tema": "Direitos e Sociedade", "eixo": "cost", "dir": 1,
+        {"idVotacao": "2439779-55", "cod": "PL 1958/2021", "tema": "Direitos e Sociedade", "eixo": "cost",
          "titulo": "Cotas de 30% em concursos públicos federais",
          "resumo": "Renova a lei de ação afirmativa no serviço público federal, amplia a reserva de vagas de 20% para 30% e inclui indígenas e quilombolas junto a pessoas pretas e pardas.",
          "contexto": "A lei original de cotas em concursos federais (de 2014) tinha validade de 10 anos e venceria em 2024. Embora negros representem cerca de 56% da população brasileira, ainda ocupam parcela muito menor das carreiras de elite e chefia do Estado.",
          "arg_sim": "Corrige desigualdades históricas de acesso às carreiras públicas mais disputadas e torna a administração federal mais representativa da população brasileira.",
          "arg_nao": "Opositores defendem que concursos públicos devem selecionar exclusivamente pela nota da prova (critério estrito de mérito individual) ou apenas por renda familiar, não por raça."},
 
-        {"idVotacao": "2358548-89", "cod": "PL 2162/2023", "tema": "Instituições e Justiça", "eixo": "cost", "dir": -1,
+        {"idVotacao": "2358548-89", "cod": "PL 2162/2023", "tema": "Instituições e Justiça", "eixo": "cost",
          "titulo": "Anistia e revisão de penas das manifestações pós-2022",
          "resumo": "Trata da concessão de anistia ou redução de penas aos envolvidos nos atos e acampamentos políticos ocorridos após o segundo turno das eleições de 2022, incluindo o 8 de janeiro.",
          "contexto": "Após as eleições presidenciais de 2022, bloqueios e acampamentos culminaram na invasão e depredação das sedes dos Três Poderes em Brasília em 8 de janeiro de 2023, levando a centenas de condenações criminais pelo Supremo Tribunal Federal.",
@@ -490,49 +490,49 @@ def main():
          "arg_nao": "Críticos afirmam que perdoar ataques às sedes dos Três Poderes incentiva novas tentativas contra a democracia e enfraquece a punição a crimes contra o Estado Democrático de Direito."},
 
         # --- Nível 2: Médio (+7 = 12 pautas) ---
-        {"idVotacao": "2383287-43", "cod": "PL 4173/2023", "tema": "Economia", "eixo": "econ", "dir": 1,
+        {"idVotacao": "2383287-43", "cod": "PL 4173/2023", "tema": "Economia", "eixo": "econ",
          "titulo": "Tributação de super-ricos (offshores e fundos exclusivos)",
          "resumo": "Cobra Imposto de Renda anual sobre rendimentos de fundos exclusivos (de altíssima renda) no Brasil e investimentos mantidos em empresas offshore no exterior.",
          "contexto": "Enquanto fundos de investimento comuns pagam Imposto de Renda duas vezes por ano (o chamado 'come-cotas'), fundos exclusivos (que exigem milhões de reais para entrada) e empresas abertas em paraísos fiscais só pagavam imposto quando o dinheiro era resgatado, adiando a cobrança por décadas.",
          "arg_sim": "Promove justiça tributária ao fechar brechas usadas apenas pelo topo da pirâmide financeira, aproximando a regra da que já vale para o investidor comum.",
          "arg_nao": "Críticos apontam que o aumento de tributação sobre grandes patrimônios pode estimular a fuga de capitais e mudança de domicílio fiscal de investidores para fora do país."},
 
-        {"idVotacao": "2409076-34", "cod": "PLP 243/2023", "tema": "Educação e Social", "eixo": "econ", "dir": 1,
+        {"idVotacao": "2409076-34", "cod": "PLP 243/2023", "tema": "Educação e Social", "eixo": "econ",
          "titulo": "Poupança de incentivo ao ensino médio (Pé-de-Meia)",
          "resumo": "Viabiliza o fundo que paga incentivos mensais e um bônus anual em poupança para estudantes de baixa renda da rede pública que mantiverem frequência e concluírem o ensino médio.",
          "contexto": "O ensino médio concentra a maior taxa de abandono escolar no Brasil, frequentemente porque jovens de famílias pobres precisam largar a escola aos 15 ou 16 anos para trabalhar em bicos e ajudar em casa.",
          "arg_sim": "Ataca diretamente a evasão escolar por necessidade financeira, premiando frequência e conclusão com dinheiro que o jovem só saca integralmente ao se formar.",
          "arg_nao": "Críticos questionaram a criação de um fundo fora do fluxo normal do orçamento federal (contabilidade fiscal) e defenderam priorizar investimentos diretos na qualidade das escolas."},
 
-        {"idVotacao": "2349493-82", "cod": "PL 709/2023", "tema": "Campo e Propriedade", "eixo": "cost", "dir": -1,
+        {"idVotacao": "2349493-82", "cod": "PL 709/2023", "tema": "Campo e Propriedade", "eixo": "cost",
          "titulo": "Sanções a ocupantes e invasores de propriedades",
          "resumo": "Proíbe que pessoas envolvidas em ocupação ou invasão de propriedades rurais e urbanas recebam benefícios sociais (como Bolsa Família), crédito público ou assumam cargos públicos.",
          "contexto": "O projeto surgiu após a CPI do MST na Câmara, buscando criar punições administrativas imediatas (corte de programas sociais e exclusão do programa de reforma agrária por até 8 anos) sem depender apenas de condenação criminal final.",
          "arg_sim": "Desestimula invasões de terras produtivas e imóveis urbanos, protegendo o direito constitucional de propriedade com consequências rápidas.",
          "arg_nao": "Críticos alertam que o texto criminaliza movimentos sociais de luta por terra e moradia e pune famílias vulneráveis cortando auxílios básicos de sobrevivência."},
 
-        {"idVotacao": "1548579-126", "cod": "PL 182/2024", "tema": "Meio Ambiente", "eixo": "econ", "dir": 1,
+        {"idVotacao": "1548579-126", "cod": "PL 182/2024", "tema": "Meio Ambiente", "eixo": "econ",
          "titulo": "Regulação do mercado brasileiro de carbono",
          "resumo": "Cria o mercado regulado de carbono no Brasil: grandes indústrias poluidoras ganham um teto de emissões e precisam comprar créditos de quem polui menos ou preserva florestas.",
          "contexto": "União Europeia, China e diversos países já cobram pelas emissões de gases do efeito estufa e começam a sobretaxar produtos importados de países sem controle climático. O agronegócio primário ficou de fora das obrigações, mas pode vender créditos.",
          "arg_sim": "Premia financeiramente quem preserva e descarboniza, atrai investimentos verdes para o Brasil e protege exportadores brasileiros de barreiras ambientais externas.",
          "arg_nao": "À direita, temeu-se aumento de custos regulatórios e burocracia para a indústria; à esquerda ambiental, criticou-se a isenção dada às emissões diretas do agronegócio."},
 
-        {"idVotacao": "2351284-38", "cod": "PL 1112/2023", "tema": "Segurança Pública", "eixo": "cost", "dir": -1,
+        {"idVotacao": "2351284-38", "cod": "PL 1112/2023", "tema": "Segurança Pública", "eixo": "cost",
          "titulo": "Cumprimento de 80% da pena em crimes hediondos",
          "resumo": "Eleva para 80% o tempo mínimo de cumprimento da pena em regime fechado antes que condenados por homicídio, estupro, latrocínio e outros crimes hediondos possam progredir de regime.",
          "contexto": "Pela legislação penal brasileira anterior (Pacote Anticrime de 2019), a progressão para o semiaberto em crimes hediondos variava de 40% a 70% da pena conforme reincidência e resultado morte. O projeto endurece para um patamar único de 80%.",
          "arg_sim": "Combate a sensação de impunidade, mantendo criminosos de alta periculosidade presos por quase toda a condenação determinada pela Justiça.",
          "arg_nao": "Especialistas em execução penal apontam que tirar a perspectiva gradual de progressão agrava a superlotação carcerária, fortalece facções nos presídios e não reduz a criminalidade."},
 
-        {"idVotacao": "2299903-53", "cod": "PL 3268/2021", "tema": "Direitos e Cultura", "eixo": "cost", "dir": 1,
+        {"idVotacao": "2299903-53", "cod": "PL 3268/2021", "tema": "Direitos e Cultura", "eixo": "cost",
          "titulo": "Feriado nacional do Dia da Consciência Negra",
          "resumo": "Transforma o dia 20 de novembro (data de memória de Zumbi dos Palmares e da Consciência Negra) em feriado nacional em todos os estados e municípios.",
          "contexto": "Antes desta lei, o dia 20 de novembro só era feriado em cerca de 1.200 municípios e 6 estados brasileiros que haviam aprovado leis locais, enquanto no restante do país era dia útil comum.",
          "arg_sim": "Reconhece oficialmente em todo o país a história, a cultura afro-brasileira e o combate ao racismo como marco fundador da identidade nacional.",
          "arg_nao": "Entidades empresariais e parlamentares contrários argumentaram que o Brasil já possui muitos feriados nacionais, gerando perda de produtividade e custos extras para o comércio e a indústria."},
 
-        {"idVotacao": "2270800-135", "cod": "PEC 3/2021", "tema": "Instituições e Política", "eixo": "cost", "dir": -1,
+        {"idVotacao": "2270800-135", "cod": "PEC 3/2021", "tema": "Instituições e Política", "eixo": "cost",
          "titulo": "Ampliação das prerrogativas e imunidade parlamentar",
          "resumo": "Restringe hipóteses de prisão em flagrante, busca e apreensão e afastamento cautelar de deputados e senadores pelo Judiciário sem aval da própria Casa legislativa.",
          "contexto": "A Constituição já prevê imunidade por opiniões, palavras e votos, mas decisões recentes do STF envolvendo prisões e operações policiais contra parlamentares abriram forte tensão entre o Congresso e o Supremo.",
@@ -540,96 +540,230 @@ def main():
          "arg_nao": "Críticos chamam a medida de 'blindagem corporativa', alegando que dificulta investigações de corrupção e crimes comuns cometidos por políticos."},
 
         # --- Nível 3: Completo (+13 = 25 pautas) ---
-        {"idVotacao": "2355135-49", "cod": "PDL 98/2023", "tema": "Infraestrutura", "eixo": "econ", "dir": -1,
+        {"idVotacao": "2355135-49", "cod": "PDL 98/2023", "tema": "Infraestrutura", "eixo": "econ",
          "titulo": "Derrubada dos decretos federais do Marco do Saneamento",
          "resumo": "Anula trechos de decretos do governo Lula que davam novo prazo para estatais estaduais de água e esgoto manterem contratos sem licitação.",
          "contexto": "Quase metade da população brasileira ainda não tem coleta e tratamento adequado de esgoto. O Marco do Saneamento de 2020 exigiu licitações abertas à iniciativa privada e metas de universalização até 2033, limitando contratos diretos com estatais.",
          "arg_sim": "Preserva as regras do Marco de 2020 para atrair bilhões em investimentos privados competitivos e acelerar o acesso a água tratada e esgoto.",
          "arg_nao": "Defensores dos decretos afirmavam que estatais garantem subsídio cruzado para cidades pobres e deficitárias que empresas privadas não têm interesse em atender."},
 
-        {"idVotacao": "2351179-51", "cod": "PL 1085/2023", "tema": "Trabalho e Direitos", "eixo": "econ", "dir": 1,
+        {"idVotacao": "2351179-51", "cod": "PL 1085/2023", "tema": "Trabalho e Direitos", "eixo": "econ",
          "titulo": "Igualdade salarial entre mulheres e homens",
          "resumo": "Endurece a fiscalização para garantir salário igual na mesma função, aumenta multas para discriminação e obriga empresas com 100+ funcionários a publicar relatórios salariais.",
          "contexto": "Embora a CLT já proibisse diferença salarial por sexo, pesquisas do IBGE mostravam mulheres ganhando em média cerca de 20% menos que homens em ocupações equivalentes, muitas vezes por falta de transparência nas folhas corporativas.",
          "arg_sim": "Cria mecanismos reais de transparência e punição financeira para tirar do papel o princípio de salário igual para trabalho de igual valor.",
          "arg_nao": "Críticos alegaram excesso de burocracia trabalhista, exposição de dados sensíveis das empresas e risco de desestimular a contratação de mulheres por receio de autuações."},
 
-        {"idVotacao": "2376169-62", "cod": "PL 3780/2023", "tema": "Segurança Pública", "eixo": "cost", "dir": -1,
+        {"idVotacao": "2376169-62", "cod": "PL 3780/2023", "tema": "Segurança Pública", "eixo": "cost",
          "titulo": "Aumento de penas para furto, roubo e receptação",
          "resumo": "Eleva penas mínimas no Código Penal para furtos e roubos (especialmente de celulares, cabos de energia e cargas) e endurece contra receptadores que revendem itens roubados.",
          "contexto": "Penas mínimas abaixo de 4 anos frequentemente resultam em penas alternativas ou liberdade rápida na audiência de custódia. Ao subir a pena mínima e punir mais severamente o receptador, o projeto busca interromper a cadeia econômica do roubo urbano.",
          "arg_sim": "Dificulta que ladrões reincidentes e receptadores profissionais saiam rapidamente pela porta da frente após a prisão, atacando a epidemia de roubos de celular.",
          "arg_nao": "Críticos argumentam que apenas subir penas de crimes patrimoniais sem inteligência policial superlota cadeias com pequenos furtos sem desmantelar grandes quadrilhas."},
 
-        {"idVotacao": "2167882-83", "cod": "PL 9543/2018", "tema": "Social e Infraestrutura", "eixo": "econ", "dir": 1,
+        {"idVotacao": "2167882-83", "cod": "PL 9543/2018", "tema": "Social e Infraestrutura", "eixo": "econ",
          "titulo": "Criação da Tarifa Social Nacional de Água e Esgoto",
          "resumo": "Garante desconto obrigatório de ao menos 50% na primeira faixa de consumo da conta de água e esgoto para famílias de baixa renda do CadÚnico ou BPC.",
          "contexto": "Ao contrário da conta de luz (que já tinha Tarifa Social nacional há anos), descontos na água dependiam da boa vontade de cada agência municipal ou estadual, deixando milhões de famílias vulneráveis de fora.",
          "arg_sim": "Assegura acesso mínimo a água potável e higiene para famílias extremamente pobres com uma regra nacional uniforme.",
          "arg_nao": "Parlamentares contrários alertaram que o custo do desconto acaba repassado como aumento na conta de água dos demais consumidores residenciais e comerciais."},
 
-        {"idVotacao": "2400758-62", "cod": "PLP 233/2023", "tema": "Economia", "eixo": "econ", "dir": 1,
+        {"idVotacao": "2400758-62", "cod": "PLP 233/2023", "tema": "Economia", "eixo": "econ",
          "titulo": "Retorno do seguro obrigatório de veículos (SPVAT)",
          "resumo": "Recriava a cobrança anual obrigatória para todos os donos de carros e motos (antigo DPVAT), operada pela Caixa, para indenizar vítimas de acidentes de trânsito.",
          "contexto": "O antigo DPVAT deixou de ser cobrado em 2020, e em 2023 o fundo acumulado para pagar indenizações por invalidez, morte e despesas médicas de acidentes de trânsito esgotou seus recursos.",
          "arg_sim": "Garante amparo mínimo a centenas de milhares de vítimas de trânsito (especialmente motociclistas e pedestres sem seguro privado) e ajuda a custear o SUS.",
          "arg_nao": "Opositores criticaram a volta de mais uma cobrança obrigatória anual sobre motoristas e lembraram escândalos históricos de fraudes na gestão do antigo DPVAT."},
 
-        {"idVotacao": "2352476-149", "cod": "PEC 9/2023", "tema": "Instituições e Política", "eixo": "cost", "dir": -1,
+        {"idVotacao": "2352476-149", "cod": "PEC 9/2023", "tema": "Instituições e Política", "eixo": "cost",
          "titulo": "Anistia a multas eleitorais de partidos políticos",
          "resumo": "Perdoa multas e sanções de partidos políticos que deixaram de cumprir as cotas mínimas de repasse de verbas para candidaturas de mulheres e pessoas negras em eleições passadas.",
          "contexto": "A Justiça Eleitoral exige que os partidos distribuam o fundo eleitoral proporcionalmente às candidaturas femininas e negras. Diversas siglas descumpriram a regra e acumulavam centenas de milhões de reais em devoluções e multas, mas a PEC troca a multa por reinvestimento futuro.",
          "arg_sim": "Evita a inviabilização financeira dos diretórios partidários e permite quitar o passivo aplicando valores nas próximas eleições com regras mais claras.",
          "arg_nao": "Críticos apontam que é a terceira autoanistia seguida aprovada pelos próprios partidos, esvaziando na prática a punição para quem descumpre cotas de mulheres e negros."},
 
-        {"idVotacao": "2473375-59", "cod": "PL 4614/2024", "tema": "Economia", "eixo": "econ", "dir": 1,
+        {"idVotacao": "2473375-59", "cod": "PL 4614/2024", "tema": "Economia", "eixo": "econ",
          "titulo": "Pacote de contenção de gastos obrigatórios e BPC",
          "resumo": "Limita o ganho real anual do salário mínimo ao teto de 2,5% do arcabouço fiscal e torna mais rigorosos o cadastro biométrico e os critérios de renda do BPC.",
          "contexto": "Enviado pelo Ministério da Fazenda no fim de 2024 diante da alta do dólar e dos juros, o pacote buscou frear o crescimento acelerado das despesas obrigatórias da União para abrir espaço fiscal.",
          "arg_sim": "Ajuda a equilibrar as contas públicas, reduz pressões sobre inflação e juros e combate fraudes cadastrais sem cortar benefícios de quem realmente tem direito.",
          "arg_nao": "À esquerda, criticou-se a trava no salário mínimo e barreiras no BPC para idosos e pessoas com deficiência; à direita, considerou-se o corte tímido e insuficiente."},
 
-        {"idVotacao": "2515648-44", "cod": "PDL 214/2025", "tema": "Economia", "eixo": "econ", "dir": -1,
+        {"idVotacao": "2515648-44", "cod": "PDL 214/2025", "tema": "Economia", "eixo": "econ",
          "titulo": "Derrubada do decreto de aumento do IOF",
          "resumo": "Cancela o decreto do Poder Executivo que havia elevado alíquotas do IOF (Imposto sobre Operações Financeiras) sobre crédito de empresas, câmbio e previdência privada.",
          "contexto": "O IOF é um imposto que o Presidente pode alterar por decreto sem esperar lei do Congresso, mas sua função original é regular o mercado financeiro, não apenas fechar buraco de arrecadação.",
          "arg_sim": "Impede aumento imediato do custo do crédito para empresas e famílias sem debate legislativo, freando o apetite arrecadatório do governo.",
          "arg_nao": "Governistas alertaram que derrubar a receita obriga o bloqueio (contingenciamento) de bilhões em verbas de ministérios, obras e programas públicos."},
 
-        {"idVotacao": "2413257-116", "cod": "PL 6020/2023", "tema": "Direitos e Segurança", "eixo": "cost", "dir": 1,
+        {"idVotacao": "2413257-116", "cod": "PL 6020/2023", "tema": "Direitos e Segurança", "eixo": "cost",
          "titulo": "Endurecimento contra quebra de medida protetiva",
          "resumo": "Estabelece na Lei Maria da Penha que o agressor que se aproxima da vítima comete crime de descumprimento de medida protetiva mesmo que alegue consentimento dela.",
          "contexto": "Em diversos processos judiciais, agressores escapavam de punição alegando que a própria mulher havia permitido uma conversa ou reaproximação, situação muitas vezes marcada por dependência emocional, medo ou coação.",
          "arg_sim": "Fecha uma brecha jurídica perigosa: enquanto a ordem do juiz estiver ativa, cabe somente à Justiça revogá-la, reduzindo o risco de feminicídio.",
          "arg_nao": "Críticos pontuaram que criminalizar automaticamente o contato quando houve convite comprovado da própria mulher pode gerar distorções penais e tirar a autonomia adulta da vítima."},
 
-        {"idVotacao": "2398530-73", "cod": "PL 5122/2023", "tema": "Campo e Economia", "eixo": "econ", "dir": -1,
+        {"idVotacao": "2398530-73", "cod": "PL 5122/2023", "tema": "Campo e Economia", "eixo": "econ",
          "titulo": "Renegociação e descontos em dívidas de crédito rural",
          "resumo": "Autoriza descontos (rebates), prorrogação de prazos e renegociação de dívidas de crédito rural para produtores atingidos por secas severas, enchentes e quebras de safra.",
          "contexto": "Eventos climáticos extremos afetaram safras em várias regiões do país, levando produtores rurais à inadimplência bancária. O projeto amplia condições especiais de quitação com impacto nos fundos públicos e bancos oficiais.",
          "arg_sim": "Evita a falência de agricultores e pecuaristas atingidos por desastres climáticos fora de seu controle, protegendo a produção nacional de alimentos.",
          "arg_nao": "A equipe econômica votou contra apontando alto custo bilionário para o Tesouro Nacional e risco moral de perdoar dívidas recorrentemente com dinheiro público."},
 
-        {"idVotacao": "2579832-62", "cod": "PL 5582/2025", "tema": "Segurança Pública", "eixo": "cost", "dir": -1,
+        {"idVotacao": "2579832-62", "cod": "PL 5582/2025", "tema": "Segurança Pública", "eixo": "cost",
          "titulo": "Marco Legal de Combate ao Crime Organizado",
          "resumo": "Aumenta penas para lideranças de facções e milícias, acelera o confisco de bens e empresas de fachada e endurece o regime disciplinar em presídios.",
          "contexto": "Com a expansão nacional de facções criminosas para lavagem de dinheiro em setores formais da economia e domínio territorial armado, o texto atualiza a Lei das Organizações Criminosas.",
          "arg_sim": "Asfixia o braço financeiro das facções e isola lideranças criminosas com instrumentos mais rápidos de bloqueio patrimonial e penas mais duras.",
          "arg_nao": "Parlamentares contrários apontaram dispositivos amplos demais que poderiam reduzir garantias de defesa, atingir terceiros ou sobrepor competências federais e estaduais."},
 
-        {"idVotacao": "2351506-122", "cod": "PEC 5/2023", "tema": "Religião e Impostos", "eixo": "cost", "dir": -1,
+        {"idVotacao": "2351506-122", "cod": "PEC 5/2023", "tema": "Religião e Impostos", "eixo": "cost",
          "titulo": "Ampliação da imunidade tributária de entidades religiosas",
          "resumo": "Estende a imunidade de impostos das igrejas e templos de qualquer culto também para a compra de bens e contratação de serviços ligados às suas atividades e obras sociais.",
          "contexto": "A Constituição de 1988 já proíbe cobrar impostos sobre o prédio, a renda e os dízimos de templos de qualquer religião, mas as entidades ainda pagavam tributos embutidos na compra de equipamentos, veículos, contas e serviços para suas creches e ações assistenciais.",
          "arg_sim": "Fortalece o trabalho social, filantrópico e comunitário feito por instituições religiosas de todas as crenças onde o Estado muitas vezes não chega.",
          "arg_nao": "Críticos alertam para a perda de arrecadação pública e o risco de dificultar a fiscalização contra desvios comerciais e lavagem de dinheiro usando CNPJ religioso."},
 
-        {"idVotacao": "2562481-46", "cod": "PL 4675/2025", "tema": "Tecnologia e Economia", "eixo": "econ", "dir": 1,
+        {"idVotacao": "2562481-46", "cod": "PL 4675/2025", "tema": "Tecnologia e Economia", "eixo": "econ",
          "titulo": "Regulação concorrencial de grandes plataformas digitais",
          "resumo": "Permite ao Cade classificar gigantes de tecnologia (big techs) como 'relevância sistêmica' e proibir práticas anticompetitivas como favorecer os próprios produtos nas buscas e lojas de apps.",
          "contexto": "Inspirado no Digital Markets Act (DMA) europeu, o projeto foca exclusivamente em concorrência econômica (não em moderação de conteúdo): evita que plataformas dominantes esmaguem pequenas empresas brasileiras cobrando taxas abusivas ou escondendo concorrentes.",
          "arg_sim": "Protege startups, lojistas, criadores e consumidores brasileiros contra o abuso de monopólio de poucas plataformas globais.",
          "arg_nao": "Opositores argumentam que regras preventivas rígidas podem travar a inovação tecnológica, encarecer serviços digitais gratuitos e afastar investimentos das empresas de tecnologia."},
+
+        # --- Acrescentadas para o teste completo ---
+        {"idVotacao": "2647154-30", "cod": "MPV 1393/2026", "tema": "Economia", "eixo": "econ",
+         "titulo": "Nova rodada do Desenrola para renegociar dívidas",
+         "resumo": "Permite que a União compre, com desconto de pelo menos 90%, dívidas atrasadas de até R$ 10 mil de pessoas físicas e microempreendedores individuais, com limite de R$ 15 bilhões. O mesmo texto trata de outros temas, como o Minha Casa, Minha Vida e o Auxílio Gás.",
+         "contexto": "O programa Desenrola foi criado por lei em 2023. A medida provisória abre uma nova modalidade, que vale até junho de 2028.",
+         "arg_sim": "Limpar dívidas antigas com grande desconto devolve crédito a famílias e pequenos negócios que não conseguiriam pagar sozinhos.",
+         "arg_nao": "Usar recursos públicos para comprar dívidas privadas pesa nas contas e pode estimular que outros deixem de pagar em dia."},
+
+        {"idVotacao": "2662639-49", "cod": "PL 6155/2026", "tema": "Tecnologia e Economia", "eixo": "econ",
+         "titulo": "Cobrança de 5% sobre grandes empresas digitais",
+         "resumo": "Cria uma contribuição de 5% sobre receitas de publicidade, intermediação e uso de dados de empresas digitais de grande porte. O texto também muda outras regras de impostos.",
+         "contexto": "Só paga quem fatura ao menos 750 milhões de euros no mundo e R$ 100 milhões com usuários no Brasil. Serviços financeiros, de telecomunicações e jornalismo ficam de fora.",
+         "arg_sim": "Empresas digitais gigantes ganham muito com usuários brasileiros e devem contribuir para custear a proteção de crianças e de dados.",
+         "arg_nao": "A cobrança pode ser repassada a anunciantes e consumidores, encarecendo serviços digitais usados por milhões de pessoas e empresas."},
+
+        {"idVotacao": "2394518-60", "cod": "PL 4887/2023", "tema": "Direitos e Sociedade", "eixo": "cost",
+         "titulo": "Protocolo contra o racismo em escolas e universidades",
+         "resumo": "Escolas e universidades, públicas e privadas, teriam que seguir um protocolo de acolhimento às vítimas e resposta a casos de racismo. Instituições privadas que descumprirem podem receber advertência ou multa.",
+         "contexto": "O protocolo prevê um profissional responsável em cada instituição, comunicação do caso em até 24 horas e registro policial quando houver crime.",
+         "arg_sim": "Um procedimento claro evita que casos de racismo sejam ignorados e garante proteção rápida à vítima em qualquer instituição.",
+         "arg_nao": "Um protocolo único com multas cria novas obrigações e custos para instituições que já respondem às leis contra o racismo."},
+
+        {"idVotacao": "264726-144", "cod": "PL 4149/2004", "tema": "Segurança Pública", "eixo": "cost",
+         "titulo": "Penas maiores para armas de uso proibido",
+         "resumo": "Aumenta de 4 a 12 anos para 6 a 12 anos a pena de posse ou porte de arma de uso proibido. Também eleva a pena do disparo e do comércio ilegal quando envolvem essas armas.",
+         "contexto": "O texto passa a definir em lei o que é arma de uso proibido: as listadas em tratados assinados pelo Brasil, as disfarçadas de objetos e a munição incendiária ou química.",
+         "arg_sim": "Penas mais duras para armas de alto poder destrutivo atingem o crime organizado e protegem a população e os policiais.",
+         "arg_nao": "Aumentar penas não impede que armas ilegais circulem e tende a lotar prisões sem melhorar a investigação e a fiscalização."},
+
+        {"idVotacao": "2364109-35", "cod": "PL 2720/2023", "tema": "Instituições e Justiça", "eixo": "cost",
+         "titulo": "Crime de negar conta ou crédito a políticos e investigados",
+         "resumo": "Torna crime, com pena de 2 a 4 anos, negar conta, crédito ou outro serviço a alguém por ser pessoa politicamente exposta, investigada ou ré em processo.",
+         "contexto": "Pessoa politicamente exposta inclui ocupantes de altos cargos, além de parentes e colaboradores próximos. Bancos teriam 5 dias úteis para justificar a recusa por escrito.",
+         "arg_sim": "Ninguém deve perder acesso a banco ou crédito só pelo cargo que ocupa ou por um processo sem condenação definitiva.",
+         "arg_nao": "Bancos precisam poder recusar clientes de maior risco, e a ameaça de prisão pode enfraquecer o combate à corrupção."},
+
+        {"idVotacao": "2520670-52", "cod": "PLP 128/2025", "tema": "Economia", "eixo": "econ",
+         "titulo": "Corte de 10% nos benefícios fiscais federais",
+         "resumo": "Reduz em 10% vários incentivos fiscais federais, com exceções como a cesta básica. Também aumenta a tributação de fintechs e dos juros sobre capital próprio e muda regras das apostas.",
+         "contexto": "Benefícios fiscais são descontos ou isenções de tributos dados a setores e empresas. O texto exige metas e prazo máximo de 5 anos para os novos.",
+         "arg_sim": "Cortar parte das isenções e cobrar mais de alguns setores ajuda a equilibrar as contas e a rever privilégios.",
+         "arg_nao": "Reduzir incentivos e elevar tributos aumenta a carga sobre empresas, o que pode encarecer produtos e frear empregos."},
+
+        {"idVotacao": "2324721-94", "cod": "PL 1366/2022", "tema": "Meio Ambiente", "eixo": "cost",
+         "titulo": "Plantio de florestas comerciais fora da lista de atividades poluidoras",
+         "resumo": "Retira a silvicultura, como o plantio de eucalipto, da lista de atividades potencialmente poluidoras. Com isso, ela deixa de pagar a taxa ambiental do Ibama ligada à lista.",
+         "contexto": "Estar na lista torna o licenciamento ambiental mais exigente e obriga ao pagamento da taxa de fiscalização.",
+         "arg_sim": "Plantar árvores para uso comercial não deve ser tratado como atividade poluidora, e menos custos favorecem produção e empregos.",
+         "arg_nao": "Grandes plantações de uma só espécie podem afetar o solo e a água e por isso precisam de controle ambiental rigoroso."},
+
+        {"idVotacao": "2416804-43", "cod": "PL 2/2024", "tema": "Economia", "eixo": "econ",
+         "titulo": "Desconto antecipado de imposto para compra de máquinas",
+         "resumo": "Permite que empresas de setores escolhidos pelo governo abatam do lucro tributável o valor de máquinas novas em dois anos, metade em cada um.",
+         "contexto": "Vale para máquinas compradas até o fim de 2025. A renúncia de arrecadação foi limitada a R$ 1,7 bilhão em 2024.",
+         "arg_sim": "Antecipar o abatimento estimula empresas a trocar máquinas antigas, produzir mais e gerar empregos na indústria.",
+         "arg_nao": "O governo abre mão de arrecadação no curto prazo para beneficiar empresas e setores que ele mesmo escolhe."},
+
+        {"idVotacao": "2383019-54", "cod": "PLP 177/2023", "tema": "Instituições e Política", "eixo": "cost",
+         "titulo": "Aumento do número de deputados federais de 513 para 531",
+         "resumo": "Eleva o total de deputados federais de 513 para 531 a partir dos eleitos em 2026.",
+         "contexto": "O texto cria regras para dividir as vagas entre os estados com base no censo e substitui a lei de 1993 sobre o tema.",
+         "arg_sim": "Criar mais vagas ajusta a representação ao crescimento da população sem retirar cadeiras dos estados antes do próximo censo.",
+         "arg_nao": "A divisão deveria ser ajustada dentro das 513 vagas atuais, sem criar novos cargos e novas despesas públicas."},
+
+        {"idVotacao": "2453934-59", "cod": "PL 3224/2024", "tema": "Direitos e Sociedade", "eixo": "cost",
+         "titulo": "Campanha e avisos sobre uso excessivo de telas",
+         "resumo": "Cria uma campanha anual em abril sobre uso consciente da tecnologia. Anúncios de jogos, aplicativos e aparelhos com tela teriam que trazer classificação etária e alertas sobre excesso.",
+         "contexto": "O texto muda o Código de Defesa do Consumidor e trata dos riscos do uso excessivo à saúde mental, física e emocional.",
+         "arg_sim": "Alertas e campanhas ajudam famílias a proteger crianças e jovens dos danos do uso exagerado de telas.",
+         "arg_nao": "Avisos obrigatórios têm pouco efeito no hábito das pessoas e criam mais uma exigência para empresas e anunciantes."},
+
+        {"idVotacao": "2162802-89", "cod": "PL 9133/2017", "tema": "Educação e Social", "eixo": "cost",
+         "titulo": "Punição para escolas que recusam matrícula sem justificativa",
+         "resumo": "Instituições de ensino que recusarem matrícula sem justificativa podem receber advertência, ficar sem receber novos alunos ou ter a autorização suspensa.",
+         "contexto": "O texto muda a Lei de Diretrizes e Bases da Educação e obriga a instituição a explicar por escrito o motivo da recusa.",
+         "arg_sim": "Punições graduais evitam que alunos sejam barrados sem motivo, como em casos de deficiência ou discriminação.",
+         "arg_nao": "O texto amplia o poder de punir escolas e pode gerar disputas sobre o que conta como recusa justificada."},
+
+        {"idVotacao": "2157806-137", "cod": "PL 8889/2017", "tema": "Direitos e Cultura", "eixo": "econ",
+         "titulo": "Cobrança e cota de conteúdo nacional no streaming",
+         "resumo": "Serviços de streaming e de compartilhamento de vídeos passariam a pagar uma contribuição ao cinema nacional, de até 4% do faturamento. Os catálogos sob demanda teriam ao menos 10% de conteúdo brasileiro.",
+         "contexto": "Empresas que faturam até R$ 4,8 milhões por ano ficam isentas, e parte da contribuição pode ser abatida com investimento em produções brasileiras.",
+         "arg_sim": "Plataformas que lucram no Brasil devem ajudar a financiar a produção nacional e dar espaço a obras brasileiras.",
+         "arg_nao": "A cobrança e a cota podem encarecer assinaturas e interferir no que cada serviço decide oferecer ao público."},
+
+        {"idVotacao": "2471177-56", "cod": "PL 4497/2024", "tema": "Campo e Propriedade", "eixo": "cost",
+         "titulo": "Regularização de imóveis rurais na faixa de fronteira",
+         "resumo": "Facilita a confirmação de registros de terras na faixa de fronteira originados de títulos dados por estados, com prazo de 15 anos para o pedido. Áreas acima de 2.500 hectares dependem do Congresso.",
+         "contexto": "Vale para registros feitos até outubro de 2015. O cadastro rural (CCIR) passa a servir como prova de que a terra cumpre sua função social.",
+         "arg_sim": "Dá segurança a quem ocupa e produz há anos com título estadual, reduzindo a incerteza sobre a posse da terra.",
+         "arg_nao": "Afrouxa o controle sobre terras de fronteira e pode confirmar registros irregulares em áreas disputadas ou de interesse público."},
+
+        {"idVotacao": "2395883-53", "cod": "PL 4994/2023", "tema": "Infraestrutura", "eixo": "econ",
+         "titulo": "Asfaltamento e manutenção da rodovia BR-319",
+         "resumo": "Declara a BR-319, entre Rondônia e Amazonas, infraestrutura crítica e obriga o poder público a recuperar e manter o asfalto, com licenciamento simplificado para parte das obras.",
+         "contexto": "O texto proíbe novas ligações laterais, salvo para propriedades legais, e permite usar doações destinadas à Amazônia na estrada.",
+         "arg_sim": "A estrada reduz o isolamento de moradores do Amazonas e melhora o transporte de pessoas, remédios e mercadorias.",
+         "arg_nao": "A obra com licenciamento simplificado pode abrir caminho para desmatamento e grilagem em uma área preservada da floresta."},
+
+        {"idVotacao": "2541109-38", "cod": "PLP 163/2025", "tema": "Educação e Social", "eixo": "econ",
+         "titulo": "Gastos temporários de saúde e educação fora do limite fiscal",
+         "resumo": "Deixa fora do limite de gastos do arcabouço fiscal certas despesas temporárias com saúde e educação e as pagas com empréstimos internacionais.",
+         "contexto": "O arcabouço fiscal limita quanto o governo pode gastar. As despesas temporárias de saúde e educação também saem das metas fiscais e não contam para o mínimo constitucional.",
+         "arg_sim": "Permite investir mais em saúde e educação sem disputar espaço com outras despesas dentro do limite de gastos.",
+         "arg_nao": "Cada exceção enfraquece o limite de gastos e pode aumentar a dívida pública que será paga no futuro."},
+
+        {"idVotacao": "2482078-57", "cod": "PDL 3/2025", "tema": "Direitos e Sociedade", "eixo": "cost",
+         "titulo": "Derrubada de norma sobre aborto legal em crianças vítimas de estupro",
+         "resumo": "Votar Sim é derrubar a resolução do Conanda sobre o atendimento a crianças e adolescentes vítimas de violência sexual, incluindo o acesso ao aborto legal.",
+         "contexto": "A resolução, de 2024, dispensava autorização dos pais ou da Justiça e boletim de ocorrência para o atendimento, sem fixar limite de semanas de gestação.",
+         "arg_sim": "O conselho foi além do que a lei permite, afastou os pais da decisão e tratou de um tema que cabe ao Congresso.",
+         "arg_nao": "A resolução apenas garante direitos já previstos em lei, e derrubá-la cria barreiras para meninas vítimas de estupro."},
+
+        {"idVotacao": "2386051-93", "cod": "PL 4357/2023", "tema": "Campo e Propriedade", "eixo": "cost",
+         "titulo": "Proteção de terras produtivas contra a reforma agrária",
+         "resumo": "Só imóveis rurais improdutivos que não cumpram a função social poderiam ser desapropriados. Terra produtiva só perderia a proteção se descumprisse todas as exigências ao mesmo tempo.",
+         "contexto": "Função social envolve uso adequado da terra, meio ambiente e trabalho. Pelo texto, infrações ambientais ou trabalhistas só contam após decisão judicial definitiva.",
+         "arg_sim": "Quem produz na terra precisa de segurança para investir, sem risco de desapropriação por infrações ainda em disputa.",
+         "arg_nao": "Produzir não deveria bastar para proteger a terra de quem desrespeita o meio ambiente ou os direitos dos trabalhadores."},
+
+        {"idVotacao": "2233324-86", "cod": "PL 6366/2019", "tema": "Direitos e Sociedade", "eixo": "cost",
+         "titulo": "Dia Marielle Franco para defensores de direitos humanos",
+         "resumo": "Cria em 14 de março o Dia Marielle Franco, dedicado a quem defende os direitos humanos. A data não é feriado.",
+         "contexto": "O nome homenageia Marielle Franco, e a data passa a ser chamada também de Dia Nacional das Defensoras e Defensores de Direitos Humanos.",
+         "arg_sim": "A data mantém viva a memória de Marielle e chama atenção para os riscos enfrentados por quem defende direitos.",
+         "arg_nao": "Uma data nacional não deveria levar o nome de uma figura identificada com um lado da política, o que divide a sociedade."},
+
+        {"idVotacao": "2231632-97", "cod": "PL 6256/2019", "tema": "Instituições e Política", "eixo": "cost",
+         "titulo": "Linguagem simples nos órgãos públicos, sem linguagem neutra",
+         "resumo": "Obriga órgãos públicos a se comunicar de forma clara com a população. O texto proíbe novas formas de flexão de gênero e número, a chamada linguagem neutra.",
+         "contexto": "Vale para União, estados e municípios. Cidades com menos de 50 mil habitantes ficam dispensadas se isso aumentar despesas.",
+         "arg_sim": "Textos claros e na norma padrão ajudam o cidadão a entender seus direitos e a usar os serviços públicos.",
+         "arg_nao": "Uma lei não deveria ditar formas de escrever nem impedir que órgãos usem linguagem neutra para incluir pessoas."},
     ]
     def dump(name, obj):
         with open(OUT / name, "w", encoding="utf-8") as f:
@@ -642,7 +776,9 @@ def main():
             v = vot[p["idVotacao"]]  # pelo ID: a posição na lista muda
             p["idx"] = vidx[v["id"]]
             root_pid = int(v["id"].split("-")[0]) if v["id"].split("-")[0].isdigit() else None
-            p["idProp"] = v["idProposicao"] or root_pid
+            # Nestas duas a votação aponta para o parecer, não para o projeto.
+            projeto = {"PL 6366/2019": 2233324, "PL 6256/2019": 2231632}.get(p["cod"])
+            p["idProp"] = projeto or v["idProposicao"] or root_pid
             p["data"] = v["data"]
             p["gov"] = orient_gov.get(v["id"])
             s = sum(1 for d_id in deps if votos[d_id].get(v["id"]) == "S")
@@ -655,7 +791,7 @@ def main():
             mv = votos.get(did, {})
             seq = "".join(mv.get(p["idVotacao"], ".") for p in PAUTAS)
             matriz_deps.append([did, seq])
-        dump("afinidade.json", {"pautas": PAUTAS, "niveis": {"rapido": 5, "medio": 12, "completo": len(PAUTAS)}, "votos": matriz_deps})
+        dump("afinidade.json", {"pautas": PAUTAS, "niveis": {"rapido": 12, "medio": 25, "completo": len(PAUTAS)}, "votos": matriz_deps})
 
     cobertura = {
         "votos": "nao_publicado" if not votacoes_out else "parcial" if len(votacoes_out) < 50 else "completo",

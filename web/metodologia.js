@@ -1,10 +1,40 @@
 // Texto da página "De onde vêm os números", o mesmo na tela (app.js) e para os buscadores (api/pagina.mjs). Sem DOM:
 // quem chama passa o `h` que monta cada elemento.
+import { PRECISAO_PENSA, PRECISAO_VOTARIA } from "./precisao.js";
 import { fmtBRL, fmtDec, fmtInt, fmtPct } from "./formato.js";
+import { MIN_POR_EIXO, PRIOR } from "./pensa-conta.js";
+import { EIXOS, VOTOS_POR_EIXO } from "./pensa-dados.js";
 
 /** A mesma medida e a mesma conta na Câmara e no Senado (collector/maioria.py). */
 export const MAIORIA_DO_PARTIDO = { k: "maioria_partido", rot: "Votou igual à maioria do partido", dica: "De cada 100 votos Sim ou Não, quantos foram iguais ao da maioria dos colegas de partido. Vale o partido do dia do voto. Só aparece com pelo menos 20 votações.", fmt: fmtPct, pct: true };
 export const CONTA_DA_MAIORIA = "Na maioria do partido, comparamos cada voto Sim ou Não com o que mais colegas do mesmo partido escolheram, sem contar o voto da própria pessoa. Vale o partido em que ela estava no dia. Ficam fora as votações com menos de 3 colegas votando Sim ou Não e as que terminaram empatadas entre eles.";
+
+// Referências do teste "O que você pensa" e do teste de votações.
+const BASES = [
+  ["Economia e costumes são duas dimensões: Kitschelt (1994), The Transformation of European Social Democracy, Cambridge University Press.", "https://doi.org/10.1017/CBO9780511622014"],
+  ["Hooghe, Marks e Wilson (2002), Comparative Political Studies 35(8).", "https://doi.org/10.1177/001041402236310"],
+  ["A mesma separação aplicada ao Brasil: Martínez-Gallardo e colegas (2022), CHES América Latina, Party Politics.", "https://doi.org/10.1177/13540688221090604"],
+  ["Não somar os dois eixos: entre eleitores de 99 países, eles não andam juntos. Malka, Lelkes e Soto (2019), British Journal of Political Science 49(3).", "https://doi.org/10.1017/S0007123417000072"],
+  ["Os quatro quadrantes (os nomes são escolha do site): Lefkofridi, Wagner e Willmann (2014), West European Politics 37(1).", "https://doi.org/10.1080/01402382.2013.818354"],
+  ["Traço libertário: libertários põem a liberdade individual acima dos outros valores: Iyer e colegas (2012), PLoS ONE 7(8).", "https://doi.org/10.1371/journal.pone.0042366"],
+  ["Frases sobre obediência, lei, pena e liberdade: Evans, Heath e Lalljee (1996), The British Journal of Sociology 47(1).", "https://www.catherinedevries.eu/stats/Evans.pdf"],
+  ["Frases sobre economia (ROS1 a ROS3) e sobre governo federal e cidades (LGL2A e LGL2B): LAPOP, Brasil 2008.", "https://lapop.app.vanderbilt.edu/datasets/resources/single/bra_2008_qd_por_p_v18.pdf"],
+  ["Líderes religiosos e voto: item do ISSP, também usado na Pesquisa Mundial de Valores.", "https://www.ark.ac.uk/sol/surveys/gen_social_att/bsa_ro/2008/website/Religious_Observance/RLGINFVT.html"],
+  ["Redação de outras frases: LAPOP Brasil (2017 e 2023), Datafolha e CHES América Latina.", "https://www.vanderbilt.edu/lapop/brazil/ABBra2023-Brazil-Questionnaire-V9.3.3.3-Por-230602-W.pdf"],
+  ["Cortes das faixas menores: Bolognesi, Ribeiro e Codato (2023), Dados 66(2).", "https://doi.org/10.1590/dados.2023.66.2.303"],
+  ["24% dos brasileiros não se colocam na régua de esquerda e direita (dados de 2008): Zechmeister e Corral (2010), AmericasBarometer Insights 38."],
+  ["Anarquismo e libertarianismo como famílias de ideias: The Oxford Handbook of Political Ideologies (2013)."],
+  ["Frases nos dois sentidos, contra o hábito de concordar: Baumgartner e Steenkamp (2001), Journal of Marketing Research 38(2)."],
+  ["Mostrar quanto a nota pode variar: a ideia do erro padrão de medida, Harvill (1991), Educational Measurement 10(2).", "https://doi.org/10.1111/j.1745-3992.1991.tb00195.x"],
+];
+
+// ---------- Teste de afinidade ----------
+/** [nível, quantas votações]. O médio só existe enquanto for menor que o completo. */
+export const niveisDoTeste = (total) => [
+  ["rapido", Math.min(12, total)],
+  ...(total > 25 ? [["medio", 25]] : []),
+  ["completo", total],
+];
 
 // ---------- Métricas da Câmara ----------
 export const METRICAS_CAMARA = [
@@ -23,6 +53,24 @@ export const METRICAS_CAMARA = [
 ];
 
 /** Tudo o que vem depois do título. `atual`: a legislatura em tela é a de hoje. */
+// Lida de fotos-destaque/creditos.json na hora; no servidor (api/pagina.mjs) fica só o link para o arquivo.
+function creditosDasFotos(h) {
+  const lista = h("ul", {}, h("li", {}, h("a", { href: "/fotos-destaque/creditos.json" }, "Arquivo com os créditos")));
+  if (typeof document !== "undefined") {
+    fetch("/fotos-destaque/creditos.json")
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((fotos) => lista.replaceChildren(...fotos.map((c) => h(
+        "li",
+        {},
+        h("strong", {}, `${c.nome}: `),
+        `${c.autor}, ${c.licenca}. Tratamento: ${c.tratamento}. `,
+        h("a", { href: c.fonte, target: "_blank", rel: "noopener" }, "Fonte")
+      ))))
+      .catch(() => {});
+  }
+  return h("details", { id: "creditos-fotos", class: "creditos-fotos" }, h("summary", {}, "Créditos das fotos"), lista);
+}
+
 export function textoDaMetodologia(h, { atual, meta, medianas, afinidade, custo, presenca, relatorias, senado, base }) {
   const legislatura = meta.legislatura;
   const anoInicio = 2023 + 4 * (legislatura - 57);
@@ -51,18 +99,59 @@ export function textoDaMetodologia(h, { atual, meta, medianas, afinidade, custo,
     titulo("O que cada número dos deputados quer dizer"),
     h("ul", {}, METRICAS_CAMARA.filter((m) => medianas[m.k] != null).map((m) => h("li", {}, h("strong", {}, `${m.rot}: `), m.dica))),
     ...(temTeste ? [
-      titulo("Como funciona o teste de afinidade"),
+      titulo("Como funciona o teste Como você votaria"),
       h(
         "p",
         {},
-        `Escolhemos ${afinidade.pautas.length} votações do Plenário com muita participação e em que os partidos discordaram de verdade. Você pode responder 5, 12 ou todas. A afinidade é a parte dos votos iguais (Sim com Sim, Não com Não) nas votações em que você e o deputado se posicionaram.` + notaPautas
+        `Escolhemos ${afinidade.pautas.length} votações do Plenário com muita participação e em que os partidos discordaram de verdade. Você pode responder ${niveisDoTeste(afinidade.pautas.length).slice(0, -1).map(([, q]) => q).join(", ")} ou todas as ${afinidade.pautas.length}. A ordem é fixa e sai dos próprios votos: vêm primeiro as que mais separam os deputados, e o teste maior contém o menor. A afinidade é a parte dos votos iguais (Sim com Sim, Não com Não) nas votações em que você e o deputado se posicionaram. Só entra na lista quem votou em pelo menos 60% das votações que você respondeu, nunca menos de 3.` + notaPautas
       ),
       h(
         "p",
         {},
-        "Na bússola, cada votação conta em um de dois eixos: economia (mais Estado e impostos, ou mais mercado e menos impostos) e costumes e instituições (posições progressistas ou conservadoras). A conta é feita no seu aparelho: suas respostas não são enviadas a ninguém."
+        "O número de um partido é a média dos deputados dele que entraram na comparação, e só aparece com 5 ou mais. Por tema, contamos todos os votos iguais dos deputados de cada um desses partidos nas votações do tema que você respondeu. O resultado também diz em quantas votações você votou como o governo federal pediu, quando você respondeu pelo menos cinco em que ele orientou Sim ou Não."
+      ),
+      h("p", {}, h("strong", {}, "Precisão: "), `medida com os votos reais dos deputados. Com 12 votações, em ${PRECISAO_VOTARIA[12]} de cada 100 casos o partido mais próximo está entre os 3 primeiros partidos do teste completo; com 25, em ${PRECISAO_VOTARIA[25]}. A medida é sobre partidos: o deputado no topo muda mais de um tamanho de teste para outro.`),
+      h(
+        "p",
+        {},
+        "Este teste não dá rótulo de esquerda ou direita: ele descreve com quem você votaria parecido nessas votações, e votar parecido não é pensar parecido. No Brasil, o voto em plenário segue muito a relação com o governo (Zucco, 2009, The Journal of Politics, doi.org/10.1017/S0022381609090896; Zucco e Lauderdale, 2011, Legislative Studies Quarterly, doi.org/10.1111/j.1939-9162.2011.00019.x). A conta é feita no seu aparelho: suas respostas não são enviadas a ninguém."
       )
     ] : []),
+    titulo("Como funciona o teste O que você pensa"),
+    h("p", {}, h("strong", {}, "São escolhas do site: "), `os ${EIXOS.length} temas, as afirmações, as faixas, a ligação entre votações e temas e a posição das figuras históricas e dos políticos conhecidos. Nada disso é dado oficial.`),
+    h("p", {}, h("strong", {}, "Figuras históricas e políticos conhecidos: "), "a posição de cada nome é uma estimativa aproximada do site, não um dado oficial, e não entra em nenhum número nem ranking. A proximidade mostrada compara só as duas posições gerais, economia e costumes, e não significa apoio nem recomendação."),
+    h("p", {}, "Quando a pessoa está do outro lado em um desses eixos, e nenhum dos dois está no meio (menos de 15 para qualquer lado), essa diferença pesa uma vez e meia. A ideia vem da teoria direcional do voto, em que o lado conta antes da distância (Rabinowitz e Macdonald, 1989, ", h("a", { href: "https://doi.org/10.2307/1956436" }, "doi.org/10.2307/1956436"), "); o tamanho do acréscimo é escolha do site. A proximidade nunca aparece como 100%, porque é uma estimativa."),
+    h("p", {}, "A pessoa em destaque no resultado é a de menor distância, em economia e costumes, entre figuras históricas e políticos conhecidos; no empate, a figura histórica. É uma estimativa aproximada do site: não diz que a pessoa se define assim, nem é apoio ou crítica."),
+    h("p", {}, "Para as figuras históricas, lemos o que cada uma escreveu ou fez, em outra época, e só os temas contam. Para os políticos conhecidos, usamos uma lista fechada de temas. Em costumes: aborto, drogas, direitos LGBT, armas, pena e maioridade penal, religião na vida pública e gênero na escola. Em economia: privatização, regra de gasto, previdência, lei trabalhista, impostos sobre os mais ricos e estatais ou controle de preços. Para quem atuou antes de 1990, os temas são os da época."),
+    h("p", {}, "Cada político recebe até três leituras, cada uma de -100 a 100: a classificação acadêmica do partido em que esteve, o lado dos seus votos, atos e programas nesses temas e como a própria pessoa se define em fala pública datada. Nos temas, ato, voto, projeto e programa escrito de campanha valem um ponto; fala, plano conhecido só pela imprensa e posição da bancada que a pessoa liderava valem meio. Temas provados só pelo mesmo documento contam como um. Tema sem prova conta como neutro: até dois por leitura, sem passar dos seis temas de economia nem dos sete de costumes. A posição é a média simples das leituras que existem. Posição mista em um tema conta zero. Cada pessoa tem um ponto só: quem mudou de partido ou de posição fica na média. O número mede de que lado a pessoa ficou em cada tema, não o quanto: por isso um político de hoje pode aparecer mais na ponta do que uma figura histórica que governou."),
+    h("p", {}, "Limites: para parte dos nomes só existe uma ou duas dessas leituras, e em alguns casos os costumes vêm de poucos temas. O número é aproximado e pode mudar quando a pessoa votar ou se posicionar de novo."),
+    h("p", {}, "São 96 afirmações, 12 por tema, metade puxando para cada lado. Você pode parar em 24, 48 ou 96. As respostas vão de -2 (discordo totalmente) a 2 (concordo totalmente)."),
+    h("ul", {}, EIXOS.map((e) => h("li", {}, h("strong", {}, `${e.nome}: `), `${e.neg} ou ${e.pos}.`))),
+    h("p", {}, h("strong", {}, "Posição: "), "em cada tema, viramos as respostas para o lado do segundo polo e fazemos a média. A média vezes 50 dá a posição, de -100 (primeiro polo) a 100 (segundo). Até 15 para qualquer lado é equilíbrio, de 15 a 50 é “mais” um lado, acima de 50 é “bem a favor”."),
+    h("p", {}, h("strong", {}, "Pode variar até aqui: "), `é o trecho dourado. A conta é 100 vezes o desvio, dividido por 2 vezes a raiz do número de respostas no tema. O desvio soma o quanto suas respostas variaram a um valor de base de ${String(PRIOR).replace(".", ",")}, para três respostas iguais não parecerem certeza total. O trecho mostra quanto a posição ainda pode mudar. O valor de base foi escolhido com respostas simuladas, não com pessoas.`),
+    h("p", {}, h("strong", {}, "Precisão: "), `testamos no computador, com 20 mil pessoas inventadas, não com gente de verdade. Com 24 afirmações o nome principal é o mesmo do teste de 96 em ${PRECISAO_PENSA[24]} de cada 100 casos; com 48, em ${PRECISAO_PENSA[48]}. O de 96 acerta o nome em ${PRECISAO_PENSA[96]}.`),
+    h("p", {}, h("strong", {}, "Rótulo: "), "descreve as respostas, não a pessoa. A economia é a média dos temas Estado x mercado e Impostos e gasto. Os costumes, a média de Costumes, Religião na vida pública e Segurança e punição. Os dois não se somam: o nome principal diz em qual canto a combinação cai. Com os dois a menos de 30 do meio, é Centro. Fora disso, costumes 15 ou mais para o lado conservador dão Direita nacionalista, se a economia estiver 15 ou mais para o lado do Estado, ou Direita conservadora, nos outros casos. Com costumes progressistas ou no meio, a economia decide: Esquerda progressista, se pende para o Estado, ou Direita liberal, se pende para o mercado. Quando um dos eixos está perto do meio, a tela também diz o nome vizinho. Meio ambiente e Brasília x cidades aparecem só nas barras."),
+    h("p", {}, h("strong", {}, "Por que esses nomes: "), "o nome de cada região é escolha do site e segue o uso mais comum no Brasil. Quem junta costumes conservadores e Estado forte na economia aparece como Direita nacionalista: o lado segue os costumes, e nacionalista é o nome mais usado no Brasil para a direita que quer Estado forte na economia. O teste não pergunta sobre nação. O estudo citado mostra que os quatro cantos existem; os nomes não vêm dele. Por isso não existe “esquerda conservadora” no resultado. Em nomes de outra época, a região do mapa não é rótulo da pessoa."),
+    h("p", {}, h("strong", {}, "Rótulos menores: "), "na economia e nos costumes há cinco faixas, com cortes em -40, -10, 10 e 40. Sobre as regras são três: mais autonomia, equilibrado ou mais controle. Quem passa de 40 para um dos lados de Liberdade e regra vê também um traço: libertário, ou de um Estado mais presente."),
+    h("p", {}, h("strong", {}, "Anarquista e anarcocapitalista não viram rótulo: "), "não encontramos uma escala testada que permita dar esse nome a alguém pelas respostas. Eles aparecem só entre as figuras históricas."),
+    h("p", {}, h("strong", {}, "O que você defendeu e onde você se coloca: "), "as três frases saem das suas respostas mais fortes, de temas diferentes. A pergunta de onde você se coloca é opcional, é comparada com o eixo da economia, não muda nenhuma conta e não vai para o link nem para o cartão."),
+    h("p", {}, h("strong", {}, "Deputados: "), `ligamos ${Object.keys(VOTOS_POR_EIXO).length} votações a um tema, só quando o Sim aponta claramente para um lado. A posição do deputado num tema é a parte de votos para o segundo polo menos a parte para o primeiro, vezes 100, e só vale com ${MIN_POR_EIXO} votos ou mais. Só entra tema com ${MIN_POR_EIXO} votações ligadas ou mais, e o deputado precisa de posição em pelo menos três de cada quatro desses temas. A proximidade é 100 menos metade da distância média. Temas que você escolheu como mais importantes valem o dobro e não mudam a sua posição. Voto também depende de governo, oposição e acordo.`),
+    h("p", {}, h("strong", {}, "Figuras históricas: "), "é uma brincadeira, com a leitura do site sobre o que cada uma escreveu ou fez, em outra época. Não entram em nenhum número."),
+    h("p", {}, h("strong", {}, "Em que isto se baseia:")),
+    h("ul", {}, BASES.map(([texto, link]) => h("li", {}, texto, link ? [" ", h("a", { href: link }, link.replace("https://", ""))] : null))),
+    h("p", {}, h("strong", {}, "O que é escolha do site:")),
+    h("ul", {}, [
+      "Os nomes em português dos quadrantes e o nome Centro, que a literatura não dá.",
+      "O corte em -30 e 30 para o Centro, o de 15 para o lado conservador e os cortes das faixas menores, criados para partidos e aplicados aqui a pessoas.",
+      "Os nomes dos traços sobre o Estado e o limite de 40 para mostrá-los.",
+      "Os 8 temas, em qual grupo cada um entra e a redação das frases, inclusive as adaptadas de pesquisas.",
+      "As figuras históricas e a posição de cada uma.",
+      "Os políticos conhecidos e a posição de cada um: média entre a classificação do partido, o lado dos votos e atos em uma lista fechada de temas e como a pessoa se define. Quem mudou com o tempo fica na média.",
+      "A conta de quanto o resultado pode variar e a precisão.",
+    ].map((t) => h("li", {}, t))),
+    h("p", {}, "A conta é feita no seu aparelho. O link compartilhado leva só as posições e as margens, não as respostas."),
+    h("p", {}, h("strong", {}, "Fotos: "), "as fotos em destaque no resultado vêm de acervos públicos ou têm licença livre, e a lista abaixo diz de onde veio cada uma. Foram recortadas e postas em fundo preto, e de algumas foram tirados objetos ou outras pessoas. Fotos e gravuras antigas em preto e branco ou sépia tiveram a cor reconstituída por inteligência artificial: não é a cor original. Em algumas, a nitidez foi recuperada por inteligência artificial a partir da foto original. Pinturas mantêm as cores da pintura, e bustos em mármore não foram coloridos. A imagem de Tiradentes é uma representação artística, pintura de Décio Villares, porque não há retrato dele feito em vida."),
+    creditosDasFotos(h),
     titulo("O que os números não mostram"),
     h(
       "ul",
@@ -80,7 +169,7 @@ export function textoDaMetodologia(h, { atual, meta, medianas, afinidade, custo,
       h("li", {}, `Quem ficou menos de 90 dias no cargo não tem média mensal de gasto${semHistorico ? "" : ", e quem teve menos de 20 votos com pedido do governo ou do partido não tem essa porcentagem"}. Com tão pouco, um caso só mudaria tudo.`),
       medianas.cota_teto_pct != null && h("li", {}, "O limite mensal da Cota Parlamentar varia de estado para estado, conforme o custo das passagens aéreas até Brasília. Por isso comparamos quanto cada um usou do limite do próprio estado, contando só os dias em exercício (anexo do Ato da Mesa 43/2009 e, desde março de 2026, o reajuste do Ato 244/2026). O limite não inclui o adicional de líderes e presidentes de comissão nem as passagens reembolsadas à parte: por isso alguns passam de 100%."),
       atual && h("li", {}, "A lista de gastos do ano soma, em reais, a cota que cada deputado usou nos meses daquele ano, já com os descontos e sem ajustar pelo limite do estado. Os últimos meses ainda podem subir, porque o deputado tem até 90 dias para entregar as notas."),
-      h("li", {}, "Alguns deputados aparecem mais por escolha nossa: os cartões da página inicial, o exemplo do comparador e os jogos usam uma lista de 30 nomes conhecidos no país, de partidos diferentes. Estar na lista não é elogio nem crítica, e ela não muda nenhum número nem a ordem dos rankings. Na página inicial só entra quem está no cargo (num mandato encerrado, quem estava no fim dele ou, sem essa data, quem passou pelo cargo); quando alguém sai, entra o próximo da lista. Os senadores da página inicial são sorteados."),
+      h("li", {}, "Alguns deputados aparecem mais por escolha nossa: os cartões da página inicial, o exemplo do comparador e os jogos usam uma lista de 30 nomes conhecidos no país, de partidos diferentes. Estar na lista não é elogio nem crítica, e ela não muda nenhum número nem a ordem dos rankings. Nos testes, ela só desempata resultados idênticos. Na página inicial só entra quem está no cargo (num mandato encerrado, quem estava no fim dele ou, sem essa data, quem passou pelo cargo); quando alguém sai, entra o próximo da lista. Os senadores da página inicial são sorteados."),
       h("li", {}, "Uma lei pode ter muitos autores. Separamos quem assina primeiro de quem assinou junto. Conta o que virou lei ou mudou a Constituição; regras internas da Câmara e decretos legislativos não contam."),
       relatorias && h("li", {}, "O relator analisa uma proposta de outra pessoa e escreve o texto que vai a voto. A Câmara publica só o relator mais recente de cada proposta: quem relatou antes e passou adiante não aparece. Contamos as propostas numeradas neste mandato, e quantidade não mede qualidade.")
     ),

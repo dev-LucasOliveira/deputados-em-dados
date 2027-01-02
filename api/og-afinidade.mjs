@@ -30,7 +30,7 @@ export async function GET(request) {
     div(
       { width: 1200, height: 630, boxSizing: "border-box", flexDirection: "column", justifyContent: "space-between", padding: 64, background: "#efe6d6", color: "#141414", fontFamily: "Schibsted Grotesk", fontWeight: 500 },
       [
-        div({ fontSize: 34, color: "#3d3d3a" }, nomes.length ? "Meu resultado no teste de afinidade" : "Teste de afinidade"),
+        div({ fontSize: 34, color: "#3d3d3a" }, nomes.length ? "Meu resultado em Como você votaria" : "Como você votaria"),
         meio,
         div({ alignItems: "center", borderTop: "3px solid #a87a26", paddingTop: 24, fontSize: 34, fontWeight: 700 }, [
           { type: "img", props: { src: logo, width: 37, height: 58, style: { marginRight: 16 } } },

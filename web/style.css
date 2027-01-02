@@ -941,6 +941,7 @@ select {
   background: var(--bg);
   box-shadow: var(--sombra);
   padding: 1.25rem;
+  scroll-margin-block-start: calc(var(--header-h) + 0.5rem);
 }
 
 @media (min-width: 640px) {
@@ -1869,7 +1870,7 @@ th.num, td.num {
   font-weight: 500;
 }
 
-/* ---------- Resultados de Afinidade & Bússola Política ---------- */
+/* ---------- Resultados de Afinidade e bússola ---------- */
 .results-grid {
   display: grid;
   grid-template-columns: 1fr;
@@ -1924,22 +1925,57 @@ th.num, td.num {
   color: var(--ink-soft);
 }
 
-.spectrum-card {
-  background: var(--bg-suave);
-  padding: 1.2rem;
+.figuras-lista { list-style: none; margin: 0.75rem 0; padding: 0.9rem; display: grid; gap: 1rem; background: var(--bg); border-radius: var(--raio-g); }
+.figuras-lista li { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 0.75rem; }
+.figuras-lista li > div { flex: 1; min-inline-size: 0; font-size: 0.875rem; line-height: 1.35; }
+.figuras-lista li > div > * { display: block; }
+.figuras-lista li > div > strong { font-size: 1rem; }
+.figuras-lista li > div > .nota-pequena { font-size: 13px; }
+.figura-foto { inline-size: 64px; block-size: 64px; flex: none; display: grid; place-items: center; overflow: hidden; border: 2px solid var(--dourado); border-radius: 50%; font-size: 1.25rem; font-weight: 700; }
+.figura-foto img { inline-size: 100%; block-size: 100%; object-fit: cover; object-position: 50% 25%; }
+
+.eixo {
+  max-inline-size: 30rem;
+  margin-block-start: 0.85rem;
 }
 
-@media (min-width: 640px) {
-  .spectrum-card {
-    padding: 1.5rem;
-  }
-}
-
-.compass-svg {
-  inline-size: 100%;
-  max-inline-size: 340px;
-  margin: 0.75rem auto;
+.eixo-trilho {
   display: block;
+  position: relative;
+  block-size: 12px;
+  margin-inline: 8px;
+  background: var(--trilho);
+}
+
+.eixo-trilho span {
+  position: absolute;
+  inset-block: 0;
+}
+
+.eixo-marca {
+  inline-size: 1px;
+  background: var(--line-campo);
+}
+
+.eixo-margem {
+  background: var(--dourado);
+}
+
+.eixo-trilho .eixo-ponto {
+  inset-block: -2px;
+  inline-size: 16px;
+  margin-inline-start: -8px;
+  border: 2px solid var(--bg);
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+.eixo-pontas {
+  display: flex;
+  justify-content: space-between;
+  margin-block-start: 0.35rem;
+  color: var(--ink-soft);
+  font-size: 13px;
 }
 
 .party-bar-list {
@@ -2545,6 +2581,8 @@ th.num, td.num {
 }
 
 /* ---------- Prose (Metodologia) ---------- */
+.creditos-fotos summary { min-block-size: 44px; line-height: 44px; cursor: pointer; font-weight: 700; }
+.creditos-fotos li { overflow-wrap: anywhere; }
 .prose {
   max-inline-size: 68ch;
 }
@@ -2847,7 +2885,7 @@ a.pt-linha:hover { background: var(--bg-suave); }
   border-radius: var(--raio);
 }
 
-.search-box, .search-dropdown, .quiz-card, .editorial-box, .game-stage, .profile-portrait, .comp-dep-box, .spectrum-card, .match-list,
+.search-box, .search-dropdown, .quiz-card, .editorial-box, .game-stage, .profile-portrait, .comp-dep-box, .match-list,
 .filter-bar, .table-wrap {
   border-radius: var(--raio-g);
 }
@@ -3603,11 +3641,6 @@ button.no-tempo-mandato[aria-pressed="true"] { background: var(--areia); }
   margin-block-start: 0.75rem;
 }
 
-.cartao-afinidade .cartao-campo {
-  font-size: 0.875rem;
-  margin-block-start: 0.6rem;
-}
-
 .cartao-rodape {
   display: flex;
   flex-wrap: wrap;
@@ -3734,7 +3767,7 @@ button.no-tempo-mandato[aria-pressed="true"] { background: var(--areia); }
   }
 
   .teste-topo .tier-selector {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(var(--niveis, 3), 1fr);
     margin-block-start: 0.9rem;
   }
 
@@ -3808,4 +3841,126 @@ button.no-tempo-mandato[aria-pressed="true"] { background: var(--areia); }
   .pagina-jogo .titulo-md {
     margin-block-end: 0.75rem;
   }
+}
+
+/* ---------- Testes "Como você votaria" e "O que você pensa" ---------- */
+.pensa-largura { max-inline-size: 46rem; overflow-wrap: anywhere; }
+.pensa-nome { margin-block-end: 0.4rem; font-weight: 600; }
+.pensa-bloco { display: block; }
+.pensa-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-block-start: 1rem; }
+.pensa-progresso { display: block; inline-size: 100%; block-size: 6px; margin-block-end: 0.9rem; accent-color: var(--cor); }
+.pensa-opcoes { display: grid; gap: 0.5rem; margin-block-start: 1rem; }
+.pensa-opcao { min-block-size: 52px; padding: 0.6rem 1rem; border: 1px solid var(--line-campo); border-radius: var(--pilula); background: var(--bg); color: inherit; font: inherit; font-size: 1rem; font-weight: 600; cursor: pointer; }
+.pensa-opcao:hover { background: var(--trilho); }
+.pensa-opcao[aria-pressed="true"] { background: var(--cor); border-color: var(--cor); color: var(--bg); }
+.pensa-temas { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-block-start: 1rem; }
+.pensa-temas .pt-chip:not([aria-pressed="true"]) { background: var(--bg); }
+.pensa-rotulo { margin: 0; font-size: clamp(2.2rem, 11vw, 3.6rem); line-height: 1.05; overflow-wrap: normal; }
+.pensa-frase { margin-block: 0.6rem; font-size: 1.1rem; }
+.pensa-precisao { margin-block: 1.25rem; padding: 1rem; background: var(--bg); border-radius: var(--raio-g); }
+.pensa-precisao p { margin-block: 0 0.6rem; }
+.pensa-titulo { margin-block: 2rem 0.6rem; }
+.pensa-subtitulo { margin-block: 1.25rem 0; font-size: 1rem; }
+.pensa-linhas { margin-block-start: 0.75rem; padding-inline: 0.9rem; background: var(--bg); border-radius: var(--raio-g); }
+.pensa-linha { border-block-end: 1px solid var(--line); }
+.pensa-linha:last-child { border-block-end: 0; }
+.pensa-linha-cab { position: relative; display: flex; flex-wrap: wrap; justify-content: space-between; align-content: center; align-items: baseline; gap: 0.25rem 0.75rem; min-block-size: 56px; padding-block: 0.5rem; font-size: 0.875rem; line-height: 1.3; }
+summary.pensa-linha-cab { padding-inline-end: 1.4rem; cursor: pointer; list-style: none; }
+summary.pensa-linha-cab::-webkit-details-marker { display: none; }
+summary.pensa-linha-cab::after { content: ""; position: absolute; inset-inline-end: 0; inset-block-start: calc(50% - 8px); inline-size: 16px; block-size: 16px; background: var(--seta) center no-repeat; opacity: 0.6; }
+.pensa-linha[open] > summary::after { rotate: 180deg; }
+.pensa-linha-lado { margin-inline-start: auto; text-align: end; }
+.pensa-barra { display: block; flex: 0 0 100%; block-size: 4px; background: var(--trilho); }
+.pensa-barra > span { display: block; block-size: 100%; background: var(--dourado); }
+details.pensa-linha[open] { padding-block-end: 0.75rem; }
+.pensa-linha-frase { margin-block: 0.25rem 0; font-size: 0.9rem; }
+.pensa-linha .eixo { display: block; margin-block: 0.6rem; }
+.pensa-aviso { margin-block-start: 0.5rem; font-size: 0.875rem; font-weight: 600; }
+.pensa-motivos { margin: 0.5rem 0; padding-inline-start: 1.1rem; display: grid; gap: 0.6rem; }
+.pensa-motivos .nota-pequena { display: block; }
+.pensa-onde { display: grid; gap: 1.25rem; padding: 0.9rem 1rem; background: var(--bg); border-radius: var(--raio-g); }
+.pensa-regua .eixo { display: block; margin-block-start: 0.5rem; }
+.eixo-pontas .eixo-lado { color: var(--ink); font-weight: 700; }
+.pensa-secao .nota-pequena :is(a.link, a.pt-link) { display: inline; min-block-size: 0; font-size: inherit; }
+.pensa-licenca { white-space: nowrap; }
+@media (min-width: 768px) {
+  .pensa-onde .eixo, .pensa-linhas .eixo { max-inline-size: none; }
+  /* "Onde você fica" e os temas lado a lado: o que vem entre os dois no celular passa para baixo. */
+  .pensa-resultado > .container { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: flex-start; column-gap: 1rem; }
+  .pensa-resultado > .container > * { flex: 0 0 100%; min-inline-size: 0; }
+  .pensa-resultado > .container > .pensa-col-onde, .pensa-resultado > .container > .pensa-col-temas { flex-basis: calc(50% - 0.5rem); order: 1; }
+  .pensa-resultado > .container > .pensa-col-onde ~ * { order: 2; }
+  .pensa-resultado > .container > .pensa-col-onde ~ .pensa-col-temas { order: 1; }
+  .pensa-listas { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; align-items: start; }
+}
+
+.votaria-destaque { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; padding: 1.25rem 1rem; text-align: center; color: inherit; text-decoration: none; background: var(--bg-suave); border-radius: var(--raio-g); scroll-margin-block-start: calc(var(--header-h) + 0.5rem); }
+.votaria-destaque img { inline-size: 10rem; block-size: 12.5rem; object-fit: cover; border-radius: var(--raio-g); }
+.votaria-nome { font-size: 1.6rem; line-height: 1.15; overflow-wrap: anywhere; }
+.votaria-pct { font-size: 3rem; line-height: 1.1; }
+.votaria-cartao { scroll-margin-block-start: calc(var(--header-h) + 0.5rem); }
+.votaria-temas, .votaria-discordam { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.votaria-temas li { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding-block-end: 0.5rem; border-block-end: 1px solid var(--line); }
+.votaria-temas strong { flex: none; }
+.votaria-discordam li { display: grid; gap: 0.2rem; padding-block-end: 0.6rem; border-block-end: 1px solid var(--line); overflow-wrap: anywhere; }
+
+.cartao-bloco { display: grid; justify-items: center; gap: 0.75rem; }
+.cartao-bloco img.cartao-imagem { inline-size: auto; block-size: auto; max-inline-size: min(100%, 24rem); max-block-size: 80vh; border: 1px solid var(--line); border-radius: var(--raio-g); }
+.cartao-bloco .cartao-botoes { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; }
+.cartao-bloco .cartao-link { inline-size: 100%; max-inline-size: 24rem; min-block-size: var(--target-size); padding: 0.4rem 0.7rem; border: 1px solid var(--line-campo); border-radius: var(--raio); font: inherit; font-size: 1rem; }
+.pensa-antes { margin: 0; color: var(--ink-suave, inherit); font-size: 1rem; }
+.pensa-retrato ul { margin: 0.4rem 0 0.8rem; padding-inline-start: 1.1rem; font-weight: 600; font-size: 1.05rem; }
+.pensa-retrato li { margin-block: 0.3rem; }
+.pensa-autoposicao { padding: 0.7rem 0.9rem; background: var(--areia); border-radius: var(--raio); }
+.precisao { margin-block: 0.4rem; }
+.precisao-num { margin: 0; font-size: 1.25rem; font-weight: 700; }
+.precisao summary { font-size: 0.875rem; text-decoration: underline; cursor: pointer; }
+.precisao details p { margin: 0.3rem 0; font-size: 0.9375rem; }
+.precisao-niveis { list-style: none; padding: 0; margin: 0 0 1rem; display: grid; gap: 0.5rem; }
+.tier-precisao { display: block; font-size: 0.8125rem; }
+
+/* Topo do resultado de "O que você pensa": preto, como o cartão */
+.pensa-resultado { padding-block-start: 0; }
+.pensa-topo { position: relative; overflow: hidden; isolation: isolate; margin-block-end: 1rem; padding-block: 2rem 1.5rem; background: #141414; color: #fff; }
+.pensa-topo > .container { position: relative; }
+.pensa-topo-marca { margin: 0 0 0.75rem; color: #D9B870; font-size: 0.875rem; font-weight: 700; }
+.pensa-topo .pensa-antes { color: #B9B2A5; }
+.pensa-topo .pensa-rotulo { margin-block: 0.15rem 0.6rem; color: #fff; letter-spacing: -0.03em; }
+.pensa-topo .pensa-rotulo span { color: #D9B870; }
+.pensa-topo .pensa-frase { margin-block: 0.4rem; max-inline-size: 26rem; font-size: 1rem; color: #EDE7DA; }
+.pensa-topo-quem { display: flex; justify-content: flex-end; align-items: center; gap: 0.75rem; margin-block-start: 1.5rem; text-align: end; }
+.pensa-topo-quem p { margin: 0; display: grid; font-size: 0.875rem; color: #EDE7DA; }
+.pensa-topo-quem strong { font-size: 1.35rem; line-height: 1.15; color: #fff; }
+.pensa-topo-pct { color: #D9B870; font-weight: 700; }
+.pensa-topo-quem .figura-foto { order: 2; background: #262626; color: #D9B870; }
+.pensa-topo.com-foto .pensa-topo-quem .figura-foto { display: none; }
+.pensa-topo.com-foto .pensa-topo-quem { justify-content: flex-start; text-align: start; margin-block-start: 3.5rem; max-inline-size: 50%; }
+.pensa-topo.com-foto > .container { min-block-size: 24rem; display: flex; flex-direction: column; }
+.pensa-topo.com-foto .pensa-topo-quem { margin-block-start: auto; padding-block-start: max(8rem, calc(var(--rosto-fim, 0.84) * var(--foto-lado) + 0.5rem)); }
+/* No celular a foto começa depois do título (--texto-fim, medido em pensa.js) e o nome fica abaixo do rosto (--rosto-fim). */
+.pensa-topo { --foto-lado: min(76vw, 20rem); }
+.pensa-topo-foto { position: absolute; z-index: -1; inset-block-start: var(--texto-fim, 12rem); inset-inline-end: 0; inline-size: var(--foto-lado); block-size: var(--foto-lado); object-fit: cover; -webkit-mask-image: linear-gradient(to right, transparent, #000 40%), linear-gradient(to bottom, transparent, #000 12%, #000 75%, transparent); mask-image: linear-gradient(to right, transparent, #000 40%), linear-gradient(to bottom, transparent, #000 12%, #000 75%, transparent); -webkit-mask-composite: source-in; mask-composite: intersect; }
+.pensa-topo-nota { margin-block: 0.5rem 0; }
+.pensa-topo-credito { margin: 0.75rem 0 0; font-size: 0.8125rem; line-height: 1.5; color: #B9B2A5; overflow-wrap: anywhere; }
+.pensa-topo-credito a { display: inline; white-space: nowrap; min-block-size: 0; color: inherit; font-size: inherit; font-weight: 400; text-decoration: underline; }
+.pensa-topo-credito a svg { display: inline; vertical-align: -2px; margin-inline-start: 0.15rem; }
+.precisao summary { line-height: 44px; }
+@media (min-width: 768px) {
+  .pensa-topo { padding-block: 3rem 2.5rem; }
+  /* Texto numa coluna à esquerda, para não passar por cima do rosto. */
+  .pensa-topo.com-foto :is(.pensa-topo-marca, .pensa-antes, .pensa-rotulo) { max-inline-size: 24rem; }
+  .pensa-topo.com-foto .pensa-topo-quem { padding-block-start: 2rem; }
+  .pensa-topo.com-foto .pensa-topo-credito { max-inline-size: 24rem; }
+  .pensa-topo-foto { inset-block-start: 0; block-size: 100%; inline-size: 26rem; inset-inline-end: max(0px, calc(50% - 26rem)); -webkit-mask-image: linear-gradient(to right, transparent, #000 40%, #000 75%, transparent); mask-image: linear-gradient(to right, transparent, #000 40%, #000 75%, transparent); }
+}
+/* Telas largas: o resultado usa a largura toda do site */
+@media (min-width: 1024px) {
+  .pensa-resultado .pensa-largura { max-inline-size: 72rem; }
+  .pensa-topo { padding-block: 4rem 3rem; }
+  .pensa-topo .pensa-rotulo { font-size: 4.75rem; }
+  .pensa-topo.com-foto > .container { min-block-size: 26rem; }
+  .pensa-topo.com-foto :is(.pensa-topo-marca, .pensa-antes, .pensa-rotulo) { max-inline-size: 34rem; }
+  .pensa-topo-foto { inline-size: 34rem; inset-inline-end: max(0px, calc(50% - 36rem)); }
+  .pensa-resultado > .container > .pensa-col-onde { flex-basis: calc(40% - 0.5rem); }
+  .pensa-resultado > .container > .pensa-col-temas { flex-basis: calc(60% - 0.5rem); }
 }

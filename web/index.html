@@ -86,7 +86,14 @@
             </ul>
           </li>
           <li><a href="/comparar" data-nav="comparar">Comparar</a></li>
-          <li data-nav="afinidade"><a href="/afinidade" data-nav="afinidade">Afinidade</a></li>
+          <li class="tem-lista" data-nav="afinidade">
+            <a href="/afinidade" data-nav="afinidade">Testes</a>
+            <button type="button" class="abre-lista" aria-expanded="false" aria-controls="lista-testes" aria-label="Opções de Testes"></button>
+            <ul id="lista-testes">
+              <li><a href="/afinidade">Como você votaria</a></li>
+              <li><a href="/pensa">O que você pensa</a></li>
+            </ul>
+          </li>
           <li class="tem-lista">
             <a href="/jogos" data-nav="jogos">Jogos</a>
             <button type="button" class="abre-lista" aria-expanded="false" aria-controls="lista-jogos" aria-label="Opções de Jogos"></button>
@@ -133,7 +140,8 @@
           <li><a href="/mais-votados">Os mais votados</a></li>
           <li><a href="/trocas">Quem mudou de partido</a></li>
           <li><a href="/linha-do-tempo">O país ano a ano</a></li>
-          <li><a href="/afinidade">Afinidade</a></li>
+          <li><a href="/afinidade">Como você votaria</a></li>
+          <li><a href="/pensa">O que você pensa</a></li>
           <li><a href="/jogos">Jogos</a></li>
           <li><a href="/dados-abertos">Dados para a sua IA</a></li>
           <li><a href="/metodologia">De onde vêm os números</a></li>
@@ -158,7 +166,8 @@
             <li><a href="/rankings">Rankings</a></li>
             <li><a href="/pautas">Pautas</a></li>
             <li><a href="/comparar">Comparar</a></li>
-            <li><a href="/afinidade" data-nav="afinidade">Afinidade</a></li>
+            <li><a href="/afinidade" data-nav="afinidade">Como você votaria</a></li>
+            <li><a href="/pensa">O que você pensa</a></li>
             <li><a href="/jogos">Jogos</a></li>
             <li><a href="/correcoes">Achou um erro?</a></li>
           </ul>

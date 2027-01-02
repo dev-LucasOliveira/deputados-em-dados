@@ -1,6 +1,6 @@
 # República Transparente
 
-Plataforma aberta de transparência política que reúne o trabalho e a produção dos representantes públicos a partir de dados oficiais, de presidente a vereador. São mais de 300 mil pessoas, as votações da Câmara e do Senado desde 1991 e as eleições desde 1994. Deputados federais e senadores são acompanhados no cargo: proposições, leis aprovadas, votações nominais, presença, cota parlamentar, comparador lado a lado (mesmo cargo, no mesmo mandato ou em mandatos diferentes), teste de afinidade em 3 níveis com bússola política e desafios cívicos. O site mostra a legislatura em curso, calculada pela data, e permite consultar as anteriores guardadas em `web/data/{n}/`.
+Plataforma aberta de transparência política que reúne o trabalho e a produção dos representantes públicos a partir de dados oficiais, de presidente a vereador. São mais de 300 mil pessoas, as votações da Câmara e do Senado desde 1991 e as eleições desde 1994. Deputados federais e senadores são acompanhados no cargo: proposições, leis aprovadas, votações nominais, presença, cota parlamentar, comparador lado a lado (mesmo cargo, no mesmo mandato ou em mandatos diferentes), dois testes (como você votaria e o que você pensa) e desafios cívicos. O site mostra a legislatura em curso, calculada pela data, e permite consultar as anteriores guardadas em `web/data/{n}/`.
 
 ## Funcionalidades
 
@@ -9,7 +9,8 @@ Plataforma aberta de transparência política que reúne o trabalho e a produç�
 - **Perfil completo:** para deputados federais e senadores, métricas comparadas com a mediana da própria Casa, proposições, votos nominais e cota parlamentar. Para os outros cargos, eleição, votos e bens declarados.
 - **Pautas:** o que a Câmara está decidindo agora e o histórico pesquisável das propostas votadas na Câmara e no Senado desde 1991.
 - **Comparador lado a lado:** duas pessoas do mesmo cargo, no mesmo período ou em períodos diferentes.
-- **Teste de Afinidade & Bússola Política:** formulários Rápido (5 pautas), Médio (12 pautas) e Completo (25 pautas) cruzados com os votos reais de todos os deputados.
+- **Como você votaria:** 12, 25 ou 44 votações reais, cruzadas com os votos de todos os deputados, para ver com quais deputados e partidos você votaria junto.
+- **O que você pensa:** 24, 48 ou 96 afirmações em 8 temas, com a precisão de cada tamanho, rótulo, posição em economia e costumes e comparação com os votos reais.
 - **Jogos:** duelos, perguntas e adivinhações com políticos de vários cargos e períodos.
 
 ## Como atualizar os dados localmente

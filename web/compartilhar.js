@@ -1,5 +1,5 @@
 // Botão de compartilhar, sempre com retorno visível. Não importa app.js, e nada de DOM fora
-// da função: cartao-afinidade.js, que a API lê no servidor, importa este arquivo.
+// da função.
 
 export function botaoCompartilhar({ rotulo = "Compartilhar", titulo, texto, url, classe = "btn-dark btn-sm", rotuloCampo = "Link para compartilhar", nota }) {
   const el = (tag, classeNo = "", conteudo = "") => {
