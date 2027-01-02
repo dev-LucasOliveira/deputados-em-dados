@@ -10,6 +10,8 @@ import { ABERTURA_VOTOU, ALCANCE, AVISO_VOTOS, FONTE_VOTOU, LIMITES, PASSOS_VOTO
 import { blocosGanhaDeputado, descricaoGanhaDeputado, TITULO_GANHA_DEPUTADO } from "../web/quanto-ganha-deputado-federal-regras.js";
 import { blocosGanhaSenador, descricaoGanhaSenador, TITULO_GANHA_SENADOR } from "../web/quanto-ganha-senador-regras.js";
 import { ABERTURA_GLOSSARIO, blocosGlossario, TERMOS, TITULO_GLOSSARIO } from "../web/glossario-regras.js";
+import { ABERTURA_PRIVACIDADE, blocosPrivacidade, DATA_PRIVACIDADE, TITULO_PRIVACIDADE } from "../web/privacidade-regras.js";
+import { ABERTURA_SOBRE, blocosSobre, TITULO_SOBRE } from "../web/sobre-regras.js";
 import { ABERTURA_PERGUNTAS, blocosPerguntas, perguntas, TITULO_PERGUNTAS } from "../web/perguntas-frequentes-regras.js";
 import { DESCRICAO_COMPARAR, TITULO_BUSCA_COMPARAR } from "../web/comparar-regras.js";
 import { aberturaTrocas, ARQUIVO_TROCAS, CASAS_TROCAS, daCasaTrocas, FONTE_JANELA, frase, fraseJanela, NOTA_TROCAS, partidosDoMandato, TITULO_TROCAS, tituloTrocas } from "../web/trocas-regras.js";
@@ -720,6 +722,10 @@ const deGlossario = () => deTexto(TITULO_GLOSSARIO, ABERTURA_GLOSSARIO, blocosGl
   "@type": "DefinedTermSet", name: TITULO_GLOSSARIO, description: ABERTURA_GLOSSARIO,
   hasDefinedTerm: TERMOS.map(([name, description]) => ({ "@type": "DefinedTerm", name, description })),
 });
+const dePrivacidade = () => deTexto(TITULO_PRIVACIDADE, ABERTURA_PRIVACIDADE, blocosPrivacidade(), [inicio], {
+  "@type": "WebPage", name: TITULO_PRIVACIDADE, description: ABERTURA_PRIVACIDADE, dateModified: DATA_PRIVACIDADE,
+});
+const deSobre = () => deTexto(TITULO_SOBRE, ABERTURA_SOBRE, blocosSobre(), [inicio], { "@type": "AboutPage", name: TITULO_SOBRE, description: ABERTURA_SOBRE });
 async function dePerguntas(d) {
   const [custo, meta] = await Promise.all([d.json("custo.json"), d.json("meta.json")]);
   return deTexto(TITULO_PERGUNTAS, ABERTURA_PERGUNTAS, blocosPerguntas(custo, meta), [inicio], {
@@ -800,6 +806,8 @@ async function telaPagina(d, url) {
     case "quanto-ganha-senador": return resto.length ? naoExiste() : deGanhaSenador(d);
     case "glossario": return resto.length ? naoExiste() : deGlossario();
     case "perguntas-frequentes": return resto.length ? naoExiste() : dePerguntas(d);
+    case "privacidade": return resto.length ? naoExiste() : dePrivacidade();
+    case "sobre": return resto.length ? naoExiste() : deSobre();
     case "rankings": return deRankings(d, q);
     case "proposta": return numero ? deProposta(d, resto[0]) : naoExiste();
     default: return Object.hasOwn(FIXAS, rota) ? deFixa(d, rota, q) : naoExiste();

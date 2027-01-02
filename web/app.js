@@ -17,6 +17,8 @@ import { paginaComoVotou } from "./como-votou.js";
 import { paginaGanhaDeputado } from "./quanto-ganha-deputado-federal.js";
 import { paginaGanhaSenador } from "./quanto-ganha-senador.js";
 import { paginaGlossario } from "./glossario.js";
+import { paginaPrivacidade } from "./privacidade.js";
+import { paginaSobre } from "./sobre.js";
 import { paginaPerguntas } from "./perguntas-frequentes.js";
 import { paginaDadosAbertos } from "./dados-abertos.js";
 import "./menu.js";
@@ -3159,6 +3161,8 @@ async function rotear() {
     metodologia: "metodologia",
     "dados-abertos": "metodologia",
     correcoes: "metodologia",
+    privacidade: "metodologia",
+    sobre: "metodologia",
     seguindo: "politicos",
   };
   const navAtiva = mapaNav[rotaRaiz] || (cargoPorRota(rotaRaiz) || cargoPorRotaAntiga(rotaRaiz) ? "politicos" : "home");
@@ -3209,6 +3213,8 @@ async function rotear() {
     else if (partes[0] === "dados-abertos") view = paginaDadosAbertos();
     else if (partes[0] === "seguindo") view = await paginaSeguindo();
     else if (partes[0] === "correcoes") view = paginaCorrecoes();
+    else if (partes[0] === "privacidade") view = paginaPrivacidade();
+    else if (partes[0] === "sobre") view = paginaSobre();
     else if (partes[0] === "metodologia") view = await paginaMetodologia();
     else view = await paginaHome();
 

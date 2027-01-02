@@ -24,7 +24,7 @@ const PARTES = {
       (await rankingPedido(d, new URLSearchParams({ cargo }))).servem.map((lista) => url(`/rankings?cargo=${cargo}&lista=${lista}`, gerado_em))));
     return [
       ...rankings.flat(),
-      ...["/", "/politicos", "/pautas", "/afinidade", "/pensa", "/comparar", "/jogos", "/rankings", "/quem-me-representa", "/como-meu-deputado-votou", "/quanto-ganha-deputado-federal", "/quanto-ganha-senador", "/glossario", "/perguntas-frequentes", "/seguindo", "/renovacao", "/mais-votados", "/mais-votados?cargo=senador", "/mais-votados?cargo=estadual", "/mais-votados?cargo=governador", "/trocas", "/linha-do-tempo", "/dados-abertos", "/correcoes", "/metodologia"].map((e) => url(e)),
+      ...["/", "/politicos", "/pautas", "/afinidade", "/pensa", "/comparar", "/jogos", "/rankings", "/quem-me-representa", "/como-meu-deputado-votou", "/quanto-ganha-deputado-federal", "/quanto-ganha-senador", "/glossario", "/perguntas-frequentes", "/seguindo", "/renovacao", "/mais-votados", "/mais-votados?cargo=senador", "/mais-votados?cargo=estadual", "/mais-votados?cargo=governador", "/trocas", "/linha-do-tempo", "/dados-abertos", "/correcoes", "/sobre", "/privacidade", "/metodologia"].map((e) => url(e)),
       ...Object.keys(NOME_UF).map((uf) => url(`/estado/${uf}`, gerado_em)),
       ...CARGOS_DE_LISTA.map((c) => url(`/politicos?cargo=${c}`)),
       ...CARGOS_DE_LISTA.filter((c) => c !== "presidente").flatMap((c) => Object.keys(NOME_UF)
