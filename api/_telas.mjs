@@ -48,7 +48,9 @@ function ler(origem, arquivo) {
   const url = `${origem}/data/${arquivo}`;
   if (!lidos.has(url)) {
     if (lidos.size > 40) lidos.clear();
-    lidos.set(url, fetch(url, { signal: AbortSignal.timeout(6000) }).then((r) => {
+    // Uma segunda tentativa quando a conexão cai no caminho; resposta de erro do site não se repete.
+    const pedir = () => fetch(url, { signal: AbortSignal.timeout(6000) });
+    lidos.set(url, pedir().catch(pedir).then((r) => {
       if (!r.ok) throw new Error(`${r.status} ${arquivo}`);
       return r.json();
     }).catch((e) => { lidos.delete(url); throw e; }));
