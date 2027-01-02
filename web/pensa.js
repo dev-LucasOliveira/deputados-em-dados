@@ -269,9 +269,22 @@ function resultado(pos, ctx, { recebido = false, respostas, temas = [], eu, tota
   return tela;
 }
 
-const fotoDe = ({ nome, foto }, loading = "lazy") => h("span", { class: "figura-foto", "aria-hidden": "true" }, foto ? h("img", { src: foto, alt: "", width: 150, height: 150, loading }) : iniciaisDe(nome));
+// Quem não tem a foto pequena da lista usa o recorte do rosto da foto de destaque (fotos-destaque/p/), com o crédito dela.
+const imgDe = (src, loading) => h("img", { src, alt: "", width: 150, height: 150, loading });
+const linhaCredito = (autor, licenca, origem) => [`Foto: ${autor}, `, h("span", { class: "pensa-licenca" }, licenca), ", ", linkFora(origem, "origem")];
+const fotoDe = ({ nome, foto }, loading = "lazy") => {
+  const caixa = h("span", { class: "figura-foto", "aria-hidden": "true" }, foto ? imgDe(foto, loading) : iniciaisDe(nome));
+  if (!foto) fotoDeDestaque(nome).then((d) => d && caixa.replaceChildren(imgDe(d.foto.replace("/fotos-destaque/", "/fotos-destaque/p/"), loading)));
+  return caixa;
+};
 
-const creditoDe = ({ creditoFoto: c }) => c && h("span", { class: "nota-pequena" }, `Foto: ${c.autor}, `, h("span", { class: "pensa-licenca" }, c.licenca), ", ", linkFora(c.origem, "origem"));
+const creditoDe = ({ nome, foto, creditoFoto: c }) => {
+  if (c) return h("span", { class: "nota-pequena" }, ...linhaCredito(c.autor, c.licenca, c.origem));
+  if (foto) return null;
+  const linha = h("span", { class: "nota-pequena" });
+  fotoDeDestaque(nome).then((d) => d && linha.replaceChildren(...linhaCredito(d.credito.autor, d.credito.licenca, d.credito.fonte)));
+  return linha;
+};
 
 // Reaproveita o cartão das listas; o crédito da foto aparece na lista em que a pessoa está.
 // Fotos tratadas para o destaque (fundo escuro, pessoa de frente), com a caixa do rosto. Só alguns nomes têm.
