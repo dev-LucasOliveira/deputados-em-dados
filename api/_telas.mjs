@@ -9,6 +9,8 @@ import { ABERTURA_VOTOU, TITULO_BUSCA_VOTOU, TITULO_VOTOU } from "../web/como-vo
 import { descricaoGanhaDeputado, TITULO_GANHA_DEPUTADO } from "../web/quanto-ganha-deputado-federal-regras.js";
 import { descricaoGanhaSenador, TITULO_GANHA_SENADOR } from "../web/quanto-ganha-senador-regras.js";
 import { ABERTURA_GLOSSARIO, TITULO_GLOSSARIO } from "../web/glossario-regras.js";
+import { ABERTURA_PRIVACIDADE, TITULO_PRIVACIDADE } from "../web/privacidade-regras.js";
+import { ABERTURA_SOBRE, TITULO_SOBRE } from "../web/sobre-regras.js";
 import { ABERTURA_PERGUNTAS, TITULO_PERGUNTAS } from "../web/perguntas-frequentes-regras.js";
 import { DESCRICAO_COMPARAR, TITULO_BUSCA_COMPARAR } from "../web/comparar-regras.js";
 import { aberturaTrocas, ARQUIVO_TROCAS, CASAS_TROCAS, daCasaTrocas, fraseJanela, TITULO_TROCAS, tituloTrocas } from "../web/trocas-regras.js";
@@ -482,6 +484,8 @@ export async function telaDe(endereco, origem) {
       case "dados-abertos": return { titulo: TITULO_DADOS, texto: ABERTURA_DADOS, imagem: { tipo: "texto", topo: "Para baixar", titulo: TITULO_DADOS } };
       case "seguindo": return { titulo: TITULO_SEGUINDO, texto: ABERTURA_SEGUINDO, imagem: { tipo: "texto", topo: "Sem cadastro", titulo: TITULO_SEGUINDO } };
       case "correcoes": return { titulo: TITULO_CORRECOES, texto: ABERTURA_CORRECOES, imagem: { tipo: "texto", topo: "O que já corrigimos", titulo: TITULO_CORRECOES } };
+      case "privacidade": return { titulo: TITULO_PRIVACIDADE, texto: ABERTURA_PRIVACIDADE, imagem: { tipo: "texto", topo: "Sem cadastro e sem cookies", titulo: TITULO_PRIVACIDADE } };
+      case "sobre": return { titulo: TITULO_SOBRE, texto: ABERTURA_SOBRE, imagem: { tipo: "texto", topo: "Quem faz o site", titulo: TITULO_SOBRE } };
       case "jogos": return telaJogos(q);
       case "proposta": return numero ? telaProposta(d, resto[0]) : null;
       default: {
