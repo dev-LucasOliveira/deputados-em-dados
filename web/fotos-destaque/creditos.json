@@ -44,15 +44,15 @@
   {
     "arquivo": "alberto-pasqualini.jpg",
     "nome": "Alberto Pasqualini",
-    "fonte": "https://commons.wikimedia.org/wiki/File:Alberto-Pasqualini.jpg",
-    "autor": "Giovanni Leite",
-    "licenca": "CC BY-SA 4.0",
-    "tratamento": "recorte, fundo removido, cor reconstituída, nitidez recuperada, ampliação",
+    "fonte": "https://oikoseditora.com.br/files/O%20candidato%20do%20povo%20-%20E-BOOK.pdf",
+    "autor": "fotógrafo não identificado / Correio do Povo, 11/12/1946, p. 5 (reproduzida em Angeli, O candidato do povo, Oikos, p. 172)",
+    "licenca": "domínio público no Brasil (publicada em 1946, Lei 9.610, art. 44)",
+    "tratamento": "imagem embutida no PDF (425x590); retícula removida, rosto restaurado e colorizado por IA (Gemini); luminância do rosto com 48% do jornal filtrado, a do cabelo só do jornal suavizado; cores reconstituídas; fundo substituído",
     "rosto": [
-      279,
-      150,
-      802,
-      714
+      330,
+      250,
+      730,
+      820
     ]
   },
   {
