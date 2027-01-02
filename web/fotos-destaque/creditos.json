@@ -632,15 +632,15 @@
   {
     "arquivo": "john-maynard-keynes.jpg",
     "nome": "John Maynard Keynes",
-    "fonte": "https://commons.wikimedia.org/wiki/File:John_Maynard_Keynes_(1929).jpg",
-    "autor": "autor desconhecido",
-    "licenca": "domínio público",
-    "tratamento": "cor reconstituída; fundo removido e trocado por fundo preto; recorte e esmaecimento",
+    "fonte": "https://www.nationaalarchief.nl/onderzoeken/fotocollectie/35429da6-d363-a382-e063-6df0900a6686",
+    "autor": "fotógrafo desconhecido / Nationaal Archief (Spaarnestad)",
+    "licenca": "livre de direitos (declaração do Nationaal Archief)",
+    "tratamento": "recorte de Keynes (a esposa e o fundo saíram; máscara feita com Gemini sobre os pixels originais), cor reconstituída (croma do Gemini sobre a luminância original), fundo preto",
     "rosto": [
-      296,
-      145,
-      782,
-      700
+      280,
+      150,
+      718,
+      640
     ]
   },
   {
@@ -758,15 +758,15 @@
   {
     "arquivo": "leonel-brizola.jpg",
     "nome": "Leonel Brizola",
-    "fonte": "https://commons.wikimedia.org/wiki/File:Leonel_Brizola,_Governor_of_Rio_Grande_do_Sul.jpg",
-    "autor": "Palácio Piratini",
-    "licenca": "CC BY-SA 4.0",
-    "tratamento": "cor reconstituída; fundo trocado por preto",
+    "fonte": "https://commons.wikimedia.org/wiki/File:Leonel_Brizola.jpg",
+    "autor": "Ana Nascimento/ABr (Agência Brasil)",
+    "licenca": "CC BY 3.0 BR",
+    "tratamento": "recorte; fundo trocado por preto",
     "rosto": [
-      320,
+      310,
       170,
-      790,
-      765
+      745,
+      715
     ]
   },
   {
@@ -814,15 +814,15 @@
   {
     "arquivo": "mahatma-gandhi.jpg",
     "nome": "Mahatma Gandhi",
-    "fonte": "https://commons.wikimedia.org/wiki/File:Mahatma-Gandhi,_studio,_1931.jpg",
-    "autor": "Elliott & Fry",
-    "licenca": "domínio público",
-    "tratamento": "cor reconstituída; fundo recortado",
+    "fonte": "https://www.nationaalarchief.nl/onderzoeken/fotocollectie/35429da5-ceac-a382-e063-6df0900a6686",
+    "autor": "fotógrafo desconhecido / Nationaal Archief (Spaarnestad)",
+    "licenca": "livre de direitos (declaração do Nationaal Archief)",
+    "tratamento": "recorte do busto, fundo trocado (máscara feita com Gemini sobre os pixels originais), cor reconstituída (croma do Gemini sobre a luminância original), fundo preto, esmaecido embaixo",
     "rosto": [
-      310,
-      140,
-      766,
-      600
+      340,
+      100,
+      744,
+      544
     ]
   },
   {
@@ -1178,15 +1178,15 @@
   {
     "arquivo": "simone-de-beauvoir.jpg",
     "nome": "Simone de Beauvoir",
-    "fonte": "https://commons.wikimedia.org/wiki/File:Simone_de_Beauvoir_%26_Jean-Paul_Sartre_in_Beijing_1955_(cropped).jpg",
-    "autor": "Liu Dong'ao (Xinhua)",
-    "licenca": "domínio público",
-    "tratamento": "recorte, fundo removido, cor reconstituída",
+    "fonte": "https://commons.wikimedia.org/wiki/File:Flickr_-_Government_Press_Office_(GPO)_-_Jean_Paul_Sartre_and_Simone_De_Beauvoir_welcomed_by_Avraham_Shlonsky_and_Leah_Goldberg.jpg",
+    "autor": "Moshe Milner / Government Press Office (Israel)",
+    "licenca": "CC BY-SA 3.0",
+    "tratamento": "recorte da pessoa em foto de grupo (D804-110, 14/03/1967), fundo preto com esmaecimento, cor reconstituída",
     "rosto": [
-      301,
-      101,
-      742,
-      669
+      318,
+      190,
+      762,
+      748
     ]
   },
   {
