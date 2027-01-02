@@ -22,6 +22,8 @@ Câmara dos Deputados, Senado Federal, Portal da Transparência, Tesouro Naciona
 - [Quanto ganha um senador](https://republicatransparente.com.br/quanto-ganha-senador): salário, mandato, suplentes e gasto comum com a cota.
 - [Glossário da política em palavras simples](https://republicatransparente.com.br/glossario)
 - [Perguntas frequentes](https://republicatransparente.com.br/perguntas-frequentes)
+- [Sobre o República Transparente](https://republicatransparente.com.br/sobre): quem faz o site e como falar com a gente.
+- [Política de privacidade](https://republicatransparente.com.br/privacidade)
 - [Pautas na Câmara](https://republicatransparente.com.br/pautas)
 - [Comparar](https://republicatransparente.com.br/comparar)
 - [Rankings](https://republicatransparente.com.br/rankings)
